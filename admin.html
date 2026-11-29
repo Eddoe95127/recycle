@@ -18,7 +18,7 @@
 </script>
 <meta name="theme-color" content="#f5f5f7">
 <link rel="stylesheet" href="style.css?v=20261126b">
-<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js" async></script>
 <style>
   body { background: #f2f2f4; }
   .wrap { max-width: 1280px; }
@@ -490,7 +490,7 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261128p"></script>
+<script src="shared.js?v=20261129c"></script>
 <script src="store.js?v=20261129b"></script>
 <script src="repair-prices.js?v=20261128d"></script>
 <script src="pricing.js?v=20261129b"></script>
@@ -546,16 +546,23 @@ $('#reloadApp').onclick = async () => {
   if (intakeDraft) dr = null; // 已經確認過，不要再跳瀏覽器的離開提醒
   location.reload();
 };
+let lineNotBound = '';
+let loginMe = null;    // 登入時一起拿到的身分權限（省一次 adminWhoami）
+let lineClick = false; // 剛按了「用 LINE 登入」
 (async function init() {
   $('#shopName').textContent = CFG.SHOP_NAME;
   // 員工帳號已登入：不用等 LINE 載入，直接開始（LINE 在背景載入）
   if (auth.session) { initLine().catch(() => {}); start(); return; }
+  if (!MOCK && !lineMaybeIn()) { // 沒用 LINE 登入過：直接顯示登入畫面，LINE 在背景載入（不用等）
+    start();
+    initLine().then(() => { const f = $('#slForm'); if (liff.isLoggedIn() && f && !f.elements.username.value) start(); }).catch(() => {});
+    return;
+  }
   try { await initLine(); } catch (e) { /* LINE 載入失敗不影響帳密登入 */ }
   start();
 })();
 window.addEventListener('hashchange', () => { if (me && me.isAdmin && !me.mustChange) route(); });
 
-let lineNotBound = '';
 async function start() {
   closeDrawer();
   if (!isLoggedIn()) return staffLoginPage();
@@ -570,10 +577,19 @@ async function start() {
   if (!MOCK && liffReady && liff.isLoggedIn()) {
     const ss = k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
     if (!auth.session && ss('lineOwner') !== '1') { // 用 LINE 登入：已綁定的員工換成員工帳號登入
-      try { const r = await api('lineStaffLogin', { lineToken: liff.getAccessToken() }); if (r.session) auth.save(r); else if (r.owner) { try { sessionStorage.setItem('lineOwner', '1'); } catch (e) {} } }
-      catch (e) { if (e.auth) return staffLoginPage(); lineNotBound = e.message; }
+      try { const r = await api('lineStaffLogin', { lineToken: liff.getAccessToken() }); if (r.session) auth.save(r); else if (r.owner) { try { sessionStorage.setItem('lineOwner', '1'); } catch (e) {} } if (r.me) loginMe = r.me; }
+      catch (e) {
+        if (e.auth) { // LINE 登入過期：清掉舊的 LINE 登入；如果是剛按了按鈕，直接重新登入 LINE（不用再按一次）
+          const clicked = lineClick; lineClick = false;
+          if (!liff.isInClient()) liff.logout();
+          if (clicked && !liff.isInClient()) return login({});
+          return staffLoginPage();
+        }
+        lineNotBound = e.message;
+      }
     }
   }
+  lineClick = false;
   const cached = meCached();
   if (cached) { // 先用上次的權限進畫面，背景確認；權限有變再重新整理畫面
     me = cached; showWho(); route(); prefetch();
@@ -585,7 +601,7 @@ async function start() {
   }
   app.innerHTML = '<div class="spinner"></div>';
   try {
-    me = await api('adminWhoami');
+    me = loginMe || await api('adminWhoami'); loginMe = null;
     if (!me.isAdmin) return staffLoginPage(me);
     showWho();
     if (me.mustChange) return passwordPage(true);
@@ -669,20 +685,27 @@ function staffLoginPage(denied) {
   f.elements.username.focus();
   f.onsubmit = async e => {
     e.preventDefault();
-    const b = $('#slBtn'); b.disabled = true; $('#slErr').textContent = '';
+    const b = $('#slBtn'); if (b.disabled) return;
+    b.disabled = true; b.textContent = '登入中…'; $('#slErr').textContent = '';
     try {
       const r = await api('staffLogin', { username: f.elements.username.value.trim(), password: f.elements.password.value });
       if (!MOCK) auth.save(r);
+      loginMe = r.me && r.me.isAdmin ? r.me : null;
       start();
-    } catch (err) { $('#slErr').textContent = err.message; b.disabled = false; f.elements.password.select(); }
+    } catch (err) { $('#slErr').textContent = err.message; b.disabled = false; b.textContent = '登入'; f.elements.password.select(); }
   };
-  $('#ownerBtn').onclick = () => {
+  $('#ownerBtn').onclick = async () => {
+    const b = $('#ownerBtn'); if (b.disabled) return;
     auth.clear(); // 清掉舊的員工／其他登入，只用 LINE
     try { sessionStorage.removeItem('lineOwner'); } catch (e) {}
     if (MOCK) { mockLoggedIn = true; try { localStorage.setItem('mockMe', ''); } catch (e) {} mockMe = ''; return start(); }
-    if (!liffReady) { $('#slErr').textContent = 'LINE 登入載入失敗，請重新整理再試'; return; }
+    b.disabled = true; b.innerHTML = LINE_ICON + '連線 LINE 中…'; $('#slErr').textContent = '';
+    if (!liffReady) { // LINE 還在載入：等它載完再繼續，不用再按一次
+      try { await initLine(); }
+      catch (e) { b.disabled = false; b.innerHTML = LINE_ICON + '用 LINE 登入'; $('#slErr').textContent = 'LINE 載入失敗，請確認網路後再按一次'; return; }
+    }
     if (denied && liff.isLoggedIn() && !liff.isInClient()) liff.logout(); // 換一個 LINE 帳號
-    if (liff.isLoggedIn()) return start();
+    if (liff.isLoggedIn()) { lineClick = true; return start(); }
     login({});
   };
 }

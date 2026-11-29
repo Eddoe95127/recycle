@@ -450,10 +450,25 @@ const auth = {
   save(r) { store.set(this.ns + 'session', r.session); store.set(this.ns + 'sessionUser', r.user); },
   clear() { try { localStorage.removeItem(this.ns + 'session'); localStorage.removeItem(this.ns + 'sessionUser'); Object.keys(localStorage).filter(k => k.startsWith(this.ns + 'me_')).forEach(k => localStorage.removeItem(k)); } catch (e) {} },
 };
-async function initLine() {
-  if (MOCK) { liffReady = true; return; }
-  await liff.init({ liffId: CFG.LIFF_ID });
-  liffReady = true;
+let lineInitP = null;
+/** 載入並初始化 LINE（只做一次；LINE 程式庫是非同步載入時會等它下載完） */
+function initLine() {
+  if (MOCK) { liffReady = true; return Promise.resolve(); }
+  return lineInitP = lineInitP || (async () => {
+    if (!window.liff) await new Promise((res, rej) => {
+      const s = document.querySelector('script[src*="liff"]');
+      if (!s) return rej(new Error('LINE 程式庫沒有載入'));
+      s.addEventListener('load', res); s.addEventListener('error', () => rej(new Error('LINE 程式庫載入失敗')));
+      if (window.liff) res();
+    });
+    await liff.init({ liffId: CFG.LIFF_ID });
+    liffReady = true;
+  })().catch(e => { lineInitP = null; throw e; }); // 失敗了下次可以再試
+}
+/** 不用等 LINE 載入就先判斷：是不是剛從 LINE 登入回來、在 LINE App 裡、或之前已經用 LINE 登入過 */
+function lineMaybeIn() {
+  if (/[?&](code|liff\.state)=/.test(location.search) || /\bLine\//i.test(navigator.userAgent)) return true;
+  try { return Object.keys(localStorage).some(k => k.startsWith('LIFF_STORE:' + CFG.LIFF_ID + ':accessToken')); } catch (e) { return true; }
 }
 const isLoggedIn = () => MOCK ? mockLoggedIn : (!!auth.session || (liffReady && liff.isLoggedIn()));
 function login(params) {
@@ -727,7 +742,7 @@ async function mockApiInner(action, d) {
       const u = mockUsers.find(x => x.username === String(d.username || '').trim().toLowerCase());
       if (!u || !u.enabled || u.pw !== d.password) throw new Error('帳號或密碼錯誤（預覽：tech1 / ship1 / acct1，密碼 password123）');
       u.lastLogin = now(); mockMe = u.username; mockLoggedIn = true;
-      return { ok: true, session: 'mock', user: { name: u.name, via: 'Staff' } };
+      return { ok: true, session: 'mock', user: { name: u.name, via: 'Staff' }, me: await mockApiInner('adminWhoami', {}) };
     }
     case 'adminWhoami': {
       const s = me();
