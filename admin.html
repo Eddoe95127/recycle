@@ -1001,7 +1001,7 @@ function openDrawer(id) {
   const rp = o.report, sent = rp && rp.sent;
   const draftChanged = rp && sent && rp.updatedAt !== sent.updatedAt;
   const quoteMismatch = o.quote && ['已報價', '客戶同意', '客戶不同意'].includes(o.status) && (!sent || Number(o.quote) !== Number(sent.total));
-  const shipText = `${o.name}\n${o.phone}\n${o.city}${o.address}`;
+  const shipText = `${o.name}\n${o.phone}\n${o.city}${o.address}${o.pickDate ? `\n收件日期：${pickLabel(o.pickDate)}${o.slot && o.slot !== '不指定' ? ' ' + o.slot : ''}` : ''}`;
   const bankText = o.bankAccount ? `${o.bankName} ${o.bankBranch}\n戶名：${o.bankHolder}\n帳號：${o.bankAccount}` : '';
   const dis = ok => ok ? '' : 'disabled title="您沒有修改這個欄位的權限"';
   const d = $('#drawer');
