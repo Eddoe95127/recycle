@@ -630,7 +630,11 @@ function renderBook() {
       if (e.target.matches('[data-k="model"]')) renderBook(); // 換型號：顏色選項跟著換
     });
   } else if (s === 1 || s === 2) {
-    $(s === 1 ? '#contact' : '#bank').addEventListener('input', () => syncAll());
+    $(s === 1 ? '#contact' : '#bank').addEventListener('input', () => {
+      syncAll();
+      const err = $('#err'), d = draft.contact.pickDate; // 已改好出錯的欄位：紅字就拿掉
+      if (err.textContent && (s !== 1 || !d || pickDays().includes(d)) && validateStep(s) !== err.textContent) err.textContent = '';
+    });
   }
   $$('[data-goto]').forEach(b => b.onclick = () => { draft.step = +b.dataset.goto; saveDraft(draft); renderBook(); window.scrollTo(0, 0); });
   $('#prev') && ($('#prev').onclick = () => { syncAll(); draft.step--; saveDraft(draft); renderBook(); window.scrollTo(0, 0); });
