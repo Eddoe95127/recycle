@@ -129,7 +129,7 @@
 </footer>
 
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261128p"></script>
+<script src="shared.js?v=20261129d"></script>
 <script>
 const app = $('#app');
 
@@ -199,7 +199,7 @@ function renderHome() {
     <p class="lead">在家就能完成，不用出門。</p>
     <div class="a-steps">
       <div class="a-step"><div class="ic">📝</div><div class="k">步驟 1</div><h3>線上填單</h3><p>選擇商品、型號與狀況，填好資料直接送出，不用登入。</p></div>
-      <div class="a-step"><div class="ic">🚚</div><div class="k">步驟 2</div><h3>黑貓到府收件</h3><p>1–3 個工作天內與您聯繫，包裝好交給司機即可。</p></div>
+      <div class="a-step"><div class="ic">🚚</div><div class="k">步驟 2</div><h3>黑貓到府收件</h3><p>自選收件日期，包裝好交給司機即可。</p></div>
       <div class="a-step"><div class="ic">🔍</div><div class="k">步驟 3</div><h3>專業檢測報價</h3><p>收到後 3 個工作天內完成檢測，線上看報告與報價。</p></div>
       <div class="a-step"><div class="ic">💰</div><div class="k">步驟 4</div><h3>同意後匯款</h3><p>同意報價後 2 個工作天內匯入您的帳戶。</p></div>
     </div>
@@ -397,7 +397,7 @@ const FIELDS = {
     { k: 'capacity', label: '容量', type: 'chips', options: CAPACITIES },
     { k: 'color', label: '顏色', type: 'color' },
     { k: 'newOrUsed', label: '全新或二手', type: 'chips', options: NEW_USED },
-    { k: 'imei', label: 'IMEI 碼', type: 'text', req: true, ph: '15 碼數字', inputmode: 'numeric', hint: '設定 → 一般 → 關於本機，或撥號 *#06#。無法開機可免填。' },
+    { k: 'imei', label: 'IMEI 碼（選填）', type: 'text', ph: '15 碼數字，不知道可以留空', inputmode: 'numeric', hint: '設定 → 一般 → 關於本機，或撥號 *#06#。不確定可以留空，收到後我們會幫您查。' },
     { k: 'appearance', label: '外觀狀況', type: 'chips', options: IPHONE_APPEARANCE },
     { k: 'issues', label: '功能狀況（可複選）', type: 'multi', options: IPHONE_ISSUES },
     { k: 'issueNote', label: '功能問題補充', type: 'textarea', ph: '例：電池健康度 85%、Face ID 偶爾失靈…' },
@@ -497,7 +497,8 @@ function validateStep(step) {
       const it = draft.items[i], no = `商品 ${i + 1}：`;
       const miss = FIELDS[it.category].find(f => f.req && f.k !== 'imei' && !(Array.isArray(it[f.k]) ? it[f.k].length : it[f.k]));
       if (miss) return no + '請填寫「' + miss.label + '」';
-      if (it.category === 'iPhone' && !(it.issues || []).includes('無法開機運作') && !/^\d{15}$/.test((it.imei || '').replace(/\D/g, ''))) return no + '請填寫 15 碼 IMEI（無法開機請在功能狀況勾選）';
+      const imei = (it.imei || '').replace(/\D/g, '');
+      if (it.category === 'iPhone' && imei && imei.length !== 15) return no + 'IMEI 應為 15 碼數字（不知道可以留空）';
     }
   }
   if (step === 1) {
@@ -507,6 +508,11 @@ function validateStep(step) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email || '')) return '請填寫正確的 Email';
     if (!c.city) return '請選擇縣市';
     if ((c.address || '').length < 5) return '請填寫完整收件地址';
+    if (!pickDays().includes(c.pickDate)) {
+      if (!c.pickDate) return '請選擇收件日期';
+      c.pickDate = ''; saveDraft(draft); renderBook(); // 過了下午 5 點或隔天才送：重畫可選日期
+      return '您選的收件日期已經不能預約（下午 5 點後最快後天收件），請重新選擇';
+    }
   }
   if (step === 2) {
     const b = draft.bank;
@@ -539,7 +545,7 @@ function renderBook() {
     const c = draft.contact;
     body = `<div class="card" id="contact">
       <h2 class="card-title">聯絡與取件資訊</h2>
-      <p class="card-sub">黑貓物流會在 1–3 個工作天內（不含假日）與您聯繫上門收件</p>
+      <p class="card-sub">選好收件日期，黑貓會在當天上門收件（週日不收件）</p>
       <div class="grid2">
         <label class="field"><span>姓名<em>*</em></span><input class="input" name="name" value="${esc(c.name)}" autocomplete="name" maxlength="30"></label>
         <label class="field"><span>手機號碼<em>*</em></span><input class="input" name="phone" value="${esc(c.phone)}" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxx" maxlength="12"></label>
@@ -549,6 +555,8 @@ function renderBook() {
         <label class="field"><span>縣市<em>*</em></span><select class="input" name="city">${opts(CITIES, c.city, '請選擇')}</select></label>
         <label class="field"><span>收件地址<em>*</em></span><input class="input" name="address" value="${esc(c.address)}" autocomplete="street-address" placeholder="區、路、門牌、樓層" maxlength="150"></label>
       </div>
+      <div class="field"><span>收件日期<em>*</em></span><div class="chips">${pickDays().map(v => `<label class="chip"><input type="radio" name="pickDate" value="${v}" ${c.pickDate === v ? 'checked' : ''}><span>${pickLabel(v)}</span></label>`).join('')}</div>
+        <small class="muted">${new Date().getHours() >= PICK_CUTOFF_HOUR ? '下午 5 點後預約，最快後天收件。' : ''}黑貓週日不收件；遇國定假日或颱風天，黑貓會順延並與您聯繫</small></div>
       <div class="field"><span>方便收件時段</span>${chips('slot', SLOTS, c.slot || '不指定')}</div>
       <label class="field" style="margin-bottom:0"><span>備註</span><textarea class="input" name="note" maxlength="300" placeholder="例：管理室代收、附原廠盒…">${esc(c.note)}</textarea></label>
     </div>`;
@@ -568,7 +576,7 @@ function renderBook() {
     const c = draft.contact, b = draft.bank;
     body = `<div class="card">
       <h2 class="card-title">確認預約內容</h2>
-      <p class="card-sub">送出後黑貓會與您聯繫收件</p>
+      <p class="card-sub">送出後黑貓會在您選的日期上門收件</p>
       ${draft.items.map((it, i) => `<div class="review-item"><b>${i + 1}. ${esc(it.category)}・${esc(itemTitle(it))}</b><span>${esc(itemSummary(it))}</span></div>`).join('')}
       <div style="display:flex;justify-content:flex-end"><button class="link" data-goto="0">修改商品</button></div>
     </div>
@@ -577,6 +585,7 @@ function renderBook() {
         <dt>聯絡人</dt><dd>${esc(c.name)}　${esc(c.phone)}</dd>
         <dt>Email</dt><dd>${esc(c.email)}</dd>
         <dt>收件地址</dt><dd>${esc(c.city)}${esc(c.address)}</dd>
+        <dt>收件日期</dt><dd>${esc(pickLabel(c.pickDate))}</dd>
         <dt>收件時段</dt><dd>${esc(c.slot || '不指定')}</dd>
         <dt>匯款帳戶</dt><dd>${b.bankAccount ? `${esc(b.bankName)} ${esc(b.bankBranch)}\n${esc(b.bankHolder)}　****${esc(b.bankAccount.slice(-4))}` : '<span class="muted">確認報價時再填</span>'}</dd>
       </dl>
@@ -668,7 +677,7 @@ function renderSuccess(o) {
     <h2 class="card-title" style="font-size:24px">預約成功</h2>
     <p class="muted" style="margin:6px 0 18px">訂單編號 <b style="color:var(--ink)">${esc(o.id)}</b><br>確認信已寄到 ${esc(o.email)}</p>
     <div class="note" style="text-align:left;margin-bottom:20px"><b>接下來</b><ul>
-      <li>黑貓會在 1–3 個工作天內與您聯繫上門收件</li>
+      <li>${o.pickDate ? `黑貓會在 <b>${esc(pickLabel(o.pickDate))}</b>${o.slot && o.slot !== '不指定' ? ' ' + esc(o.slot) : ''} 上門收件` : '黑貓會在 1–3 個工作天內與您聯繫上門收件'}</li>
       <li>請先包裝好，並確認已登出 Apple ID、取出 SIM 卡</li>
       <li>每一步進度都會寄信通知，點信裡的連結就能看進度</li>
       <li>換手機也能查：用 Email 收驗證碼，或輸入手機＋訂單編號</li></ul></div>
@@ -778,7 +787,7 @@ async function renderLookup(tab) {
 
 /* ============================== 訂單明細 ============================== */
 const STATUS_TEXT = {
-  '已預約': '黑貓物流會在 1–3 個工作天內與您聯繫上門收件，請先包裝好商品。',
+  '已預約': '黑貓物流會在您預約的收件日期上門收件，請先包裝好商品。',
   '已安排取件': '已安排物流上門收件，請準備好包裝完成的商品。',
   '已取件': '商品運送中，送達後我們會立即檢測。',
   '檢測中': '技術人員檢測中，約 3 個工作天內完成報價。',
@@ -864,6 +873,7 @@ function drawDetail(o) {
         <dt>聯絡人</dt><dd>${esc(o.name)}　${esc(o.phone)}</dd>
         <dt>Email</dt><dd>${esc(o.email)}</dd>
         <dt>收件地址</dt><dd>${esc(o.city)}${esc(o.address)}</dd>
+        ${o.pickDate ? `<dt>收件日期</dt><dd>${esc(pickLabel(o.pickDate))}</dd>` : ''}
         <dt>收件時段</dt><dd>${esc(o.slot)}</dd>
         ${o.note ? `<dt>備註</dt><dd>${esc(o.note)}</dd>` : ''}
       </dl>

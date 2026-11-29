@@ -93,6 +93,15 @@ const IPHONE_APPEARANCE = ['完全無刮傷', '外觀小刮傷', '外觀有凹�
 const IPHONE_ISSUES = ['功能都完全正常', '無法開機運作', '螢幕有破裂', '機身進過水', '按鍵功能不正常', '相機功能不正常', '其他問題'];
 const IPAD_CONNECTIVITY = ['Wi-Fi', 'Wi-Fi + 行動網路'];
 const SLOTS = ['上午 09-12', '下午 13-18', '不指定'];
+/** 收件日期（比照黑貓預約收件）：明天起（下午 5 點後改後天起）、週日不收件；顯示 11/30（一） */
+const PICK_CUTOFF_HOUR = 17;
+const pickYmd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function pickDays(n = 7, now = new Date()) {
+  const out = [], d = new Date(now); d.setDate(d.getDate() + (now.getHours() >= PICK_CUTOFF_HOUR ? 1 : 0));
+  while (out.length < n) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0) out.push(pickYmd(d)); }
+  return out;
+}
+const pickLabel = t => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t || ''); return m ? `${+m[2]}/${+m[3]}（${'日一二三四五六'[new Date(+m[1], m[2] - 1, +m[3]).getDay()]}）` : ''; };
 const CITIES = ['臺北市', '新北市', '基隆市', '桃園市', '新竹市', '新竹縣', '苗栗縣', '臺中市', '彰化縣', '南投縣', '雲林縣',
   '嘉義市', '嘉義縣', '臺南市', '高雄市', '屏東縣', '宜蘭縣', '花蓮縣', '臺東縣', '澎湖縣', '金門縣', '連江縣'];
 const BANKS = ['004 臺灣銀行', '005 土地銀行', '006 合作金庫', '007 第一銀行', '008 華南銀行', '009 彰化銀行', '012 台北富邦', '013 國泰世華',
@@ -795,7 +804,7 @@ async function mockApiInner(action, d) {
       const s = need('edit_order'), o = mockDB.find(x => x.id === d.id && !x.deletedAt), f = d.fields || {};
       if (f.name !== undefined && !f.name) throw new Error('姓名不可空白');
       if (f.phone !== undefined && !/^09\d{8}$/.test(f.phone.replace(/[\s-]/g, ''))) throw new Error('手機號碼格式不正確');
-      const diffs = diffOf(o, f, { name: '姓名', phone: '手機', email: 'Email', idNo: '身分證字號', city: '縣市', address: '地址', slot: '收件時段', note: '客戶備註', bankName: '銀行名稱', bankBranch: '銀行分行', bankAccount: '銀行帳號', bankHolder: '銀行戶名' }, { phone: 1, email: 1, idNo: 1, address: 1, bankAccount: 1 });
+      const diffs = diffOf(o, f, { name: '姓名', phone: '手機', email: 'Email', idNo: '身分證字號', city: '縣市', address: '地址', slot: '收件時段', pickDate: '收件日期', note: '客戶備註', bankName: '銀行名稱', bankBranch: '銀行分行', bankAccount: '銀行帳號', bankHolder: '銀行戶名' }, { phone: 1, email: 1, idNo: 1, address: 1, bankAccount: 1 });
       if (!diffs.length) throw new Error('沒有任何修改');
       Object.assign(o, f); addAudit(s, '宅配訂單', o.id, '修改', diffs, d.reason);
       return { ok: true, order: adm(o) };

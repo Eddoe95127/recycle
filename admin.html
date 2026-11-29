@@ -490,7 +490,7 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261129c"></script>
+<script src="shared.js?v=20261129d"></script>
 <script src="store.js?v=20261129b"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261129b"></script>
@@ -1058,6 +1058,7 @@ function openDrawer(id) {
           <dt>身分證</dt><dd class="num">${m.id ? NOPE : o.idNo ? esc(o.idNo) : '<span class="muted small">客戶同意報價時提供</span>'}</dd>
           ${o.idPhoto ? `<dt>身分證照片</dt><dd><img class="id-thumb" data-photo="${esc(o.idPhoto)}" alt="身分證正面"></dd>` : ''}
           <dt>地址</dt><dd>${m.contact ? NOPE : `${esc(o.city)}${esc(o.address)}<button class="copy" data-copy="${esc(o.city + o.address)}">複製</button>`}</dd>
+          ${o.pickDate ? `<dt>收件日期</dt><dd><b>${esc(pickLabel(o.pickDate))}</b></dd>` : ''}
           <dt>收件時段</dt><dd>${esc(o.slot)}</dd>
           ${o.note ? `<dt>客戶備註</dt><dd>${esc(o.note)}</dd>` : ''}
         </dl>
@@ -1113,7 +1114,8 @@ function orderEdit(o) {
       ${inp('姓名 *', 'name')}
       ${m.contact ? '<p class="small muted">您沒有查看聯絡資料的權限，手機、Email、地址不能修改</p>' : `<div class="grid2">${inp('手機 *', 'phone', 'inputmode="tel"')}${inp('Email *', 'email', 'type="email" autocapitalize="off"')}</div>
       <div class="grid2"><label class="field"><span>縣市 *</span><select class="input" data-ef="city">${opts(CITIES, o.city)}</select></label>${inp('地址 *', 'address')}</div>`}
-      <label class="field"><span>收件時段</span><select class="input" data-ef="slot">${opts(SLOTS, o.slot)}</select></label>
+      <div class="grid2"><label class="field"><span>收件日期</span><input class="input" type="date" data-ef="pickDate" value="${esc(o.pickDate || '')}"></label>
+      <label class="field"><span>收件時段</span><select class="input" data-ef="slot">${opts(SLOTS, o.slot)}</select></label></div>
       <label class="field"><span>客戶備註</span><textarea class="input" data-ef="note" rows="2">${esc(o.note)}</textarea></label>
       ${m.id ? '' : inp('身分證字號', 'idNo', 'autocapitalize="characters"')}</div>
     ${m.bank ? '' : `<div class="card"><h3>匯款帳戶</h3>
