@@ -52,7 +52,7 @@ const IPHONE_MODELS = ['iPhone 11', 'iPhone 11 Pro', 'iPhone 11 Pro Max', 'iPhon
 const IPAD_MODELS = [ // 與線上估價表的 iPad 型號名稱一致，估價後可直接帶入
   'iPad Pro (M5) 11吋', 'iPad Pro (M5) 13吋', 'iPad Pro (M4) 11吋', 'iPad Pro (M4) 13吋',
   'iPad Air 8 (M4) 11吋', 'iPad Air 8 (M4) 13吋', 'iPad Air 7 (M3) 11吋', 'iPad Air 7 (M3) 13吋', 'iPad Air 6 (M2) 11吋', 'iPad Air 6 (M2) 13吋', 'iPad Air 5', 'iPad Air 4',
-  'iPad 11th (A16)', 'iPad 10th', 'iPad 9th', 'iPad 8th', 'iPad 7th', 'iPad 6th', 'iPad mini 7', 'iPad mini 6', 'iPad mini 5',
+  'iPad 11th (A16)', 'iPad 10th', 'iPad 9th', 'iPad 8th', 'iPad 7th', 'iPad 6th', 'iPad mini 8', 'iPad mini 7', 'iPad mini 6', 'iPad mini 5',
   'iPad Pro 11吋 第4代', 'iPad Pro 11吋 第3代', 'iPad Pro 11吋 第2代', 'iPad Pro 11吋 第1代',
   'iPad Pro 12.9吋 第6代', 'iPad Pro 12.9吋 第5代', 'iPad Pro 12.9吋 第4代', 'iPad Pro 12.9吋 第3代', '其他 iPad'];
 /* ---------- 顏色（依型號） ---------- */
