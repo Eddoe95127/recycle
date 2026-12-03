@@ -896,7 +896,7 @@ async function mockApiInner(action, d) {
       const have = new Set(mockStock.filter(r => r.status !== '已刪除' && r.serial).map(r => String(r.serial).toUpperCase()));
       d.items.forEach((x, i) => { if (x.serial && have.has(x.serial.toUpperCase())) throw new Error(`第 ${i + 1} 台 IMEI／序號 ${x.serial} 已經在庫存裡，請勿重複入庫`); if (x.serial) have.add(x.serial.toUpperCase()); });
       const list = d.items.map((x, i) => ({ sku: ref + '-' + (i + 1), source: '手動入庫', ref, inAt: day + ' 10:00', category: x.category, model: x.model, capacity: x.capacity, color: x.color, serial: x.serial, notes: x.notes, cost: Number(x.cost) || 0,
-        status: d.status === '整理中' ? '整理中' : '在庫', warehouse: d.warehouse, battery: x.battery || '', cycles: x.cycles || '', box: x.box || '', saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: s.name, photos: [] }));
+        status: d.status === '整理中' ? '整理中' : '在庫', warehouse: d.warehouse, battery: x.battery || '', cycles: x.cycles || '', box: x.box || '無', saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: s.name, photos: [] }));
       mockStock.push(...list);
       return { ok: true, ref, items: list.map(r => stOut(r, s)) };
     }
