@@ -79,7 +79,7 @@ function repairMatches(o, q) {
   if (!q) return true;
   const n = normSn(q), p = normPhone(q);
   return (n.length >= 4 && normSn(o.serial).includes(n)) || (p.length >= 4 && normPhone(o.phone).includes(p))
-    || [o.id, o.customer, o.model].join(' ').toLowerCase().includes(q.toLowerCase());
+    || qHit([o.id, o.customer, o.model].join(' '), q);
 }
 function drawRepairList() {
   const q = rpQuery.trim();

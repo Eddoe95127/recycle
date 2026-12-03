@@ -490,13 +490,13 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261203d"></script>
-<script src="store.js?v=20261203j"></script>
+<script src="shared.js?v=20261203f"></script>
+<script src="store.js?v=20261203n"></script>
 <script src="repair-prices.js?v=20261129a"></script>
-<script src="pricing.js?v=20261203b"></script>
+<script src="pricing.js?v=20261203d"></script>
 <script src="hr-calc.js?v=20261127b"></script>
 <script src="hr.js?v=20261127e"></script>
-<script src="repair.js?v=20261125b"></script>
+<script src="repair.js?v=20261203a"></script>
 <script>
 const app = $('#app');
 let orders = [];
@@ -943,7 +943,7 @@ function visible() {
     if (filter.startsWith('g-') && !GROUPS.find(g => g.key === filter).match(o)) return false;
     if (STATUS_LIST.includes(filter) && o.status !== filter) return false;
     if (!q) return true;
-    return [o.id, o.name, o.phone, o.email, o.tracking, o.itemsText, o.address].join(' ').toLowerCase().includes(q);
+    return qHit([o.id, o.name, o.phone, o.email, o.tracking, o.itemsText, o.address].join(' '), q);
   });
 }
 

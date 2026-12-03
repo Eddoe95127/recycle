@@ -9,7 +9,8 @@ const pzTabs = () => PZ_ALL_TABS.filter(t => !t[2] || P(t[2]));
 const PZ_TABS = PZ_ALL_TABS;
 const SALE_CATS = ['手機', '平板', '筆電', '其他 3C', '其他商品'];
 const saleCatOf = c => ({ iPhone: '手機', iPad: '平板', Mac: '筆電', 'Apple Watch': '其他 3C', 'AirPods／配件': '其他 3C', Samsung: '手機', OPPO: '手機', Google: '手機', Sony: '手機', '小米': '手機', vivo: '手機', realme: '手機', ASUS: '手機' }[c] || (SALE_CATS.includes(c) ? c : '其他商品'));
-const saleKey = (m, c) => (String(m || '') + '|' + String(c || '')).toLowerCase().replace(/\s+/g, '');
+const capFix = c => String(c || '').trim().replace(/(\d+)\s*G(?:B)?\b/gi, '$1GB').replace(/(\d+)\s*T(?:B)?\b/gi, '$1TB'); // 128G → 128GB
+const saleKey = (m, c) => String(m || '').toLowerCase().replace(/\s+/g, '') + '|' + capFix(c).toLowerCase().replace(/[\s\/]+/g, ''); // 與後端 saleKey_ 相同
 const PZ_BUY_CATS = ['iPhone', 'iPad', 'Mac', 'Apple Watch', 'AirPods／配件', 'Samsung', 'OPPO', 'Google', 'Sony', '小米', 'vivo', 'realme', 'ASUS', '其他'];
 const PZ_REPAIR_CATS = ['手機', '平板', '筆電', '其他 3C'];
 const PZ_BUY_FIELDS = ['price', 'newPrice', 'battery', 'acc', 'accItems'];
@@ -148,7 +149,7 @@ function pzBuyGroups() {
   const q = pz.q.trim().toLowerCase(), g = [], idx = {};
   pz.buy.forEach((r, i) => {
     if (pz.cat && r.category !== pz.cat) return;
-    if (q && !(r.model + ' ' + r.capacity + ' ' + r.category).toLowerCase().includes(q)) return;
+    if (q && !qHit(r.model + ' ' + r.capacity + ' ' + r.category, q)) return;
     const k = r._new ? 'new' + i : r.category + '|' + r.model;
     if (!(k in idx)) { idx[k] = g.length; g.push({ category: r.category, model: r.model, rows: [] }); }
     g[idx[k]].rows.push(i);
@@ -252,7 +253,7 @@ function pzRepairTab() {
 }
 function pzRepairList() {
   const q = pz.q.trim().toLowerCase(), g = [], idx = {};
-  const hit = new Set(q ? pz.repair.filter(r => (r.model + ' ' + r.item).toLowerCase().includes(q)).map(r => r.category + '|' + r.model) : []);
+  const hit = new Set(q ? pz.repair.filter(r => qHit(r.model + ' ' + r.item, q)).map(r => r.category + '|' + r.model) : []);
   pz.repair.forEach((r, i) => {
     if (pz.cat && r.category !== pz.cat) return;
     const k = r._new && !r.model ? 'new' + i : r.category + '|' + r.model;
@@ -318,7 +319,7 @@ function pzLogRows(list) {
 }
 function pzLogList() {
   const q = pz.logQ.trim().toLowerCase();
-  const list = (pz.log || []).filter(x => (!pz.logType || x.type === pz.logType) && (!q || [x.key, x.field, x.by].join(' ').toLowerCase().includes(q)));
+  const list = (pz.log || []).filter(x => (!pz.logType || x.type === pz.logType) && (!q || qHit([x.key, x.field, x.by].join(' '), q)));
   $('#pzLog').innerHTML = list.length ? `<p class="small muted" style="margin:0 0 8px">共 ${list.length} 筆${list.length >= 3000 ? '（只顯示最近 3000 筆）' : ''}・也存在試算表「價格紀錄」分頁</p>${pzLogRows(list.slice(0, 500))}${list.length > 500 ? '<p class="small muted">只列出前 500 筆，請用搜尋縮小範圍</p>' : ''}`
     : `<div class="card empty">${(pz.log || []).length ? '沒有符合的紀錄' : '還沒有價格紀錄，儲存價格後就會開始記錄'}</div>`;
 }
@@ -417,7 +418,7 @@ function pzSaleList() {
   const q = pz.q.trim().toLowerCase(), g = [], idx = {};
   pz.sale.forEach((r, i) => {
     if (pz.cat && r.category !== pz.cat) return;
-    if (q && !(r.model + ' ' + r.capacity).toLowerCase().includes(q) && !r._new) return;
+    if (q && !qHit(r.model + ' ' + r.capacity, q) && !r._new) return;
     if (pz.saleOnlyStock && !r.n && !r._new && !numv(r.cash)) return;
     const k = r._new && !r.model ? 'new' + i : r.category + '|' + r.model;
     if (!(k in idx)) { idx[k] = g.length; g.push({ category: r.category, model: r.model, rows: [], n: 0 }); }
