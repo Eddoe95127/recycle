@@ -1124,11 +1124,13 @@ function mockHrApi(action, d, need, me) {
   H.roster = H.roster || {};
   const prof = u => ({ ...(H.profiles[u] || { username: u, hireDate: '', workdays: S.workdays.slice(), shiftStart: S.shiftStart, shiftEnd: S.shiftEnd, breakMin: S.breakMin, payType: '月薪', salary: '', allowances: [], laborIns: '', healthIns: '', pensionPct: '', leaveAdjust: '', note: '' }), roster: H.roster[u] || {} });
   const emp = () => { const s = need(); if (s.via !== 'Staff') throw new Error('老闆帳號不用打卡；員工請用自己的員工帳號登入'); return s; };
-  const annual = p => { const a = HRC.annualLeave(p.hireDate, today); if (!a) return null; const inR = q => Object.entries(q.split).filter(([k]) => k >= a.from && k <= a.to).reduce((t, [, h]) => t + h, 0);
-    const mine = H.reqs.filter(q => q.username === p.username && q.kind === '請假' && q.leaveType === '特休'); const used = mine.filter(q => q.status === '已核准').reduce((t, q) => t + inR(q), 0) / S.dayHours;
-    const pending = mine.filter(q => q.status === '待核准').reduce((t, q) => t + inR(q), 0) / S.dayHours; const total = a.days + (Number(p.leaveAdjust) || 0);
-    const cov = {}; mine.filter(q => q.status === '已核准' || q.status === '待核准').forEach(q => Object.keys(q.split).forEach(k => { cov[k] = 1; })); const rd = HRC.rosterAnnualDays(p.roster, a.from, a.to, cov);
-    return { ...a, adjust: Number(p.leaveAdjust) || 0, total, rosterDays: rd, used: used + rd, pending, left: total - used - rd - pending }; };
+  const annual = p => { const cur = HRC.annualLeave(p.hireDate, today); if (!cur) return null; const inR = (q, a) => Object.entries(q.split).filter(([k]) => k >= a.from && k <= a.to).reduce((t, [, h]) => t + h, 0);
+    const mine = H.reqs.filter(q => q.username === p.username && q.kind === '請假' && q.leaveType === '特休');
+    const cov = {}; mine.filter(q => q.status === '已核准' || q.status === '待核准').forEach(q => Object.keys(q.split).forEach(k => { cov[k] = 1; }));
+    const usedOf = a => mine.filter(q => q.status === '已核准').reduce((t, q) => t + inR(q, a), 0) / S.dayHours + HRC.rosterAnnualDays(p.roster, a.from, a.to, cov);
+    const a = HRC.annualChain(p.hireDate, today, HRC.adjMapOf(p, cur.from), usedOf), rd = HRC.rosterAnnualDays(p.roster, a.from, a.to, cov), used = usedOf(a);
+    const pending = mine.filter(q => q.status === '待核准').reduce((t, q) => t + inR(q, a), 0) / S.dayHours;
+    return { ...a, rosterDays: rd, used, pending, left: a.total - used - pending }; };
   const att = (p, month) => HRC.monthAttendance(p, month, H.clocks.filter(c => c.username === p.username && !c.deletedAt), H.reqs.filter(q => q.username === p.username && q.status === '已核准'), S, today);
   const staff = () => mockUsers.filter(u => u.enabled);
   const calc = (u, month, adj, ov) => { const p = prof(u), a = att(p, month), pay = HRC.computePay(p, month, a, H.reqs.filter(q => q.username === u && q.status === '已核准'), S, adj, ov); return { ...pay, payType: p.payType, salary: Number(p.salary) || 0, sum: a.sum }; };

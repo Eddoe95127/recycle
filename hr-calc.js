@@ -75,6 +75,30 @@ const HRC = (() => {
     while (addYM(hire, n + 1, 0) <= asOf) n++;
     return { days: annualDaysFor(n), from: addYM(hire, n, 0), to: fromNum(dayNum(addYM(hire, n + 1, 0)) - 1), label: `滿 ${n} 年` };
   }
+  /** 特休遞延（週年制）：從系統開始記錄的那一期起，每期沒休完的天數全部加進下一期（一直累積）。
+   *  adj＝{ 期別起日: 調整天數 }（主管在員工資料調整的天數，只算那一期）；usedOf(a)＝那一期已休天數（已核准＋班表） */
+  const ANNUAL_CARRY_FROM = '2026-12-04'; // 系統開始記錄特休的日子；更早的期別沒有請假資料，不算遞延
+  function annualChain(hire, asOf, adj, usedOf) {
+    const cur = annualLeave(hire, asOf);
+    if (!cur) return null;
+    adj = adj || {};
+    let a = annualLeave(hire, hire > ANNUAL_CARRY_FROM ? hire : ANNUAL_CARRY_FROM), carry = 0, n = 0;
+    while (a && a.from < cur.from && n++ < 80) {
+      const total = a.days + carry + (Number(adj[a.from]) || 0);
+      carry = Math.max(0, Math.round((total - usedOf(a)) * 100) / 100);
+      a = annualLeave(hire, fromNum(dayNum(a.to) + 1));
+    }
+    const adjust = Number(adj[cur.from]) || 0;
+    return Object.assign({}, cur, { carry, adjust, total: Math.round((cur.days + carry + adjust) * 100) / 100 });
+  }
+  /** 員工資料裡的特休調整：新格式是 { 期別起日: 天數 }；舊資料只有一個數字＝算在目前這一期 */
+  function adjMapOf(p, curFrom) {
+    let m = p && p.leaveAdjMap;
+    if (typeof m === 'string') { try { m = m ? JSON.parse(m) : null; } catch (e) { m = null; } }
+    if (m && typeof m === 'object') return m;
+    const n = Number(p && p.leaveAdjust) || 0;
+    return n && curFrom ? { [curFrom]: n } : {};
+  }
   /** 年資：「3 年 4 個月」 */
   function seniority(hire, asOf) {
     if (!hire || asOf < hire) return '';
@@ -152,7 +176,7 @@ const HRC = (() => {
   }
 
   /** 薪資計算表的欄位：[代號, 名稱, earn 加項｜deduct 扣項] */
-  const PAY_COLS = [['base', '本薪', 'earn'], ['allow', '加給', 'earn'], ['ot', '加班費', 'earn'], ['bonus', '獎金', 'earn'], ['otherEarn', '其他加項', 'earn'],
+  const PAY_COLS = [['base', '本薪', 'earn'], ['allow', '全勤獎金', 'earn'], ['ot', '加班費', 'earn'], ['bonus', '獎金', 'earn'], ['otherEarn', '其他加項', 'earn'],
     ['leave', '請假扣薪', 'deduct'], ['late', '遲到扣薪', 'deduct'], ['labor', '勞保', 'deduct'], ['health', '健保', 'deduct'], ['pension', '勞退自提', 'deduct'], ['otherDeduct', '其他扣項', 'deduct']];
   /** 薪資。回傳明細行 [{name, amount, kind:'earn'|'deduct', note, cat}] 與應發、應扣、實發。
    *  overrides：計算表上手動填的金額 { 欄位代號: 金額 }，會取代自動算的那一欄；cols＝各欄金額、auto＝自動算的各欄金額 */
@@ -198,5 +222,5 @@ const HRC = (() => {
     return { lines, cols, auto, overrides: ov, gross, deduct, net: gross - deduct, rate: r1(rate), workedHours: workedH, otHours: r1(otH), absentDays: att.sum.absentDays, lateMin: att.sum.lateMin };
   }
 
-  return { LEAVE_TYPES, OT_TYPES, WEEK, PAY_COLS, dayShift, rosterAnnualDays, upcoming, annualLeave, annualDaysFor, seniority, leaveSplit, splitOf, dayAttendance, monthAttendance, computePay, otFactor, shiftOf, weekday, daysInMonth, addYM, dayNum, fromNum, mins };
+  return { LEAVE_TYPES, OT_TYPES, WEEK, PAY_COLS, dayShift, rosterAnnualDays, upcoming, annualLeave, annualChain, adjMapOf, annualDaysFor, seniority, leaveSplit, splitOf, dayAttendance, monthAttendance, computePay, otFactor, shiftOf, weekday, daysInMonth, addYM, dayNum, fromNum, mins };
 })();

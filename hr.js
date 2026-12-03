@@ -319,7 +319,8 @@ async function hrMePage(refresh) {
   app.innerHTML = `${pagesNav('hr/me')}
     <div class="hr-top">
       <div class="card hr-annual"><h3>特休 ${a ? `<span class="small muted" style="font-weight:400">${esc(a.from)}～${esc(a.to)}（${esc(a.label)}）</span>` : ''}</h3>
-        ${a ? `<div class="hr-al"><div><b class="num">${a.left}</b><span>剩餘天數</span></div><div><b class="num">${a.used}</b><span>已休</span></div><div><b class="num">${a.pending}</b><span>待核准</span></div><div><b class="num">${a.total}</b><span>本年度共</span></div></div>
+        ${a ? `<div class="hr-al"><div><b class="num">${a.left}</b><span>剩餘天數</span></div><div><b class="num">${a.used}</b><span>已休</span></div><div><b class="num">${a.pending}</b><span>待核准</span></div><div><b class="num">${a.total}</b><span>本期共</span></div></div>
+          ${a.carry ? `<p class="small muted" style="margin:8px 0 0">本期 ${a.days} 天＋上期沒休完遞延 ${a.carry} 天${a.adjust ? `＋調整 ${a.adjust} 天` : ''}</p>` : ''}
           ${a.next ? `<p class="small muted" style="margin:8px 0 0">${esc(a.next)} 起可休 3 天</p>` : ''}` : '<p class="small muted" style="margin:0">主管還沒設定您的到職日，設定後會自動計算特休</p>'}
         <p class="small muted" style="margin:8px 0 0">年資 ${esc(p.seniority || '—')}・班別 ${esc(p.shiftStart)}–${esc(p.shiftEnd)}（週${(p.workdays || []).map(d => HRC.WEEK[d]).join('、')}）</p>
         ${Object.keys(me.leaveUsed).length ? `<p class="small muted" style="margin:4px 0 0">今年已請：${Object.entries(me.leaveUsed).map(([k, v]) => `${esc(k)} ${Math.round(v * 10) / 10} 天`).join('、')}</p>` : ''}</div>
@@ -475,7 +476,7 @@ async function hrStaffPage() {
       ${list.map(x => `<tr data-st="${esc(x.username)}"><td><div class="emp-cell">${hrAvatar(x, 44)}<div><b>${esc(x.name)}</b>${x.realName && x.realName !== x.name ? `<span class="sub">（${esc(x.realName)}）</span>` : ''}<div class="sub">${esc([x.title || x.role, x.empType, x.phone].filter(Boolean).join('・'))}</div></div></div></td>
         <td>${x.hireDate ? `<span class="num">${esc(x.hireDate)}</span><div class="sub">${esc(x.seniority)}</div>` : '<span class="pill warn">未設定</span>'}</td>
         <td class="hide-m num">${esc(x.shiftStart)}–${esc(x.shiftEnd)}<div class="sub">週${(x.workdays || []).map(w => HRC.WEEK[w]).join('')}</div></td>
-        <td>${x.annual ? `<b class="num">${x.annual.left}</b> / ${x.annual.total} 天<div class="sub">${esc(x.annual.label)}</div>` : '—'}</td>
+        <td>${x.annual ? `<b class="num">${x.annual.left}</b> / ${x.annual.total} 天<div class="sub">${esc(x.annual.label)}${x.annual.carry ? `・含遞延 ${x.annual.carry} 天` : ''}</div>` : '—'}</td>
         ${r.canPay ? `<td class="hide-m num">${Number(x.salary) ? `${esc(x.payType)} ${money(x.salary)}` : '<span class="sub">未設定</span>'}</td>` : ''}</tr>`).join('')}</tbody></table>` : `<div class="card empty">還沒有員工${P('manage_users') ? '，按右上「＋ 新增員工」建立（帳號、密碼、權限、到職與班別一次設定）' : '，請管理者新增員工帳號'}</div>`}`;
   $$('[data-st]').forEach(tr => tr.onclick = () => hrStaffDrawer(list.find(x => x.username === tr.dataset.st)));
   loadPhotos(app);
@@ -519,12 +520,12 @@ function hrStaffDrawer(x) {
       </div>
       <div class="card"><h3>到職與班別</h3>
         <div class="grid2"><label class="field"><span>到職日</span><input class="input" type="date" id="sHire" value="${esc(x.hireDate)}"></label>
-          <label class="field"><span>特休調整（天）<small class="muted">　例：遞延 +2</small></span><input class="input num" id="sAdj" inputmode="decimal" value="${esc(x.leaveAdjust || '')}" placeholder="0"></label></div>
+          <label class="field"><span>這期特休調整（天）<small class="muted">　例：已休未登記 -1</small></span><input class="input num" id="sAdj" inputmode="decimal" value="${esc(x.leaveAdjust || '')}" placeholder="0"></label></div>
         <div class="field"><span>上班日</span><div class="chips">${HRC.WEEK.map((w, i) => `<label class="chip"><input type="checkbox" name="sWd" value="${i}" ${(x.workdays || []).includes(i) ? 'checked' : ''}><span>週${w}</span></label>`).join('')}</div></div>
         <div class="grid2"><label class="field"><span>上班時間</span><input class="input" type="time" id="sSt" value="${esc(x.shiftStart)}"></label>
           <label class="field"><span>下班時間</span><input class="input" type="time" id="sEn" value="${esc(x.shiftEnd)}"></label></div>
         <label class="field"><span>休息（分鐘）</span><input class="input num" id="sBrk" inputmode="numeric" value="${esc(x.breakMin)}" style="max-width:120px"></label>
-        ${x.annual ? `<p class="small muted" style="margin:0">特休 ${esc(x.annual.from)}～${esc(x.annual.to)}：共 ${x.annual.total} 天，已休 ${x.annual.used}、待核准 ${x.annual.pending}、剩 ${x.annual.left}</p>` : ''}</div>
+        ${x.annual ? `<p class="small muted" style="margin:0">特休 ${esc(x.annual.from)}～${esc(x.annual.to)}（週年制）：共 ${x.annual.total} 天（本期 ${x.annual.days}${x.annual.carry ? `＋遞延 ${x.annual.carry}` : ''}${x.annual.adjust ? `＋調整 ${x.annual.adjust}` : ''}），已休 ${x.annual.used}、待核准 ${x.annual.pending}、剩 ${x.annual.left}<br>沒休完的天數，週年日一到會自動加進下一期。</p>` : ''}</div>
       ${pay ? `<div class="card"><h3>薪資</h3>
         <div class="field"><span>計薪方式</span>${chips('sPt', ['月薪', '時薪'], x.payType || '月薪')}</div>
         <label class="field"><span id="sSalL">${(x.payType || '月薪') === '時薪' ? '時薪（NT$）' : '月薪（NT$）'}</span><input class="input num" id="sSal" inputmode="numeric" value="${esc(x.salary || '')}"></label>
