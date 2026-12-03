@@ -909,6 +909,19 @@ async function mockApiInner(action, d) {
       ['category', 'warehouse', 'battery', 'cycles', 'notes', 'box'].forEach(k => { if (d[k] !== undefined) r[k] = d[k]; }); if (d.cost !== undefined) r.cost = Number(d.cost) || 0;
       return { ok: true, item: stOut(r, s), before };
     }
+    case 'stockBatch': {
+      const s = need('edit_stock'), admin = s.role === '老闆' || (s.perms || []).includes('manage_users');
+      if (!(d.skus || []).length) throw new Error('請先勾選庫存');
+      if ((d.del || d.box) && !admin) throw new Error('只限管理員');
+      if (d.del && !d.reason) throw new Error('請填寫刪除原因');
+      const done = [], skipped = [];
+      mockStock.filter(r => d.skus.includes(r.sku) && r.status !== '已刪除').forEach(r => {
+        if (d.del) r.status = '已刪除';
+        else { if (d.status) { if (r.status === '已售出') skipped.push(r.sku); else r.status = d.status; } if (d.warehouse) r.warehouse = d.warehouse; if (d.box) r.box = d.box; }
+        done.push(r);
+      });
+      return { ok: true, items: done.map(r => stOut(r, s)), skipped };
+    }
     case 'stockDelete': {
       const s = need(); if (s.role !== '老闆' && !(s.perms || []).includes('manage_users')) throw new Error('刪除庫存只限管理員');
       if (!d.reason) throw new Error('請填寫刪除原因');

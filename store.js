@@ -1142,6 +1142,8 @@ async function showReceipt(o, kind) {
 
 /* ============================== 庫存 ============================== */
 let stockCache = null, stQuery = '', stStatus = 'active', stSource = '', stView = 'list', stModel = '', stWh = '';
+const stSel = new Set(); // 勾選的庫存（批次作業）
+window.addEventListener('hashchange', () => { const b = document.getElementById('stBar'); if (b && !/^#stock/.test(location.hash)) { b.remove(); document.body.style.paddingBottom = ''; } }); // 離開庫存頁就收起操作列
 const byName = (a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true });
 /* ---------- 型號排序：類別（手機→平板→筆電→其他），同類別由低型號到高型號 ---------- */
 const ST_CAT_ORDER = ['手機', '平板', '筆電', '其他 3C', '其他商品'];
@@ -1213,6 +1215,7 @@ function stockVisible(ignoreStatus) {
 }
 /** 依型號總清單 */
 function drawModelSummary() {
+  const bar = $('#stBar'); if (bar) { bar.remove(); document.body.style.paddingBottom = ''; }
   const g = {};
   stockVisible(true).forEach(r => {
     const k = r.model || '（未填型號）';
@@ -1238,9 +1241,11 @@ function drawModelSummary() {
 }
 function drawStock() {
   if (stView === 'model') return drawModelSummary();
-  const list = stockVisible();
-  $('#stTbl').innerHTML = list.length ? `<table class="table"><thead><tr><th>商品</th><th class="c">電池</th><th class="hide-m hide-t">IMEI／序號</th><th class="hide-m">狀況／備註</th><th class="c">原盒</th>${showCost() ? '<th class="hide-m">成本</th>' : ''}<th>建議售價</th><th>狀態</th></tr></thead><tbody>
-    ${list.map(r => `<tr data-sku="${esc(r.sku)}"><td class="st-prod"><b>${esc(r.model)}</b>${r.capacity ? ` <b>${esc(r.capacity)}</b>` : ''}${r.color ? ' ' + colorTag(r.color) : ''}<div class="sub" style="white-space:nowrap">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}</div></td>
+  const list = stockVisible(), bat = P('edit_stock');
+  [...stSel].forEach(k => { if (!list.some(r => r.sku === k)) stSel.delete(k); }); // 篩選後看不到的就不算勾選
+  const allOn = bat && list.length && list.every(r => stSel.has(r.sku));
+  $('#stTbl').innerHTML = list.length ? `<table class="table"><thead><tr>${bat ? `<th class="st-ck"><input type="checkbox" id="stAll" ${allOn ? 'checked' : ''} aria-label="全選"></th>` : ''}<th>商品</th><th class="c">電池</th><th class="hide-m hide-t">IMEI／序號</th><th class="hide-m">狀況／備註</th><th class="c">原盒</th>${showCost() ? '<th class="hide-m">成本</th>' : ''}<th>建議售價</th><th>狀態</th></tr></thead><tbody>
+    ${list.map(r => `<tr data-sku="${esc(r.sku)}" class="${stSel.has(r.sku) ? 'sel' : ''}">${bat ? `<td class="st-ck"><input type="checkbox" data-ck="${esc(r.sku)}" ${stSel.has(r.sku) ? 'checked' : ''} aria-label="勾選"></td>` : ''}<td class="st-prod"><b>${esc(r.model)}</b>${r.capacity ? ` <b>${esc(r.capacity)}</b>` : ''}${r.color ? ' ' + colorTag(r.color) : ''}<div class="sub" style="white-space:nowrap">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}</div></td>
       <td class="c num"><span class="m-lbl sub">電池 </span>${r.battery ? `<b>${esc(r.battery)}%</b>` : '<span class="sub">—</span>'}${r.cycles ? `<div class="sub">${esc(r.cycles)} 次</div>` : ''}</td>
       <td class="num sub hide-m hide-t">${esc(r.serial || '—')}</td>
       <td class="hide-m sub" style="max-width:220px;white-space:normal">${esc(r.notes || '—')}</td>
@@ -1249,7 +1254,92 @@ function drawStock() {
       <td>${r.status === '已售出' ? '<span class="sub">—</span>' : suggestHTML(r)}</td>
       <td>${stockBadge(r)}${r.status === '已售出' ? `<div class="sub">${esc(r.saleDate)} ${esc(r.channel)}${r.salePrice != null && r.salePrice !== '' ? ' NT$' + money(r.salePrice) : ''}</div>` : ''}</td></tr>`).join('')}
     </tbody></table>` : '<div class="card empty">沒有符合的庫存</div>';
-  $$('[data-sku]').forEach(tr => tr.onclick = () => stockDrawer(stockCache.find(r => r.sku === tr.dataset.sku)));
+  $$('[data-sku]').forEach(tr => tr.onclick = e => { if (e.target.closest('.st-ck')) return; stockDrawer(stockCache.find(r => r.sku === tr.dataset.sku)); });
+  $$('.st-ck').forEach(td => td.onclick = e => e.stopPropagation());
+  $$('[data-ck]').forEach(c => c.onchange = () => { c.checked ? stSel.add(c.dataset.ck) : stSel.delete(c.dataset.ck); c.closest('tr').classList.toggle('sel', c.checked); batchBar(); const a = $('#stAll'); if (a) a.checked = list.every(r => stSel.has(r.sku)); });
+  if ($('#stAll')) $('#stAll').onchange = e => { list.forEach(r => e.target.checked ? stSel.add(r.sku) : stSel.delete(r.sku)); drawStock(); };
+  batchBar();
+}
+/* ---------- 批次作業：勾選後下方出現操作列 ---------- */
+function batchBar() {
+  let bar = $('#stBar');
+  const n = stSel.size, admin = canManualIn();
+  if (!n || !$('#stTbl') || stView !== 'list') { if (bar) bar.remove(); document.body.style.paddingBottom = ''; return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'stBar'; bar.className = 'st-bar'; document.body.appendChild(bar); }
+  document.body.style.paddingBottom = '140px'; // 操作列不要蓋住最後幾台
+  bar.innerHTML = `<b>已選 ${n} 台</b>
+    <button type="button" class="btn btn-sm" data-ba="status">改狀態</button>
+    <button type="button" class="btn btn-sm" data-ba="warehouse">改倉庫</button>
+    <button type="button" class="btn btn-sm" data-ba="price">定建議售價</button>
+    ${admin ? '<button type="button" class="btn btn-sm" data-ba="box">改原盒</button><button type="button" class="btn btn-sm st-bar-del" data-ba="del">刪除</button>' : ''}
+    <button type="button" class="link st-bar-x" data-ba="clear">取消選取</button>`;
+  $$('[data-ba]', bar).forEach(b => b.onclick = () => batchDo(b.dataset.ba));
+}
+/** 單選對話框：回傳選到的值，取消回傳 null */
+function pickAsk(title, options, extra = '') {
+  return new Promise(res => {
+    const w = document.createElement('div');
+    w.className = 'ask-wrap';
+    w.innerHTML = `<div class="ask-box" role="dialog" aria-modal="true"><p><b>${esc(title)}</b></p>${extra}
+      <div class="chips" style="justify-content:center;margin:10px 0 14px">${options.map(o => `<button type="button" class="chip-btn" data-v="${esc(o)}" style="font-size:16px;padding:10px 18px">${esc(o)}</button>`).join('')}</div>
+      <div class="ask-btns"><button type="button" class="btn btn-ghost" data-x>取消</button></div></div>`;
+    w.onclick = e => {
+      if (e.target === w || e.target.closest('[data-x]')) { w.remove(); return res(null); }
+      const b = e.target.closest('[data-v]'); if (b) { w.remove(); res(b.dataset.v); }
+    };
+    document.body.appendChild(w);
+  });
+}
+/** 輸入金額對話框 */
+function priceAsk(title) {
+  return new Promise(res => {
+    const w = document.createElement('div');
+    w.className = 'ask-wrap';
+    w.innerHTML = `<div class="ask-box" role="dialog" aria-modal="true"><p><b>${esc(title)}</b></p>
+      <input class="input num" inputmode="numeric" placeholder="現金價，例：12000" style="margin:8px 0 6px">
+      <input class="input" placeholder="備註（選填），例：外觀 B" style="margin:0 0 4px">
+      <p class="small muted" style="margin:0 0 10px">刷卡價依手續費自動計算</p><p class="err" style="margin:0 0 8px"></p>
+      <div class="ask-btns"><button type="button" class="btn btn-ghost" data-x>取消</button><button type="button" class="btn btn-dark" data-ok>套用</button></div></div>`;
+    const [cash, note] = $$('input', w);
+    cash.oninput = () => { cash.value = cash.value.replace(/[^\d]/g, ''); };
+    w.onclick = e => {
+      if (e.target === w || e.target.closest('[data-x]')) { w.remove(); return res(null); }
+      if (e.target.closest('[data-ok]')) { if (!numv(cash.value)) { $('.err', w).textContent = '請填寫現金價'; return cash.focus(); } w.remove(); res({ cash: numv(cash.value), note: note.value.trim() }); }
+    };
+    document.body.appendChild(w); setTimeout(() => cash.focus(), 50);
+  });
+}
+async function batchDo(act) {
+  if (act === 'clear') { stSel.clear(); return drawStock(); }
+  const skus = [...stSel], n = skus.length, list = stockCache.filter(r => stSel.has(r.sku));
+  let body = null, msg = '';
+  try {
+    if (act === 'status') {
+      const v = await pickAsk(`把 ${n} 台改成：`, ['在庫', '整理中'], list.some(r => r.status === '已售出') ? '<p class="small muted">已售出的機器不會被改狀態</p>' : '');
+      if (!v) return; body = { skus, status: v }; msg = `已把 ${n} 台改成「${v}」`;
+    } else if (act === 'warehouse') {
+      const v = await pickAsk(`把 ${n} 台移到：`, WAREHOUSES); if (!v) return; body = { skus, warehouse: v }; msg = `已把 ${n} 台移到「${v}」`;
+    } else if (act === 'box') {
+      const v = await pickAsk(`${n} 台的原盒：`, ['有', '無']); if (!v) return; body = { skus, box: v }; msg = `已把 ${n} 台原盒設為「${v}」`;
+    } else if (act === 'del') {
+      const reason = await askReason(`刪除勾選的 ${n} 台庫存？\n\n${list.slice(0, 8).map(r => `${r.sku} ${r.model}`).join('\n')}${n > 8 ? `\n…等 ${n} 台` : ''}\n\n刪除後不會出現在庫存與報表。請填寫原因：`, `刪除 ${n} 台`);
+      if (!reason) return; body = { skus, del: true, reason }; msg = `已刪除 ${n} 台`;
+    } else if (act === 'price') {
+      const p = await priceAsk(`${n} 台的建議售價（同一個價格）`); if (!p) return;
+      const sold = list.filter(r => r.status === '已售出').map(r => r.sku), use = skus.filter(k => !sold.includes(k));
+      if (!use.length) return toast('勾選的都是已售出的機器');
+      const res = await api('stockSuggest', { skus: use, mode: 'manual', cash: p.cash, card: '', note: p.note || '批次定價' });
+      res.items.forEach(it => { const i = stockCache.findIndex(x => x.sku === it.sku); if (i >= 0) stockCache[i] = it; });
+      stSel.clear(); toast(`已把 ${use.length} 台建議售價設為 NT$ ${money(p.cash)}`); return stockPage();
+    }
+    if (!body) return;
+    const res = await api('stockBatch', body);
+    if (body.del) stockCache = stockCache.filter(r => !stSel.has(r.sku));
+    else res.items.forEach(it => { const i = stockCache.findIndex(x => x.sku === it.sku); if (i >= 0) stockCache[i] = it; });
+    stSel.clear();
+    toast(msg + ((res.skipped || []).length ? `（${res.skipped.length} 台已售出沒改狀態）` : ''));
+    stockPage();
+  } catch (x) { if (x.auth) return start(); toast(x.message); }
 }
 const stockBadge = r => `<span class="pill ${r.status === '在庫' ? '' : r.status === '整理中' ? 'warn' : 'off'}">${esc(r.status)}${r.status === '在庫' && r.warehouse ? '-' + esc(r.warehouse) : ''}</span>`; // 在庫-永和門市；整理中、已售出不加倉庫
 function stockDrawer(r) {
