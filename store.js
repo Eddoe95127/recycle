@@ -30,7 +30,7 @@ const bonusHTML = sales => {
   const by = {}; sales.forEach(r => { if (r.saleBy) by[r.saleBy] = (by[r.saleBy] || 0) + 1; });
   const names = [...new Set([...SALE_STAFF, ...Object.keys(by)])];
   return `<div class="card" style="margin-bottom:10px"><b>🎁 門市獎金</b><span class="small muted">（個人銷售二手產品每台 NT$ ${SALE_BONUS}）</span>
-    <div style="display:flex;gap:8px 20px;flex-wrap:wrap;margin-top:8px">${names.map(n => `<span>${esc(n)}：${by[n] || 0} 台・<b class="num">NT$ ${money((by[n] || 0) * SALE_BONUS)}</b></span>`).join('')}</div></div>`;
+    <div style="display:flex;gap:8px 20px;flex-wrap:wrap;margin-top:8px">${names.map(n => `<span>${esc(n)}：${by[n] || 0} 台・<b class="num">NT$ ${((by[n] || 0) * SALE_BONUS).toLocaleString('en-US')}</b></span>`).join('')}</div></div>`;
 };
 const chBy = r => (r.channel || '') + (r.saleBy ? `（${r.saleBy}）` : ''); // 門市銷售（Nikki）
 const IN_TERMS = [
