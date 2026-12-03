@@ -1260,7 +1260,7 @@ function drawStock() {
     ${list.map(r => `<tr data-sku="${esc(r.sku)}" class="${stSel.has(r.sku) ? 'sel' : ''}">${bat ? `<td class="st-ck"><input type="checkbox" data-ck="${esc(r.sku)}" ${stSel.has(r.sku) ? 'checked' : ''} aria-label="勾選"></td>` : ''}<td class="st-prod"><b>${esc(r.model)}</b>${r.capacity ? ` <b>${esc(r.capacity)}</b>` : ''}${r.color ? ' ' + colorTag(r.color) : ''}<div class="sub" style="white-space:nowrap">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}</div></td>
       <td class="c num"><span class="m-lbl sub">電池健康度 </span>${r.battery ? `<b>${esc(r.battery)}%</b>` : '<span class="sub">—</span>'}${r.cycles ? `<div class="sub">循環 ${esc(r.cycles)} 次</div>` : ''}</td>
       <td class="num sub hide-m hide-t">${esc(r.serial || '—')}</td>
-      <td class="hide-m hide-t sub" style="max-width:220px;white-space:normal">${esc(r.notes || '—')}</td>
+      <td class="hide-m hide-t sub" style="max-width:220px;white-space:normal">${r.notes ? `<b>${esc(r.notes)}</b>` : '—'}</td>
       <td class="c"><span class="m-lbl sub">原盒 </span>${boxTag(r.box)}</td>
       ${stockCost() ? `<td class="num hide-m" style="white-space:nowrap">${nt(costOf(r))}${r.prepCost ? `<div class="sub">含整理 ${nt(r.prepCost)}</div>` : ''}</td>` : ''}
       <td>${r.status === '已售出' ? '<span class="sub">—</span>' : suggestHTML(r)}</td>
