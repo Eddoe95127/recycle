@@ -401,8 +401,11 @@ function batHint(it, card) {
   box.innerHTML = `<div class="bat-low">🔋 電池 ${bat}% 低於此型號標準 ${std}%${has ? '<span>✓ 已加入扣款</span>' : '<button type="button" class="btn btn-sm" data-batadd>＋ 加入「電池低於標準」扣款</button>'}</div>`;
   const b = $('[data-batadd]', box);
   if (b) b.onclick = () => {
-    it.deductions.push({ reason: BAT_LOW, amount: '' });
+    const off = batteryOff(it.model);
+    it.deductions.push({ reason: BAT_LOW, amount: off != null ? String(off) : '' });
+    it.price = String(itemPrice(it));
     drawForm();
+    if (off != null) return toast(`已加入「電池低於標準」扣 NT$ ${money(off)}`);
     $(`[data-i="${card.dataset.i}"] [data-da="${it.deductions.length - 1}"]`)?.focus({ preventScroll: true });
     toast('已加入「電池低於標準」，請填扣款金額');
   };
@@ -825,8 +828,10 @@ function estPlan(row, sel, rules, req, accList, isNew, detail) {
   const ap = find(rules.appearance, sel.appearance);
   if (ap && ap.pct < 100) { const nv = v * ap.pct / 100; deductions.push({ reason: '外觀：' + ap.label, amount: r100(v - nv) }); v = nv; }
   const bt = find(rules.battery, sel.battery);
-  const btPct = !bt ? 100 : (bt.min != null && bt.min >= req) ? 100 : bt.pct;
+  const below = !!bt && !(bt.min != null && bt.min >= req), batOff = below ? batteryOff(row.model) : null;
+  const btPct = !below || batOff != null ? 100 : bt.pct;
   if (bt && btPct < 100) { const nv = v * btPct / 100; deductions.push({ reason: '電池健康度 ' + bt.label, amount: r100(v - nv) }); v = nv; }
+  if (batOff) deductions.push({ reason: BAT_LOW, amount: batOff }); // iPhone 固定扣一筆
   let inspect = false;
   sel.issues.map(l => find(rules.issues, l)).filter(Boolean).forEach(i => {
     if (i.inspect) { inspect = true; deductions.push({ reason: '故障：' + i.label, amount: '' }); return; }
@@ -1261,11 +1266,19 @@ function stockDrawer(r) {
     const chSel = $('#sChSel'), chOther = chSel && chSel.value === IN_OTHER;
     const sale = { date: $('#sDate').value, channel: chOther ? $('#sCh').value.trim() : (chSel ? chSel.value : ''), price: $('#sPrice').value.replace(/[^\d]/g, '') };
     if (status === '已售出' && (!sale.date || !sale.channel || !sale.price)) return $('#sErr').textContent = '請填寫銷售日期、管道與價格';
+    const sg = status === '已售出' ? null : suggestPending(d, r); // 手動定價有填：一起存
+    if (!sg && status === r.status && status !== '已售出') { closeDrawer(); return; } // 什麼都沒改
     $('#sSave').disabled = true;
     try {
-      const res = await api('stockUpdate', { sku: r.sku, status, sale, expected: r.status });
-      stockCache[stockCache.findIndex(x => x.sku === r.sku)] = res.item;
-      toast('已儲存'); closeDrawer(); stockPage();
+      if (sg) {
+        const res = await api('stockSuggest', { sku: r.sku, ...sg });
+        res.items.forEach(it => { const i = stockCache.findIndex(x => x.sku === it.sku); if (i >= 0) stockCache[i] = it; });
+      }
+      if (status !== r.status || status === '已售出') {
+        const res = await api('stockUpdate', { sku: r.sku, status, sale, expected: r.status });
+        stockCache[stockCache.findIndex(x => x.sku === r.sku)] = res.item;
+      }
+      toast(sg ? `已儲存，建議售價 NT$ ${money(sg.cash)}` : '已儲存'); closeDrawer(); stockPage();
     } catch (e) { if (e.auth) return start(); $('#sErr').textContent = e.message; $('#sSave').disabled = false; }
   };
 }

@@ -423,6 +423,9 @@ function progressPct(status) {
 /* ---------- 線上估價 ---------- */
 /** 型號的電池要求：價格表的「電池要求」，空白用預設（0＝不限） */
 const batteryReq = (row, rules) => row && row.battery !== '' && row.battery != null ? Number(row.battery) : Number(rules.batteryDefault ?? 90);
+/** 電池未達型號標準：iPhone 依系列固定扣一筆（不管健康度多低都一樣）；其他類別照扣款規則的 % */
+const BATTERY_OFF = [[/^iPhone 1[1-3]\b/, 500], [/^iPhone 1[45]\b/, 1000], [/^iPhone (1[6-9]|Air|Duo)/, 1500]];
+const batteryOff = model => { const h = BATTERY_OFF.find(([re]) => re.test(String(model || ''))); return h ? h[1] : null; };
 /** 這個型號適用的盒子／配件項目與各項扣款：[{label, amount}]
  *  價格表「配件項目」空白＝全部項目、每項扣「配件扣款」；「無」＝不扣；可寫「沒有原廠盒子:1500,沒有原廠充電器:2000」個別指定金額 */
 const accItemsFor = (row, rules) => {
@@ -434,16 +437,17 @@ const accItemsFor = (row, rules) => {
   return only.length ? only.filter(o => all.includes(o.label)) : all.map(l => ({ label: l, amount: base }));
 };
 /** 預估價：最高收購價 × 外觀% × 電池% × Π(1 − 故障扣%)；電池達到型號要求不扣；有需檢測的故障就不給數字 */
-function estimatePrice(price, sel, rules, req = 0, accList = []) {
+function estimatePrice(price, sel, rules, req = 0, accList = [], model = '') {
   const find = (list, label) => (list || []).find(x => x.label === label);
   const ap = find(rules.appearance, sel.appearance), bt = find(rules.battery, sel.battery);
   const issues = (sel.issues || []).map(l => find(rules.issues, l)).filter(Boolean);
   if (issues.some(i => i.inspect)) return { inspect: true, issues };
-  const btPct = !bt ? 100 : (bt.min != null && bt.min >= req) ? 100 : bt.pct;
+  const below = !!bt && !(bt.min != null && bt.min >= req), batOff = below ? batteryOff(model) : null;
+  const btPct = !below || batOff != null ? 100 : bt.pct;
   let v = price * (ap ? ap.pct : 100) / 100 * btPct / 100;
   issues.forEach(i => { v *= (100 - i.pct) / 100; });
   const accOff = (sel.missing || []).reduce((t, l) => t + ((accList.find(a => a.label === l) || {}).amount || 0), 0);
-  v = Math.max(0, v - accOff); // 缺盒子／配件：每項扣該項金額
+  v = Math.max(0, v - accOff - (batOff || 0)); // 缺盒子／配件：每項扣該項金額；電池未達標準固定扣款
   const high = Math.max(0, Math.floor(v / 100) * 100);
   const low = Math.max(0, Math.floor(high * (100 - (rules.spread || 0)) / 100 / 100) * 100);
   return { low, high, issues, deducted: issues.length > 0, accOff };

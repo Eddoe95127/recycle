@@ -129,7 +129,7 @@
 </footer>
 
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261201a"></script>
+<script src="shared.js?v=20261203a"></script>
 <script>
 const app = $('#app');
 
@@ -273,7 +273,7 @@ function drawEstimate(box = app, book = false) {
   const accList = row && detail ? accItemsFor(row, rules) : [];
   const accLabels = accList.map(a => a.label);
   estSel.missing = estSel.missing.filter(l => accLabels.includes(l)); // 換型號時去掉不適用的項目
-  const res = !row ? null : !detail ? { fixed: isNew ? row.newPrice : row.price } : (estSel.appearance && estSel.battery ? estimatePrice(row.price, estSel, rules, req, accList) : null);
+  const res = !row ? null : !detail ? { fixed: isNew ? row.newPrice : row.price } : (estSel.appearance && estSel.battery ? estimatePrice(row.price, estSel, rules, req, accList, estSel.model) : null);
   const accHint = !accList.length ? '' : new Set(accList.map(a => a.amount)).size === 1 ? `📦 每少一項扣 NT$ ${money(accList[0].amount)}` : '📦 ' + accList.map(a => `${a.label.replace('沒有原廠', '缺')}扣 NT$ ${money(a.amount)}`).join('、');
   // okLabel：複選題的「都沒問題」選項，沒勾任何問題時預設勾它
   const chips = (key, list, multi, okLabel) => `<div class="chips">${(okLabel ? [okLabel, ...list] : list).map(l => `<label class="chip"><input type="${multi ? 'checkbox' : 'radio'}" name="es_${key}" value="${esc(l)}" ${multi ? ((l === okLabel ? !estSel[key].length : estSel[key].includes(l)) ? 'checked' : '') : (estSel[key] === l ? 'checked' : '')}><span>${esc(l)}</span></label>`).join('')}</div>`;
@@ -284,7 +284,7 @@ function drawEstimate(box = app, book = false) {
       ${estSel.model && caps.length > 1 ? `<div class="field"><span>${specLabel(estSel.category)}</span>${chips('capacity', caps.map(r => r.capacity))}</div>` : ''}
       ${row && detail ? `<div class="field"><span>外觀</span>${chips('appearance', rules.appearance.map(x => x.label))}</div>
         <div class="field"><span>電池健康度 ${estSel.category === 'Mac' ? '' : '<small class="muted" style="font-weight:400">設定 → 電池 → 電池健康度</small>'}</span>
-          <p class="small" style="margin:0 0 8px;color:${req ? '#8a5300' : 'var(--ink-2)'}">${req ? `🔋 ${esc(estSel.model)} 電池標準：<b>${req}% 以上</b>，未達會依程度扣款` : `🔋 ${esc(estSel.model)} 不看電池健康度`}</p>
+          <p class="small" style="margin:0 0 8px;color:${req ? '#8a5300' : 'var(--ink-2)'}">${req ? `🔋 ${esc(estSel.model)} 電池標準：<b>${req}% 以上</b>，未達${batteryOff(estSel.model) != null ? `扣 NT$ ${money(batteryOff(estSel.model))}` : '會依程度扣款'}` : `🔋 ${esc(estSel.model)} 不看電池健康度`}</p>
           ${chips('battery', rules.battery.map(x => x.label))}</div>
         ${accList.length ? `<div class="field"><span>盒子與配件</span>
           <p class="small muted" style="margin:0 0 8px">${accHint}</p>

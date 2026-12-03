@@ -461,25 +461,36 @@ async function pzSaveSale() {
 }
 
 /* ---------- 庫存明細：建議售價（依型號／特殊機況） ---------- */
-const suggestHTML = r => r.suggestCash ? `<b class="num">NT$ ${money(r.suggestCash)}</b>${r.suggestMode === 'manual' ? ' <span class="pill warn" title="' + esc(r.suggestNote) + '">特殊</span>' : ''}<div class="sub num">刷卡 NT$ ${money(r.suggestCard)}</div>` : '<span class="sub">未設定</span>';
+const suggestHTML = r => r.suggestCash ? `<b class="num">NT$ ${money(r.suggestCash)}</b>${r.suggestMode === 'manual' ? ' <span class="pill warn" title="' + esc(r.suggestNote) + '">手動</span>' : ''}<div class="sub num">刷卡 NT$ ${money(r.suggestCard)}</div>` : '<span class="sub">未設定</span>';
 function suggestCard(r) {
   const can = P('edit_stock') && r.status !== '已售出', manual = r.suggestMode === 'manual';
   const table = r.tableCash ? `NT$ ${money(r.tableCash)}／刷卡 NT$ ${money(r.tableCard)}` : '建議售價表還沒有這個型號';
   return `<div class="card"><h3>建議售價 <button class="link" data-shist style="font-size:13px;font-weight:500">🕘 售價紀錄</button></h3>
     <div class="grid2"><div><div class="small muted">現金價</div><b class="num" style="font-size:22px">${r.suggestCash ? 'NT$ ' + money(r.suggestCash) : '未設定'}</b></div>
       <div><div class="small muted">刷卡價</div><b class="num" style="font-size:22px">${r.suggestCard ? 'NT$ ' + money(r.suggestCard) : '—'}</b></div></div>
-    <p class="small" style="margin:8px 0 0">${manual ? `<span class="pill warn">特殊機況</span> ${esc(r.suggestNote)}<br><span class="muted">依型號價格：${esc(table)}</span>` : r.suggestCash ? `<span class="pill">依型號</span> <span class="muted">由建議售價表帶入</span>` : `<span class="muted">${esc(table)}</span>`}</p>
+    <p class="small" style="margin:8px 0 0">${manual ? `<span class="pill warn">手動定價</span> ${esc(r.suggestNote)}<br><span class="muted">依型號價格：${esc(table)}</span>` : r.suggestCash ? `<span class="pill">依型號</span> <span class="muted">由建議售價表帶入</span>` : `<span class="muted">${esc(table)}</span>`}</p>
     ${showCost() && r.cost && r.suggestCash ? `<p class="small muted" style="margin:4px 0 0">成本 NT$ ${money(r.cost)}・預估毛利（現金）<b>NT$ ${money(r.suggestCash - r.cost)}</b></p>` : ''}
     ${r.suggestAt ? `<p class="small muted" style="margin:4px 0 0">設定：${esc(r.suggestAt)}・${esc(r.suggestBy)}</p>` : ''}
     ${can ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-        <button class="btn btn-ghost btn-sm" id="sgOpen">✏️ 特殊機況，手動定價</button>
+        <button class="btn btn-ghost btn-sm" id="sgOpen">✏️ 手動定價</button>
         ${manual && r.tableCash ? '<button class="btn btn-ghost btn-sm" id="sgAuto">↩ 改回依型號價格</button>' : ''}</div>
       <div id="sgForm" hidden style="margin-top:12px"><div class="grid2">
         <label class="field"><span>現金價（NT$）</span><input class="input num" id="sgCash" inputmode="numeric" value="${esc(r.suggestCash || '')}"></label>
         <label class="field"><span>刷卡價（NT$）<small class="muted">　空白＝自動 +${esc(stFee)}%</small></span><input class="input num" id="sgCard" inputmode="numeric" value="${manual ? esc(r.suggestCard || '') : ''}" placeholder="自動計算"></label></div>
-        <label class="field"><span>特殊機況（必填）</span><textarea class="input" id="sgNote" rows="2" placeholder="例：螢幕有烙印、電池 78%、背蓋有裂痕">${esc(manual ? r.suggestNote : '')}</textarea></label>
-        <button class="btn btn-dark btn-sm" id="sgSave">儲存特殊機況售價</button></div>` : ''}
+        <label class="field"><span>特殊機況（選填）</span><textarea class="input" id="sgNote" rows="2" placeholder="例：螢幕有烙印、電池 78%、背蓋有裂痕">${esc(manual ? r.suggestNote : '')}</textarea></label>
+        <button class="btn btn-dark btn-sm" id="sgSave">儲存售價</button></div>` : ''}
     <div id="sgHist"></div></div>`;
+}
+const SG_NOTE = '手動定價'; // 沒填特殊機況時的備註（後端要求要有備註）
+/** 抽屜最下面的「儲存」：手動定價表單有打開、有填現金價就一起存（回傳要送的資料，沒填就回 null） */
+function suggestPending(d, r) {
+  const f = $('#sgForm', d);
+  if (!f || f.hidden) return null;
+  const cash = numv($('#sgCash', d).value), card = $('#sgCard', d).value, note = $('#sgNote', d).value.trim();
+  if (!cash) return null;
+  const manual = r.suggestMode === 'manual';
+  if (manual && cash === numv(r.suggestCash) && (!card || numv(card) === numv(r.suggestCard)) && (!note || note === r.suggestNote)) return null; // 沒改
+  return { mode: 'manual', cash, card: card ? numv(card) : '', note: note || (manual && r.suggestNote) || SG_NOTE };
 }
 function bindSuggest(d, r, done) {
   const hist = $('[data-shist]', d);
@@ -511,8 +522,7 @@ function bindSuggest(d, r, done) {
   $('#sgSave', d).onclick = e => {
     const c = numv(cash.value), note = $('#sgNote', d).value.trim();
     if (!c) return toast('請填寫現金價');
-    if (!note) { $('#sgNote', d).focus(); return toast('請備註特殊機況'); }
-    run({ mode: 'manual', cash: c, card: card.value ? numv(card.value) : '', note }, e.currentTarget, res => `已設定特殊機況售價：現金 NT$ ${money(res.cash)}／刷卡 NT$ ${money(res.card)}`);
+    run({ mode: 'manual', cash: c, card: card.value ? numv(card.value) : '', note: note || SG_NOTE }, e.currentTarget, res => `已設定建議售價：現金 NT$ ${money(res.cash)}／刷卡 NT$ ${money(res.card)}`);
   };
 }
 /** 庫存「依型號總清單」的「設定售價」→ 建議售價表 */
