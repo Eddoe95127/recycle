@@ -1165,6 +1165,7 @@ function newReport(o) {
     summary: '',
     items: (o.items.length ? o.items : [{ category: '其他', name: '商品' }]).map(it => ({
       title: it.category === '其他' ? (it.name || '其他商品') : itemTitle(it),
+      serial: it.imei || it.serial || '', // 客戶預約時填的 IMEI，檢測時核對
       grade: '', battery: '', base: '', deductions: [], photos: [],
       checks: CHECK_ITEMS.map(c => ({ k: c.k, label: c.label, r: 'ok', note: '' })),
     })),
@@ -1174,6 +1175,7 @@ function newReport(o) {
 function openReport(o) {
   repOrder = o;
   rep = o.report ? JSON.parse(JSON.stringify(o.report)) : newReport(o);
+  rep.items.forEach((x, i) => { if (!x.serial && o.items[i]) x.serial = o.items[i].imei || o.items[i].serial || ''; }); // 舊報告沒有序號：先帶客戶填的
   let ed = $('#repEd');
   if (!ed) { ed = document.createElement('div'); ed.id = 'repEd'; ed.className = 'rep-ed'; document.body.appendChild(ed); }
   drawReport();
@@ -1192,6 +1194,8 @@ function drawReport() {
       <datalist id="dedList">${DEDUCT_SUGGEST.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
       ${rep.items.map((it, i) => `<div class="card" data-i="${i}">
         <label class="field"><span>商品 ${rep.items.length > 1 ? i + 1 : ''}</span><input class="input" data-f="title" value="${esc(it.title)}"></label>
+        <label class="field"><span>IMEI／序號 <small class="muted" style="font-weight:400">${o.items[i] && o.items[i].imei ? `客戶填的：${esc(o.items[i].imei)}，請核對實機` : '請填實機上的 IMEI 或序號'}</small></span>
+          <input class="input num" data-f="serial" value="${esc(it.serial || '')}" placeholder="設定 → 一般 → 關於本機，或撥 *#06#" autocomplete="off" spellcheck="false"></label>
         <div class="grid2">
           <div class="field"><span>外觀等級</span><div class="chips">${['A', 'B', 'C', 'D'].map(g => `<label class="chip" title="${GRADE_TEXT[g]}"><input type="radio" name="g${i}" data-grade value="${g}" ${it.grade === g ? 'checked' : ''}><span>${g} ${GRADE_TEXT[g]}</span></label>`).join('')}</div></div>
           <label class="field"><span>電池健康度（%）</span><input class="input" data-f="battery" inputmode="numeric" maxlength="3" value="${esc(it.battery)}" placeholder="例：86"></label>
