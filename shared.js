@@ -92,6 +92,7 @@ const CAPACITIES = ['32GB', '64GB', '128GB', '256GB', '512GB', '1TB', '2TB'];
 const IPHONE_APPEARANCE = ['完全無刮傷', '外觀小刮傷', '外觀有凹撞傷'];
 const IPHONE_ISSUES = ['功能都完全正常', '無法開機運作', '螢幕有破裂', '機身進過水', '按鍵功能不正常', '相機功能不正常', '其他問題'];
 const IPAD_CONNECTIVITY = ['Wi-Fi', 'Wi-Fi + 行動網路'];
+const WAREHOUSES = ['總倉', '永和門市']; // 庫存倉庫
 const SLOTS = ['上午 09-12', '下午 13-18', '不指定'];
 /** 收件日期（比照黑貓預約收件）：明天起（下午 5 點後改後天起）、週日不收件；顯示 11/30（一） */
 const PICK_CUTOFF_HOUR = 17;
@@ -853,7 +854,7 @@ async function mockApiInner(action, d) {
       setStatus(o, f.status, s.name);
       if (o.status === '已付款' && was !== '已付款' && !mockStock.some(r => r.ref === o.id)) {
         o.items.forEach((it, i) => mockStock.push({ sku: o.id + '-' + (i + 1), source: '宅配', ref: o.id, inAt: now(), category: { iPhone: '手機', iPad: '平板', Mac: '筆電' }[it.category] || '其他商品',
-          model: itemTitle(it), capacity: it.capacity || '', color: it.color || '', serial: it.imei || it.serial || '', notes: '', cost: i ? 0 : Number(o.quote) || 0, status: '在庫', saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: s.name, photos: [] }));
+          model: itemTitle(it), capacity: it.capacity || '', color: it.color || '', serial: it.imei || it.serial || '', notes: '', cost: i ? 0 : Number(o.quote) || 0, status: '整理中', saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: s.name, photos: [] }));
       }
       return { ok: true, order: adm(o) };
     }
@@ -873,11 +874,12 @@ async function mockApiInner(action, d) {
     case 'stockSettings': { const s = need('edit_stock'); mockPriceLog.unshift({ at: now(), by: s.name, type: '設定', key: '刷卡手續費', field: '手續費%', before: String(mockFee), after: String(d.cardFee) }); mockFee = Number(d.cardFee) || 0; return { ok: true, cardFee: mockFee }; }
     case 'stockManualAdd': {
       const s = need(); if (s.role !== '老闆' && !(s.perms || []).includes('manage_users')) throw new Error('手動入庫只限管理員');
+      if (!WAREHOUSES.includes(d.warehouse)) throw new Error('請選擇入庫倉庫（總倉或永和門市）');
       const ref = 'MS' + Date.now().toString().slice(-6), day = d.inDate || now().slice(0, 10);
       const have = new Set(mockStock.filter(r => r.status !== '已刪除' && r.serial).map(r => String(r.serial).toUpperCase()));
       d.items.forEach((x, i) => { if (x.serial && have.has(x.serial.toUpperCase())) throw new Error(`第 ${i + 1} 台 IMEI／序號 ${x.serial} 已經在庫存裡，請勿重複入庫`); if (x.serial) have.add(x.serial.toUpperCase()); });
       const list = d.items.map((x, i) => ({ sku: ref + '-' + (i + 1), source: '手動入庫', ref, inAt: day + ' 10:00', category: x.category, model: x.model, capacity: x.capacity, color: x.color, serial: x.serial, notes: x.notes, cost: Number(x.cost) || 0,
-        status: d.status === '整理中' ? '整理中' : '在庫', saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: s.name, photos: [] }));
+        status: d.status === '整理中' ? '整理中' : '在庫', warehouse: d.warehouse, saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: s.name, photos: [] }));
       mockStock.push(...list);
       return { ok: true, ref, items: list.map(r => stOut(r, s)) };
     }
@@ -960,6 +962,7 @@ async function mockApiInner(action, d) {
       if (!d.seller) throw new Error('請填寫出售人姓名');
       if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) throw new Error('電子信箱格式不正確');
       if (!d.trade && !d.sellerSign) throw new Error('請出售人完成簽名');
+      if (!WAREHOUSES.includes(d.warehouse)) throw new Error('請選擇入庫倉庫（總倉或永和門市）');
       const day = now().slice(2, 10).replace(/-/g, ''), id = 'IN' + day + String(mockIntakes.length + 1).padStart(3, '0');
       const save = (u) => { const k = 'mk' + Date.now() + Math.random().toString(36).slice(2, 6); mockPhotos[k] = u; return k; };
       const items = d.items.map(it => { const base = Number(it.base) || Number(it.price) || 0, deductions = (it.deductions || []).filter(x => x.reason || x.amount).map(x => ({ reason: x.reason, amount: Number(x.amount) || 0 }));
@@ -968,7 +971,7 @@ async function mockApiInner(action, d) {
         total: items.reduce((t, it) => t + it.price, 0), remit: d.payment === '轉帳' ? '待匯款' : '', remitAt: '', remitBy: '', verified: true, noticeAt: d.idPhotos.length ? d.noticeAt : '',
         terms: '2026-11-21 門市收購條款 v1', items, idPhotos: d.idPhotos.map(save), sellerSign: d.trade ? '' : save(d.sellerSign), trade: !!d.trade, staffSign: d.staffSign ? save(d.staffSign) : '', staffUser: s.username || '老闆（LINE）', proofs: [], email: (d.email || '').toLowerCase(), mailLog: d.email ? `${now()} 已寄送 → ${(d.email || '').toLowerCase()}（模擬）` : '' };
       mockIntakes.push(o);
-      items.forEach((it, i) => mockStock.push({ ...(t => t ? { suggestCash: t.cash, suggestCard: t.card, suggestMode: 'auto', suggestAt: now(), suggestBy: '依型號帶入' } : {})(mkSaleFor(it)), sku: id + '-' + (i + 1), source: '門市', ref: id, inAt: o.createdAt, category: it.category, model: it.model, capacity: it.capacity, color: it.color, serial: it.serial, notes: it.notes, cost: it.price, status: '在庫', saleDate: '', channel: '', salePrice: '', updatedAt: o.createdAt, updatedBy: s.name, photos: it.photos }));
+      items.forEach((it, i) => mockStock.push({ ...(t => t ? { suggestCash: t.cash, suggestCard: t.card, suggestMode: 'auto', suggestAt: now(), suggestBy: '依型號帶入' } : {})(mkSaleFor(it)), sku: id + '-' + (i + 1), source: '門市', ref: id, inAt: o.createdAt, category: it.category, model: it.model, capacity: it.capacity, color: it.color, serial: it.serial, notes: it.notes, cost: it.price, status: '整理中', warehouse: d.warehouse, saleDate: '', channel: '', salePrice: '', updatedAt: o.createdAt, updatedBy: s.name, photos: it.photos }));
       return { ok: true, intake: inOut(o, s) };
     }
     case 'intakePdf': {
@@ -1058,8 +1061,9 @@ async function mockApiInner(action, d) {
       if (d.expected && d.expected !== r.status) throw new Error('這件商品剛被其他人改過，請重新整理');
       if (d.status === '已售出') { if (!d.sale.date || !d.sale.channel || !d.sale.price) throw new Error('請填寫銷售日期、管道與價格'); Object.assign(r, { saleDate: d.sale.date, channel: d.sale.channel, salePrice: Number(d.sale.price) }); }
       else Object.assign(r, { saleDate: '', channel: '', salePrice: '' });
+      const whBefore = r.warehouse || ''; if (WAREHOUSES.includes(d.warehouse)) r.warehouse = d.warehouse;
       Object.assign(r, { status: d.status, updatedAt: now(), updatedBy: s.name });
-      return { ok: true, item: stOut(r, s) };
+      return { ok: true, item: stOut(r, s), whBefore };
     }
   }
   throw new Error('未知的操作');

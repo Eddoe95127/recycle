@@ -436,7 +436,12 @@ function intakeEvalHTML(o, compact) {
     }).join('')}</div>`;
 }
 const newDraft = () => ({ requestId: (crypto.randomUUID && crypto.randomUUID()) || String(Date.now()) + Math.random(), seller: '', phone: '', email: '', payment: '', bank: '', account: '', period: IN_PERIODS[1], payDate: '',
-  items: [newItem()], idPhotos: [], noticeAt: '', verified: false, agreed: false, sellerSign: '', staffSign: '', trade: false });
+  items: [newItem()], idPhotos: [], noticeAt: '', verified: false, agreed: false, sellerSign: '', staffSign: '', trade: false, warehouse: lastWh() });
+/** 入庫倉庫：預設永和門市，可改選總倉 */
+const DEFAULT_WH = '永和門市';
+const lastWh = () => DEFAULT_WH;
+const saveWh = () => {};
+const whChips = (name, val) => `<div class="chips">${WAREHOUSES.map(w => `<label class="chip"><input type="radio" name="${name}" value="${w}" ${val === w ? 'checked' : ''}><span>${w}</span></label>`).join('')}</div>`;
 
 let inPrefill = null; // 從搜尋手機號碼帶過來
 function intakeForm() {
@@ -480,7 +485,8 @@ const IN_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const fld = (label, key, val, extra = '') => `<label class="field"><span>${label}</span><input class="input" data-k="${key}" value="${esc(val)}" ${extra}></label>`;
 function stepItems() {
   return `<div class="card"><h3>收購對象</h3>
-      <div class="cond-seg">${[[false, '一般客人', '核對證件、客人簽名'], [true, '同行收購', '免拍證件、免客人簽名']].map(([v, l, s]) => `<label><input type="radio" name="buyerType" data-trade="${v ? 1 : 0}" ${!!dr.trade === v ? 'checked' : ''}><span><b>${l}</b><small>${s}</small></span></label>`).join('')}</div></div>
+      <div class="cond-seg">${[[false, '一般客人', '核對證件、客人簽名'], [true, '同行收購', '免拍證件、免客人簽名']].map(([v, l, s]) => `<label><input type="radio" name="buyerType" data-trade="${v ? 1 : 0}" ${!!dr.trade === v ? 'checked' : ''}><span><b>${l}</b><small>${s}</small></span></label>`).join('')}</div>
+      <div class="field" data-whf style="margin:12px 0 0"><span>入庫倉庫 *</span>${whChips('inWh', dr.warehouse)}</div></div>
     <div class="card"><h3>${dr.trade ? '同行與付款' : '出售人與付款'}</h3>
       <div class="grid2">${fld(dr.trade ? '同行店家／聯絡人 *' : '出售人姓名 *', 'seller', dr.seller, `autocomplete="off" ${dr.trade ? 'placeholder="例：○○通訊 王先生"' : ''}`)}${fld('聯絡電話', 'phone', dr.phone, 'type="tel" inputmode="tel" placeholder="選填"')}</div>
       ${fld('電子信箱', 'email', dr.email, 'type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="選填，填寫後收購單完成會自動寄給客人"')}
@@ -567,6 +573,7 @@ function bindForm() {
     if (other) $(`input[data-k="${k}"][data-manual]`)?.focus();
   });
   $$('input[name=pay]', body).forEach(r => r.onchange = () => { dr.payment = r.value; drawForm(); });
+  $$('input[name=inWh]', body).forEach(r => r.onchange = () => { dr.warehouse = r.value; saveWh(r.value); err(); });
   $$('[data-i]', body).forEach(card => {
     const it = dr.items[+card.dataset.i];
     $$('select[data-pick][data-f]', card).forEach(el => el.onchange = () => {
@@ -656,6 +663,7 @@ function bindForm() {
 function nextStep(err) {
   if (drStep === 1) {
     const at = sel => $(sel)?.closest('.field, .card') || $(sel);
+    if (!WAREHOUSES.includes(dr.warehouse)) return err('請選擇入庫倉庫（總倉或永和門市）', at('[data-whf]'));
     if (!dr.seller.trim()) return err('請填寫出售人姓名', at('[data-k=seller]'));
     dr.email = (dr.email || '').trim();
     if (dr.email && !IN_EMAIL_RE.test(dr.email)) return err('電子信箱格式不正確，不寄送請留空', at('[data-k=email]'));
@@ -1132,7 +1140,7 @@ async function showReceipt(o, kind) {
 }
 
 /* ============================== 庫存 ============================== */
-let stockCache = null, stQuery = '', stStatus = 'active', stSource = '', stView = 'list', stModel = '';
+let stockCache = null, stQuery = '', stStatus = 'active', stSource = '', stView = 'list', stModel = '', stWh = '';
 const byName = (a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true });
 async function stockPage(refresh) {
   if (refresh || !stockCache) {
@@ -1157,6 +1165,7 @@ async function stockPage(refresh) {
       ${stView === 'list' ? `<select class="input st-model" id="stModel"><option value="">全部型號</option>${modelOptions()}</select>` : ''}
       <div class="tabs">${stView === 'list' ? [['active', '在庫'], ['整理中', '整理中'], ['已售出', '已售出'], ['all', '全部']].map(([k, l]) => `<button data-st="${k}" class="${stStatus === k ? 'on' : ''}">${l}</button>`).join('') : ''}
         ${[['', '全部來源'], ['門市', '門市'], ['宅配', '宅配'], ['手動入庫', '手動入庫']].map(([k, l]) => `<button data-src="${k}" class="${stSource === k ? 'on' : ''}">${l}</button>`).join('')}
+        ${[['', '全部倉庫'], ...WAREHOUSES.map(w => [w, w]), ['none', '未指定倉庫']].filter(([k]) => k !== 'none' || stockCache.some(r => !r.warehouse && r.status !== '已售出')).map(([k, l]) => `<button data-wh="${k}" class="${stWh === k ? 'on' : ''}">${l}</button>`).join('')}
         ${P('edit_stock') ? `<button id="csv">⬇ 匯出盤點 CSV</button><button id="feeBtn">💳 刷卡手續費 ${esc(stFee)}%</button>` : ''}
 </div>
     </div><div id="stTbl"></div>`;
@@ -1165,6 +1174,7 @@ async function stockPage(refresh) {
   if ($('#stModel')) $('#stModel').onchange = e => { stModel = e.target.value; drawStock(); };
   $$('[data-st]').forEach(b => b.onclick = () => { stStatus = b.dataset.st; stockPage(); });
   $$('[data-src]').forEach(b => b.onclick = () => { stSource = b.dataset.src; stockPage(); });
+  $$('[data-wh]').forEach(b => b.onclick = () => { stWh = b.dataset.wh; stockPage(); });
   if ($('#csv')) $('#csv').onclick = exportCsv;
   if ($('#feeBtn')) $('#feeBtn').onclick = () => setCardFee();
   if ($('#mnBtn')) $('#mnBtn').onclick = () => manualInDrawer();
@@ -1180,6 +1190,7 @@ function stockVisible(ignoreStatus) {
   const q = stQuery.trim().toLowerCase();
   return stockCache.filter(r => (ignoreStatus || stStatus === 'all' || (stStatus === 'active' ? r.status !== '已售出' : r.status === stStatus))
     && (!stSource || r.source === stSource)
+    && (!stWh || (stWh === 'none' ? !r.warehouse : r.warehouse === stWh))
     && (ignoreStatus || !stModel || (r.model || '（未填型號）') === stModel)
     && (!q || [r.sku, r.ref, r.model, r.serial, r.capacity, r.color, r.category].join(' ').toLowerCase().includes(q)));
 }
@@ -1212,7 +1223,7 @@ function drawStock() {
   if (stView === 'model') return drawModelSummary();
   const list = stockVisible();
   $('#stTbl').innerHTML = list.length ? `<table class="table"><thead><tr><th>商品</th><th class="hide-m">IMEI／序號</th><th class="hide-m">來源</th>${showCost() ? '<th class="hide-m">成本</th>' : ''}<th>建議售價</th><th>狀態</th></tr></thead><tbody>
-    ${list.map(r => `<tr data-sku="${esc(r.sku)}"><td><b>${esc(r.model)}</b> <span class="sub">${esc([r.capacity, r.color].filter(Boolean).join(' '))}</span><div class="sub">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}</div></td>
+    ${list.map(r => `<tr data-sku="${esc(r.sku)}"><td><b>${esc(r.model)}</b> <span class="sub">${esc([r.capacity, r.color].filter(Boolean).join(' '))}</span><div class="sub">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}${r.warehouse ? '・' + esc(r.warehouse) : ''}</div></td>
       <td class="num sub hide-m">${esc(r.serial || '—')}</td>
       <td class="hide-m"><span class="pill ${r.source === '宅配' ? '' : 'off'}">${esc(r.source)}</span></td>
       ${showCost() ? `<td class="num hide-m">${nt(costOf(r))}${r.prepCost ? `<div class="sub">含整理 ${nt(r.prepCost)}</div>` : ''}</td>` : ''}
@@ -1228,6 +1239,7 @@ function stockDrawer(r) {
   d.innerHTML = `<div class="d-head"><b>${esc(r.model)}</b>${stockBadge(r)}<button class="d-close" aria-label="關閉">✕</button></div>
     <div class="d-body">
       <div class="card"><dl class="kv"><dt>庫存編號</dt><dd class="num">${esc(r.sku)}</dd><dt>來源</dt><dd>${esc(r.source)}・<a href="${r.source === '宅配' ? '#' : '#intake'}" data-ref="${esc(r.ref)}">${esc(r.ref)}</a></dd>
+        <dt>倉庫</dt><dd>${esc(r.warehouse || '未指定')}</dd>
         <dt>規格</dt><dd>${esc([r.category, r.capacity, r.color].filter(Boolean).join('・'))}</dd><dt>IMEI／序號</dt><dd class="num">${esc(r.serial || '—')}</dd>
         <dt>狀況</dt><dd>${esc(r.notes || '—')}</dd>${showCost() ? `<dt>收購成本</dt><dd class="num">${nt(r.cost)}</dd>${r.prepCost ? `<dt>整理費用</dt><dd class="num">${nt(r.prepCost)}</dd><dt>總成本</dt><dd class="num"><b>${nt(costOf(r))}</b></dd>` : ''}` : ''}<dt>入庫</dt><dd>${esc(r.inAt)}</dd>
         <dt>最後更新</dt><dd>${esc(r.updatedAt)}・${esc(r.updatedBy)}</dd></dl>
@@ -1236,6 +1248,7 @@ function stockDrawer(r) {
       ${suggestCard(r)}
       ${can ? `<div class="card"><h3>庫存狀態</h3>
         <div class="chips">${['在庫', '整理中', '已售出'].map(s => `<label class="chip"><input type="radio" name="sst" value="${s}" ${r.status === s ? 'checked' : ''}><span>${s}</span></label>`).join('')}</div>
+        <div class="field" style="margin:12px 0 0"><span>倉庫</span>${whChips('swh', r.warehouse || '')}</div>
         <div id="saleBox" ${r.status === '已售出' ? '' : 'hidden'} style="margin-top:12px"><div class="grid2">
           <label class="field"><span>銷售日期</span><input class="input" type="date" id="sDate" value="${esc(r.saleDate || localDay())}"></label>
           ${(() => { const manual = r.channel && !SALE_CHANNELS.includes(r.channel); return `<label class="field"><span>銷售管道</span>
@@ -1269,7 +1282,9 @@ function stockDrawer(r) {
     const sale = { date: $('#sDate').value, channel: chOther ? $('#sCh').value.trim() : (chSel ? chSel.value : ''), price: $('#sPrice').value.replace(/[^\d]/g, '') };
     if (status === '已售出' && (!sale.date || !sale.channel || !sale.price)) return $('#sErr').textContent = '請填寫銷售日期、管道與價格';
     const sg = status === '已售出' ? null : suggestPending(d, r); // 手動定價有填：一起存
-    if (!sg && status === r.status && status !== '已售出') { closeDrawer(); return; } // 什麼都沒改
+    const whSel = $('input[name=swh]:checked', d), wh = whSel ? whSel.value : (r.warehouse || '');
+    const whChanged = wh !== (r.warehouse || '');
+    if (!sg && !whChanged && status === r.status && status !== '已售出') { closeDrawer(); return; } // 什麼都沒改
     $('#sSave').disabled = true;
     let more = '';
     try {
@@ -1278,8 +1293,8 @@ function stockDrawer(r) {
         res.items.forEach(it => { const i = stockCache.findIndex(x => x.sku === it.sku); if (i >= 0) stockCache[i] = it; });
         more = sgMore(res);
       }
-      if (status !== r.status || status === '已售出') {
-        const res = await api('stockUpdate', { sku: r.sku, status, sale, expected: r.status });
+      if (status !== r.status || status === '已售出' || whChanged) {
+        const res = await api('stockUpdate', { sku: r.sku, status, sale, expected: r.status, ...(whChanged ? { warehouse: wh } : {}) });
         stockCache[stockCache.findIndex(x => x.sku === r.sku)] = res.item;
       }
       toast(sg ? `已儲存，建議售價 NT$ ${money(sg.cash)}${more}` : '已儲存'); closeDrawer(); stockPage();
@@ -1302,7 +1317,7 @@ function mnParse(text) {
   }).filter(Boolean);
 }
 function manualInDrawer() {
-  if (!mn) mn = { day: localDay(), status: '在庫', rows: [mnRow()] };
+  if (!mn) mn = { day: localDay(), status: '在庫', warehouse: lastWh(), rows: [mnRow()] };
   const d = $('#drawer'), cost = showCost();
   const allModels = [...new Set(Object.values(IN_CATS).flat())];
   const draw = () => {
@@ -1311,7 +1326,8 @@ function manualInDrawer() {
     <div class="d-body">
       <div class="card"><p class="small muted" style="margin:0 0 10px">既有的二手機直接入庫：不產生收購單、不算進收購報表，來源標「手動入庫」。同一個 IMEI／序號不能重複入庫，可以分好幾次慢慢入。</p>
         <div class="grid2"><label class="field"><span>入庫日期</span><input class="input" type="date" id="mnDay" value="${esc(mn.day)}"></label>
-          <div class="field"><span>庫存狀態</span><div class="chips">${['在庫', '整理中'].map(s => `<label class="chip"><input type="radio" name="mnSt" value="${s}" ${mn.status === s ? 'checked' : ''}><span>${s}</span></label>`).join('')}</div></div></div></div>
+          <div class="field"><span>庫存狀態</span><div class="chips">${['在庫', '整理中'].map(s => `<label class="chip"><input type="radio" name="mnSt" value="${s}" ${mn.status === s ? 'checked' : ''}><span>${s}</span></label>`).join('')}</div></div>
+          <div class="field" data-mwh><span>入庫倉庫 *</span>${whChips('mnWh', mn.warehouse)}</div></div></div>
       <details class="card" ${mn.rows.length <= 1 && !mn.rows[0].model ? 'open' : ''}><summary><b>📋 貼上清單（選用）</b></summary>
         <p class="small muted" style="margin:8px 0">從 Excel／Google 試算表複製貼上，每行一台。欄位順序：<b>型號、容量、顏色、IMEI、${cost ? '成本、' : ''}狀況</b>（沒有的欄位留空）</p>
         <textarea class="input" id="mnPaste" rows="5" placeholder="iPhone 13 Pro	256GB	天峰藍	351234567890123	12000	電池 86%"></textarea>
@@ -1334,6 +1350,7 @@ function manualInDrawer() {
     $('.d-close', d).onclick = closeDrawer;
     $('#mnDay', d).onchange = e => { mn.day = e.target.value; };
     $$('input[name=mnSt]', d).forEach(x => x.onchange = () => { mn.status = x.value; });
+    $$('input[name=mnWh]', d).forEach(x => x.onchange = () => { mn.warehouse = x.value; saveWh(x.value); $('#mnErr', d).textContent = ''; });
     const cnt = () => { const k = mn.rows.filter(r => r.model.trim() || r.serial.trim()).length; const b = $('#mnSave', d); b.textContent = `入庫 ${k} 台`; b.disabled = !k; };
     $$('[data-mi]', d).forEach(card => {
       const r = mn.rows[+card.dataset.mi];
@@ -1355,15 +1372,16 @@ function manualInDrawer() {
     $('#mnClear', d).onclick = async () => { if (await ask('清空這次要入庫的清單？', '清空')) { mn = null; manualInDrawer(); } };
     $('#mnSave', d).onclick = async e => {
       const rows = mn.rows.filter(r => r.model.trim() || r.serial.trim());
+      if (!WAREHOUSES.includes(mn.warehouse)) { $('[data-mwh]', d).scrollIntoView({ behavior: 'smooth', block: 'center' }); return $('#mnErr', d).textContent = '請選擇入庫倉庫'; }
       const bad = rows.findIndex(r => !r.model.trim());
       if (bad >= 0) return $('#mnErr', d).textContent = `第 ${mn.rows.indexOf(rows[bad]) + 1} 台沒有填型號`;
       const ser = rows.map(r => r.serial.trim().toUpperCase()).filter(Boolean), dup = ser.find((s, i) => ser.indexOf(s) !== i);
       if (dup) return $('#mnErr', d).textContent = `IMEI／序號 ${dup} 重複了`;
       if (rows.length > 100) return $('#mnErr', d).textContent = '一次最多 100 台，請分批入庫';
-      if (!(await ask(`入庫 ${rows.length} 台（${mn.status}，入庫日期 ${mn.day}）？`, '入庫'))) return;
+      if (!(await ask(`入庫 ${rows.length} 台到「${mn.warehouse}」（${mn.status}，入庫日期 ${mn.day}）？`, '入庫'))) return;
       const btn = $('#mnSave', d); btn.disabled = true; btn.textContent = '入庫中…'; $('#mnErr', d).textContent = '';
       try {
-        const res = await api('stockManualAdd', { status: mn.status, inDate: mn.day, items: rows.map(r => ({ category: r.category, model: r.model.trim(), capacity: r.capacity.trim(), color: r.color.trim(), serial: r.serial.trim(), cost: numv(r.cost), notes: r.notes.trim() })) });
+        const res = await api('stockManualAdd', { status: mn.status, warehouse: mn.warehouse, inDate: mn.day, items: rows.map(r => ({ category: r.category, model: r.model.trim(), capacity: r.capacity.trim(), color: r.color.trim(), serial: r.serial.trim(), cost: numv(r.cost), notes: r.notes.trim() })) });
         stockCache = res.items.slice().reverse().concat(stockCache || []);
         mn = null; closeDrawer(); stockPage();
         toast(`已入庫 ${res.items.length} 台（${res.ref}）`);
@@ -1426,8 +1444,8 @@ function bindPrep(d, r) {
 function exportCsv() {
   const cell = v => { const s = String(v ?? ''); return '"' + (/^[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""') + '"'; };
   const cost = showCost();
-  const head = ['庫存編號', '來源', '來源單號', '入庫時間', '類別', '品名型號', '容量', '顏色', 'IMEI序號', '狀況', ...(cost ? ['收購成本', '整理費用', '總成本'] : []), '建議售價現金', '建議售價刷卡', '庫存狀態', '銷售日期', '銷售管道', '銷售價格'];
-  const rows = stockVisible().map(r => [r.sku, r.source, r.ref, r.inAt, r.category, r.model, r.capacity, r.color, r.serial, r.notes, ...(cost ? [r.cost, r.prepCost || 0, costOf(r)] : []), r.suggestCash || '', r.suggestCard || '', r.status, r.saleDate, r.channel, r.salePrice ?? '']);
+  const head = ['庫存編號', '倉庫', '來源', '來源單號', '入庫時間', '類別', '品名型號', '容量', '顏色', 'IMEI序號', '狀況', ...(cost ? ['收購成本', '整理費用', '總成本'] : []), '建議售價現金', '建議售價刷卡', '庫存狀態', '銷售日期', '銷售管道', '銷售價格'];
+  const rows = stockVisible().map(r => [r.sku, r.warehouse || '', r.source, r.ref, r.inAt, r.category, r.model, r.capacity, r.color, r.serial, r.notes, ...(cost ? [r.cost, r.prepCost || 0, costOf(r)] : []), r.suggestCash || '', r.suggestCard || '', r.status, r.saleDate, r.channel, r.salePrice ?? '']);
   const blob = new Blob(['﻿' + [head, ...rows].map(x => x.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `庫存盤點-${localDay()}.csv`; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
