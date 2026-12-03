@@ -487,6 +487,16 @@
     .pr-table tr.same td:first-child .input, .pr-table tr.same td:nth-child(2) .input { opacity: .45; }
   }
   .uid { font-family: ui-monospace, Menlo, monospace; font-size: 13px; background: #f2f2f4; padding: 10px 12px; border-radius: 10px; word-break: break-all; margin: 12px 0; }
+/* 檢閱視角 */
+.view-bar { background: #5E5CE6; color: #fff; padding: 9px 16px; display: flex; gap: 8px 14px; align-items: center; justify-content: center; flex-wrap: wrap; font-size: 14px; position: sticky; top: 0; z-index: 60; }
+.view-bar a { color: #fff; text-decoration: underline; }
+.view-bar button { background: #fff; color: #5E5CE6; border: 0; border-radius: 999px; padding: 5px 14px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.va-h { margin: 18px 4px 8px; font-size: 14px; color: var(--muted, #6e6e73); }
+.va-card { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.va-card.on { outline: 2px solid #5E5CE6; }
+.va-card > .btn { flex-shrink: 0; white-space: nowrap; }
+.va-card .mini-perms { margin-top: 6px; }
+@media (max-width: 760px) { .va-card { flex-direction: column; align-items: stretch; } .va-card .btn { width: 100%; } }
 </style>
 </head>
 <body>
@@ -496,6 +506,7 @@
     <div class="nav-right"><span id="who"></span><button class="btn btn-ghost btn-sm" id="refresh" hidden>↻ 更新資料</button><button class="btn btn-ghost btn-sm" id="reloadApp" title="重新載入整個系統，並更新到最新版本">🔄 重新整理</button><button class="link" id="logout" hidden onclick="logout()">登出</button></div>
   </div>
 </header>
+<div class="view-bar" id="viewBar" hidden></div>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-hidden="true"></aside>
@@ -503,8 +514,8 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261204c"></script>
-<script src="store.js?v=20261204l"></script>
+<script src="shared.js?v=20261204d"></script>
+<script src="store.js?v=20261204m"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
@@ -533,6 +544,52 @@ const thisMonth = () => { const d = new Date(); return d.getFullYear() + '-' + S
 let me = null; // { name, role, via, perms, permDefs, rolePresets }
 const P = p => !!me && me.perms.includes(p);
 const isBoss = () => !!me && me.role === '老闆';
+/* 檢閱視角：管理員切換成別的角色／員工的權限看後台（只能看）。realMe＝真正登入的身分 */
+let realMe = null;
+const canViewAs = () => !!realMe && (realMe.role === '老闆' || realMe.perms.includes('manage_users'));
+const viewKey = 'admin_viewAs';
+function applyView() {
+  realMe = me;
+  let v = null; try { v = JSON.parse(sessionStorage.getItem(viewKey) || 'null'); } catch (e) {}
+  if (!v || !canViewAs()) { VIEW_AS = null; $('#viewBar').hidden = true; document.body.classList.remove('viewing'); return; }
+  VIEW_AS = { label: v.label, role: v.role, perms: (v.perms || []).filter(p => realMe.perms.includes(p)) };
+  me = { ...realMe, role: VIEW_AS.role, perms: VIEW_AS.perms };
+  const bar = $('#viewBar');
+  bar.innerHTML = `<span>👁 正在用 <b>${esc(v.label)}</b> 的視角檢閱・只能看，不能修改</span><a href="#viewas">換視角</a><button type="button" id="viewEnd">結束檢閱</button>`;
+  bar.hidden = false; document.body.classList.add('viewing');
+  $('#viewEnd').onclick = () => setView(null);
+}
+function setView(v) {
+  try { if (v) sessionStorage.setItem(viewKey, JSON.stringify(v)); else sessionStorage.removeItem(viewKey); } catch (e) {}
+  if (!v && location.hash === '#viewas') location.hash = '';
+  location.reload(); // 重新載入：清掉用原本權限讀進來的資料
+}
+async function viewAsPage() {
+  app.innerHTML = `${pagesNav('viewas')}<div class="spinner"></div>`;
+  let users = [];
+  if (realMe.role === '老闆' || realMe.perms.includes('manage_users')) {
+    const keep = VIEW_AS; VIEW_AS = null; // 員工清單用自己的權限讀
+    try { users = (await api('adminUsers')).users || []; } catch (e) { if (e.auth) return start(); } finally { VIEW_AS = keep; }
+  }
+  const defs = realMe.permDefs || {}, presets = realMe.rolePresets || {};
+  const opt = (label, role, perms, sub) => ({ label, role, perms, sub });
+  const roles = Object.entries(presets).map(([r, ps]) => opt(r + '（角色）', r, ps, ''));
+  const staff = users.filter(u => u.enabled !== false).map(u => opt(`${u.name}（${u.role || '員工'}）`, u.role || '員工', u.perms || [], u.username));
+  const cur = VIEW_AS ? VIEW_AS.label : '';
+  const card = (o, i) => `<div class="card va-card ${cur === o.label ? 'on' : ''}"><div><b>${esc(o.label)}</b>${o.sub ? `<span class="sub">　帳號 ${esc(o.sub)}</span>` : ''}
+      <div class="mini-perms">${o.perms.length ? o.perms.map(p => `<span>${esc((defs[p] || p).split('（')[0])}</span>`).join('') : '<span>只能看列表</span>'}</div></div>
+      <button type="button" class="btn ${cur === o.label ? 'btn-ghost' : 'btn-dark'} btn-sm" data-va="${i}">${cur === o.label ? '檢閱中' : '用這個視角看'}</button></div>`;
+  const all = [...staff, ...roles];
+  app.innerHTML = `${pagesNav('viewas')}
+    <div class="card"><h3 style="margin:0 0 6px">👁 檢閱視角</h3>
+      <p class="small muted" style="margin:0">選一位員工或一個角色，後台就會照他的權限顯示：看得到哪些頁面、按鈕、欄位，電話／證件／成本等資料也照他的權限遮蔽。<br>
+      檢閱時<b>只能看、不能修改</b>（存檔、送出都會被擋下）。打卡、我的出勤、我的薪資仍是你自己的資料。關掉瀏覽器分頁或按「結束檢閱」就恢復你的視角。</p>
+      ${VIEW_AS ? '<button type="button" class="btn btn-ghost btn-sm" id="vaEnd" style="margin-top:10px">結束檢閱，回到我的視角</button>' : ''}</div>
+    ${staff.length ? `<h4 class="va-h">員工帳號</h4>${staff.map((o, i) => card(o, i)).join('')}` : ''}
+    <h4 class="va-h">角色範本</h4>${roles.map((o, i) => card(o, staff.length + i)).join('')}`;
+  $$('[data-va]').forEach(b => b.onclick = () => { const o = all[+b.dataset.va]; if (cur !== o.label) setView({ label: o.label, role: o.role, perms: o.perms }); });
+  if ($('#vaEnd')) $('#vaEnd').onclick = () => setView(null);
+}
 const SHOP = new URLSearchParams(location.search).has('shop'); // 門市工作台模式
 const SHOP_PAGES = ['intake', 'intake/new', 'repair', 'repair/new', 'stock', 'account', 'hr/clock', 'hr/me'];
 if (SHOP) {
@@ -605,7 +662,7 @@ async function start() {
   lineClick = false;
   const cached = meCached();
   if (cached) { // 先用上次的權限進畫面，背景確認；權限有變再重新整理畫面
-    me = cached; showWho(); route(); prefetch();
+    me = cached; applyView(); showWho(); route(); prefetch();
     api('adminWhoami').then(r => {
       meSave(r.isAdmin && !r.mustChange ? r : null);
       if (meSig(r) !== meSig(cached)) { me = null; start(); }
@@ -618,7 +675,7 @@ async function start() {
     if (!me.isAdmin) return staffLoginPage(me);
     showWho();
     if (me.mustChange) return passwordPage(true);
-    meSave(me);
+    meSave(me); applyView(); showWho();
     route(); prefetch();
   } catch (e) {
     if (e.auth) return start();
@@ -630,14 +687,15 @@ function route() {
   const page = location.hash.slice(1);
   $('#shopName').textContent = page.startsWith('repair') ? '佛斯特先生-獨立維修中心' : CFG.SHOP_NAME; // 維修作業頁顯示維修中心名稱
   closeDrawer();
-  if (SHOP && !SHOP_PAGES.includes(page)) {
+  if (SHOP && !SHOP_PAGES.includes(page) && !(page === 'viewas' && canViewAs())) {
     if (P('create_intake') || canStoreView()) { location.hash = '#intake'; return; }
     if (P('repair')) { location.hash = '#repair'; return; }
     location.hash = '#hr/clock'; return; // 沒有收購／維修權限的員工：只有打卡與我的出勤
   }
-  $('#refresh').hidden = page === 'users' || page === 'account';
+  $('#refresh').hidden = page === 'users' || page === 'account' || page === 'viewas';
   if (page === 'users' && P('manage_users')) return usersPage();
   if (page === 'account') return accountPage();
+  if (page === 'viewas' && canViewAs()) return viewAsPage();
   if (isHrRoute(page)) return hrRoute(page);
   if (isStoreRoute(page)) return storeRoute(page);
   $('#refresh').onclick = () => load(true);
@@ -666,7 +724,7 @@ function pagesNav(cur) {
     ['data', '📊 庫存與報表', [canStoreView() && ['stock', '庫存'], !P('edit_prices') && P('edit_stock') && ['prices', '建議售價表'], P('view_cost') && ['report', '報表']]],
     ['hr', '👥 人資', [['hr/clock', '打卡'], ['hr/me', '我的出勤'], P('hr_manage') && ['hr/approve', '審核'], P('hr_manage') && ['hr/attendance', '出勤總表'], P('hr_manage') && ['hr/roster', '班表'],
       P('hr_manage') && ['hr/staff', '員工資料'], P('manage_users') && ['users', '帳號與權限'], P('payroll') && ['hr/payroll', '薪資'], P('hr_manage') && ['hr/settings', '打卡設定']]],
-    ['sys', '⚙️ 系統設定', [canAudit() && ['audit', '操作紀錄'], ['account', '我的帳號']]],
+    ['sys', '⚙️ 系統設定', [canAudit() && ['audit', '操作紀錄'], canViewAs() && ['viewas', '👁 檢閱視角'], ['account', '我的帳號']]],
   ].map(([k, l, subs]) => [k, l, subs.filter(Boolean)]).filter(g => g[2].length);
   const curGroup = groups.find(g => g[2].some(([k]) => k === cur)) || groups[0];
   return `<nav class="nav-groups">${groups.map(([k, l, subs]) => `<a href="#${subs[0][0]}" class="${k === curGroup[0] ? 'on' : ''}">${l}</a>`).join('')}

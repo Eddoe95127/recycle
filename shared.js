@@ -518,7 +518,14 @@ function logout() {
 const NO_AUTH = ['loginGoogle', 'emailStart', 'emailVerify', 'staffLogin', 'lineStaffLogin', 'staffBindFinish', 'guestCreateOrder', 'orderLookup', 'priceTable', 'clientLog'];
 /** 免登入的客人：正在看的那筆訂單的憑證（只能看這一筆） */
 let GUEST_TOKEN = null;
+/** 檢閱視角（後台）：{ label, role, perms }；只能看，修改資料的動作一律擋下 */
+const VIEW_READS = ['adminWhoami', 'adminList', 'getOrder', 'listOrders', 'photo', 'adminUsers', 'intakeList', 'stockList', 'repairList', 'auditList', 'adminPrices', 'repairPrices', 'priceLog', 'saleTable', 'hrMe', 'hrMyPayslip', 'hrRequests', 'hrAttendance', 'hrStaff', 'hrSettings', 'hrRoster', 'payrollList'];
+let VIEW_AS = null;
 async function api(action, data = {}) {
+  if (VIEW_AS && action !== 'adminWhoami' && !NO_AUTH.includes(action)) {
+    if (!VIEW_READS.includes(action)) throw new Error('檢閱視角只能看，不能修改資料；請先按上方「結束檢閱」');
+    data = { ...data, viewAs: { role: VIEW_AS.role, perms: VIEW_AS.perms } };
+  }
   if (MOCK) return mockApi(action, data);
   const body = { action, ...data };
   if (!NO_AUTH.includes(action)) {
@@ -720,7 +727,8 @@ async function mockApiInner(action, d) {
   const now = () => { const x = new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0') + ' ' + String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
   const find = id => { const o = mockDB.find(x => x.id === id); if (!o) throw new Error('找不到此訂單'); return o; };
   const setStatus = (o, s, by) => { if (s && s !== o.status) { o.status = s; o.updatedAt = now(); o.history.push({ time: o.updatedAt, status: s, by: by || '客戶' }); } };
-  const me = () => { const u = mockUsers.find(x => x.username === mockMe); return u ? { ...u, via: 'Staff' } : { username: '', name: mockOwnerName, role: '老闆', via: 'LINE', perms: Object.keys(MOCK_PERMS), mustChange: false }; };
+  const me = () => { const s = me0(); return d && d.viewAs ? { ...s, role: d.viewAs.role, perms: d.viewAs.perms.filter(p => s.perms.includes(p)), preview: true } : s; };
+  const me0 = () => { const u = mockUsers.find(x => x.username === mockMe); return u ? { ...u, via: 'Staff' } : { username: '', name: mockOwnerName, role: '老闆', via: 'LINE', perms: Object.keys(MOCK_PERMS), mustChange: false }; };
   const need = p => { const s = me(); if (s.mustChange) throw new Error('請先修改密碼'); if (p && !s.perms.includes(p)) throw new Error('您沒有這項權限'); return s; };
   const adm = o => {
     const s = me(), a = { ...o, history: [...o.history], masked: {} };
