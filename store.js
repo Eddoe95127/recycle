@@ -1260,7 +1260,7 @@ function stockDrawer(r) {
         <dt>倉庫</dt><dd>${esc(r.warehouse || '未指定')}</dd>
         <dt>電池健康度</dt><dd>${r.battery ? esc(r.battery) + '%' : '未記錄'}${r.cycles ? `・循環 ${esc(r.cycles)} 次` : ''}</dd>
         <dt>規格</dt><dd>${esc([r.category, r.capacity, r.color].filter(Boolean).join('・'))}</dd><dt>IMEI／序號</dt><dd class="num">${esc(r.serial || '—')}</dd>
-        <dt>狀況</dt><dd>${esc(r.notes || '—')}</dd>${showCost() ? `<dt>收購成本</dt><dd class="num">${nt(r.cost)}</dd>${r.prepCost ? `<dt>整理費用</dt><dd class="num">${nt(r.prepCost)}</dd><dt>總成本</dt><dd class="num"><b>${nt(costOf(r))}</b></dd>` : ''}` : ''}<dt>入庫</dt><dd>${esc(r.inAt)}</dd>
+        <dt>狀況／備註</dt><dd>${esc(r.notes || '—')}</dd>${r.notesOrig && r.notesOrig !== r.notes ? `<dt>入庫時狀況</dt><dd class="sub">${esc(r.notesOrig)}</dd>` : ''}${showCost() ? `<dt>收購成本</dt><dd class="num">${nt(r.cost)}</dd>${r.prepCost ? `<dt>整理費用</dt><dd class="num">${nt(r.prepCost)}</dd><dt>總成本</dt><dd class="num"><b>${nt(costOf(r))}</b></dd>` : ''}` : ''}<dt>入庫</dt><dd>${esc(r.inAt)}</dd>
         <dt>最後更新</dt><dd>${esc(r.updatedAt)}・${esc(r.updatedBy)}</dd></dl>
         ${r.photos.length ? `<div class="ph-grid" style="margin-top:10px">${r.photos.map(p => `<div class="ph"><img data-photo="${esc(p)}" alt="商品照片"></div>`).join('')}</div>` : ''}</div>
       ${prepCard(r)}
@@ -1270,6 +1270,8 @@ function stockDrawer(r) {
         <div class="grid2" style="margin-top:12px"><div class="field" style="margin:0"><span>倉庫</span>${whChips('swh', r.warehouse || '')}</div>
           <label class="field" style="margin:0"><span>電池健康度（%）</span><input class="input num" id="sBat" inputmode="numeric" maxlength="3" value="${esc(r.battery || '')}" placeholder="例：86" style="max-width:120px"></label>
           ${hasCycles(r.model) || r.cycles ? `<label class="field" style="margin:0"><span>電池循環次數</span><input class="input num" id="sCyc" inputmode="numeric" maxlength="4" value="${esc(r.cycles || '')}" placeholder="例：412" style="max-width:120px"></label>` : ''}</div>
+        <label class="field" style="margin:12px 0 0"><span>狀況／備註</span><textarea class="input" id="sNotes" rows="2" placeholder="例：外觀 B、邊框小刮傷、已換電池">${esc(r.notes || '')}</textarea>
+          ${r.notesOrig && r.notesOrig !== r.notes ? `<small class="muted">入庫時：${esc(r.notesOrig)}</small>` : ''}</label>
         <div id="saleBox" ${r.status === '已售出' ? '' : 'hidden'} style="margin-top:12px"><div class="grid2">
           <label class="field"><span>銷售日期</span><input class="input" type="date" id="sDate" value="${esc(r.saleDate || localDay())}"></label>
           ${(() => { const manual = r.channel && !SALE_CHANNELS.includes(r.channel); return `<label class="field"><span>銷售管道</span>
@@ -1310,7 +1312,9 @@ function stockDrawer(r) {
     const batChanged = String(bat) !== String(r.battery || '');
     const cycIn = $('#sCyc', d), cyc = cycIn ? cycIn.value.replace(/[^\d]/g, '') : (r.cycles || '');
     const cycChanged = String(cyc) !== String(r.cycles || '');
-    if (!sg && !whChanged && !batChanged && !cycChanged && status === r.status && status !== '已售出') { closeDrawer(); return; } // 什麼都沒改
+    const notesIn = $('#sNotes', d), notes = notesIn ? notesIn.value.trim() : (r.notes || '');
+    const notesChanged = notes !== (r.notes || '');
+    if (!sg && !whChanged && !batChanged && !cycChanged && !notesChanged && status === r.status && status !== '已售出') { closeDrawer(); return; } // 什麼都沒改
     $('#sSave').disabled = true;
     let more = '';
     try {
@@ -1319,8 +1323,8 @@ function stockDrawer(r) {
         res.items.forEach(it => { const i = stockCache.findIndex(x => x.sku === it.sku); if (i >= 0) stockCache[i] = it; });
         more = sgMore(res);
       }
-      if (status !== r.status || status === '已售出' || whChanged || batChanged || cycChanged) {
-        const res = await api('stockUpdate', { sku: r.sku, status, sale, expected: r.status, ...(whChanged ? { warehouse: wh } : {}), ...(batChanged ? { battery: bat } : {}), ...(cycChanged ? { cycles: cyc } : {}) });
+      if (status !== r.status || status === '已售出' || whChanged || batChanged || cycChanged || notesChanged) {
+        const res = await api('stockUpdate', { sku: r.sku, status, sale, expected: r.status, ...(whChanged ? { warehouse: wh } : {}), ...(batChanged ? { battery: bat } : {}), ...(cycChanged ? { cycles: cyc } : {}), ...(notesChanged ? { notes } : {}) });
         stockCache[stockCache.findIndex(x => x.sku === r.sku)] = res.item;
       }
       toast(sg ? `已儲存，建議售價 NT$ ${money(sg.cash)}${more}` : '已儲存'); closeDrawer(); stockPage();

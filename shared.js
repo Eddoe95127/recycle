@@ -1069,6 +1069,7 @@ async function mockApiInner(action, d) {
       const whBefore = r.warehouse || ''; if (WAREHOUSES.includes(d.warehouse)) r.warehouse = d.warehouse;
       if (d.battery !== undefined) r.battery = d.battery;
       if (d.cycles !== undefined) r.cycles = d.cycles;
+      if (d.notes !== undefined && d.notes !== (r.notes || '')) { if (!r.notesOrig) r.notesOrig = r.notes || '（入庫時未填）'; r.notes = d.notes; }
       Object.assign(r, { status: d.status, updatedAt: now(), updatedBy: s.name });
       return { ok: true, item: stOut(r, s), whBefore };
     }
