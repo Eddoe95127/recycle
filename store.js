@@ -1142,6 +1142,22 @@ async function showReceipt(o, kind) {
 /* ============================== 庫存 ============================== */
 let stockCache = null, stQuery = '', stStatus = 'active', stSource = '', stView = 'list', stModel = '', stWh = '';
 const byName = (a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true });
+/* ---------- 型號排序：類別（手機→平板→筆電→其他），同類別由低型號到高型號 ---------- */
+const ST_CAT_ORDER = ['手機', '平板', '筆電', '其他 3C', '其他商品'];
+const IPAD_ORDER = (() => { // 一般 iPad → mini → Air → Pro，各系列由舊到新
+  const g = re => IPAD_MODELS.filter(m => re.test(m)).reverse();
+  const base = g(/^iPad \d+th/), mini = g(/^iPad mini/), air = g(/^iPad Air/);
+  const proOld = [...g(/^iPad Pro 11吋/), ...g(/^iPad Pro 12\.9吋/)], proNew = g(/^iPad Pro \(M/);
+  const known = [...base, ...mini, ...air, ...proOld, ...proNew];
+  return [...known, ...IPAD_MODELS.filter(m => !known.includes(m))];
+})();
+const modelRank = (cat, model) => {
+  const list = cat === '手機' ? IPHONE_MODELS : cat === '平板' ? IPAD_ORDER : (IN_CATS[cat] || []);
+  const i = list.indexOf(model);
+  return i < 0 ? 9999 : i;
+};
+const catRank = c => { const i = ST_CAT_ORDER.indexOf(c); return i < 0 ? 99 : i; };
+const byModel = (ca, ma, cb, mb) => catRank(ca) - catRank(cb) || modelRank(ca, ma) - modelRank(cb, mb) || byName(ma, mb);
 async function stockPage(refresh) {
   if (refresh || !stockCache) {
     app.innerHTML = pagesNav('stock') + '<div class="spinner"></div>';
@@ -1183,8 +1199,8 @@ async function stockPage(refresh) {
 /** 型號下拉：每個型號後面標在庫數量 */
 function modelOptions() {
   const m = {};
-  stockCache.filter(r => !stSource || r.source === stSource).forEach(r => { const k = r.model || '（未填型號）'; m[k] = m[k] || { n: 0, a: 0 }; m[k].n++; if (r.status !== '已售出') m[k].a++; });
-  return Object.keys(m).sort(byName).map(k => `<option value="${esc(k)}" ${stModel === k ? 'selected' : ''}>${esc(k)}（在庫 ${m[k].a}／共 ${m[k].n}）</option>`).join('');
+  stockCache.filter(r => !stSource || r.source === stSource).forEach(r => { const k = r.model || '（未填型號）'; m[k] = m[k] || { n: 0, a: 0, c: r.category || '' }; m[k].n++; if (r.status !== '已售出') m[k].a++; });
+  return Object.keys(m).sort((a, b) => byModel(m[a].c, a, m[b].c, b)).map(k => `<option value="${esc(k)}" ${stModel === k ? 'selected' : ''}>${esc(k)}（在庫 ${m[k].a}／共 ${m[k].n}）</option>`).join('');
 }
 function stockVisible(ignoreStatus) {
   const q = stQuery.trim().toLowerCase();
@@ -1204,7 +1220,7 @@ function drawModelSummary() {
     if (r.status !== '已售出') { if (r.suggestCash) x.sg.push(r.suggestCash); else x.noSg++; }
     if (r.status !== '已售出') { x.cost += costOf(r); const c = r.capacity || '—'; x.caps[c] = (x.caps[c] || 0) + 1; }
   });
-  const rows = Object.values(g).sort((a, b) => byName(a.cat, b.cat) || byName(a.model, b.model));
+  const rows = Object.values(g).sort((a, b) => byModel(a.cat, a.model, b.cat, b.model));
   const cost = showCost();
   const tot = rows.reduce((t, x) => ({ a: t.a + x.a, p: t.p + x.p, s: t.s + x.s, cost: t.cost + x.cost }), { a: 0, p: 0, s: 0, cost: 0 });
   const sgRange = x => x.sg.length ? `NT$ ${money(Math.min(...x.sg))}${Math.max(...x.sg) !== Math.min(...x.sg) ? '–' + money(Math.max(...x.sg)) : ''}${x.noSg ? `<div class="sub">${x.noSg} 台未設定</div>` : ''}` : (x.a + x.p ? '<span class="sub">未設定</span>' : '—');
