@@ -1466,14 +1466,14 @@ let mn = null; // 草稿：關掉抽屜再打開還在
 /** 貼上的清單（Excel 複製＝Tab 分隔，或逗號分隔），每行一台：健康度、容量、循環次數、顏色、IMEI
  *  型號用「這批型號」；某行第一欄是型號（iPhone／iPad…開頭）就用那一行自己的型號。循環次數存進「電池循環次數」 */
 const MN_MODEL_RE = /^(iphone|ipad|macbook|imac|mac |apple|airpods|homepod)/i;
-function mnParse(text, batchModel = '') {
+function mnParse(text, batchModel = '', batchBox = '無') {
   return String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
     let c = (l.includes('\t') ? l.split('\t') : l.split(/[,，]/)).map(x => x.trim());
     if (/健康度|型號|品名|容量|IMEI/i.test(c.join(' ')) && !/\d{6,}/.test(c.join(' '))) return null; // 標題列
     let model = batchModel.trim();
     if (MN_MODEL_RE.test(c[0] || '')) { model = c[0]; c = c.slice(1); }
     return mnRow({ category: mnGuess(model), model, battery: (c[0] || '').replace(/[^\d]/g, '').slice(0, 3), capacity: capFix(c[1] || ''),
-      cycles: (c[2] || '').replace(/[^\d]/g, '').slice(0, 4), color: c[3] || '', serial: (c[4] || '').replace(/\s/g, '') });
+      cycles: (c[2] || '').replace(/[^\d]/g, '').slice(0, 4), color: c[3] || '', serial: (c[4] || '').replace(/\s/g, ''), box: batchBox });
   }).filter(Boolean);
 }
 function manualInDrawer() {
@@ -1491,6 +1491,7 @@ function manualInDrawer() {
       <details class="card" ${mn.rows.length <= 1 && !mn.rows[0].model ? 'open' : ''}><summary><b>📋 貼上清單（選用）</b></summary>
         <p class="small muted" style="margin:8px 0">從 Excel／Google 試算表複製貼上，每行一台。欄位順序：<b>健康度、容量、循環次數、顏色、IMEI</b>（沒有的欄位留空）</p>
         <label class="field"><span>這批型號 *</span><input class="input" id="mnBatchModel" list="mnModels" value="${esc(mn.batchModel || '')}" placeholder="例：iPhone 13 Pro（整批共用；某行第一欄是型號就用那行的）"></label>
+        <div class="field"><span>這批原盒</span><div class="chips">${['有', '無'].map(v => `<label class="chip"><input type="radio" name="mnBatchBox" value="${v}" ${(mn.batchBox || '無') === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>
         <textarea class="input" id="mnPaste" rows="5" placeholder="86	256GB	412	天峰藍	351234567890123"></textarea>
         <button type="button" class="btn btn-ghost btn-sm" id="mnParse" style="margin-top:8px">帶入下方清單</button></details>
       <datalist id="mnModels">${allModels.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
@@ -1530,8 +1531,9 @@ function manualInDrawer() {
     $$('[data-mdel]', d).forEach(b => b.onclick = () => { mn.rows.splice(+b.dataset.mdel, 1); draw(); });
     $('#mnAdd', d).onclick = () => { mn.rows.push(mnRow()); draw(); $$('.mn-row', d).pop()?.scrollIntoView({ behavior: 'smooth' }); $$('.mn-row [data-mf=model]', d).pop()?.focus({ preventScroll: true }); };
     $('#mnBatchModel', d).oninput = e => { mn.batchModel = e.target.value; };
+    $$('input[name=mnBatchBox]', d).forEach(x => x.onchange = () => { mn.batchBox = x.value; });
     $('#mnParse', d).onclick = () => {
-      const add = mnParse($('#mnPaste', d).value, mn.batchModel || '');
+      const add = mnParse($('#mnPaste', d).value, mn.batchModel || '', mn.batchBox || '無');
       if (!add.length) return toast('沒有讀到資料，請確認每行一台');
       if (add.some(r => !r.model)) { $('#mnBatchModel', d).focus(); return toast('請先填「這批型號」'); }
       mn.rows = mn.rows.filter(r => r.model.trim() || r.serial.trim()).concat(add);
