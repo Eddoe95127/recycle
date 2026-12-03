@@ -462,7 +462,7 @@ async function pzSaveSale() {
 }
 
 /* ---------- 庫存明細：建議售價（依型號／特殊機況） ---------- */
-const suggestHTML = r => r.suggestCash ? `<b class="num">NT$ ${money(r.suggestCash)}</b>${r.suggestMode === 'manual' ? ' <span class="pill warn" title="' + esc(r.suggestNote) + '">手動</span>' : ''}<div class="sub num">刷卡 NT$ ${money(r.suggestCard)}</div>` : '<span class="sub">未設定</span>';
+const suggestHTML = r => r.suggestCash ? `<b class="num">現金 NT$ ${money(r.suggestCash)}</b>${r.suggestMode === 'manual' ? ' <span class="pill warn" title="' + esc(r.suggestNote) + '">手動</span>' : ''}<div class="sub num">刷卡 NT$ ${money(r.suggestCard)}</div>` : '<span class="sub">未設定</span>';
 function suggestCard(r) {
   const can = P('edit_stock') && r.status !== '已售出', manual = r.suggestMode === 'manual';
   const table = r.tableCash ? `NT$ ${money(r.tableCash)}／刷卡 NT$ ${money(r.tableCard)}` : '建議售價表還沒有這個型號';

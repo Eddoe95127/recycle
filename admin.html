@@ -506,7 +506,7 @@
 <script src="shared.js?v=20261204a"></script>
 <script src="store.js?v=20261204c"></script>
 <script src="repair-prices.js?v=20261129a"></script>
-<script src="pricing.js?v=20261204b"></script>
+<script src="pricing.js?v=20261204c"></script>
 <script src="hr-calc.js?v=20261127b"></script>
 <script src="hr.js?v=20261127e"></script>
 <script src="repair.js?v=20261203a"></script>
@@ -1195,7 +1195,7 @@ function drawReport() {
       ${rep.items.map((it, i) => `<div class="card" data-i="${i}">
         <label class="field"><span>商品 ${rep.items.length > 1 ? i + 1 : ''}</span><input class="input" data-f="title" value="${esc(it.title)}"></label>
         <label class="field"><span>IMEI／序號 <small class="muted" style="font-weight:400">${o.items[i] && o.items[i].imei ? `客戶填的：${esc(o.items[i].imei)}，請核對實機` : '請填實機上的 IMEI 或序號'}</small></span>
-          <input class="input num" data-f="serial" value="${esc(it.serial || '')}" placeholder="設定 → 一般 → 關於本機，或撥 *#06#" autocomplete="off" spellcheck="false"></label>
+          <input class="input num" data-f="serial" value="${esc(it.serial || '')}" placeholder="${/mac/i.test(it.title || '') ? '左上角蘋果選單 → 關於這台 Mac → 序號' : '設定 → 一般 → 關於本機，或撥 *#06#'}" autocomplete="off" spellcheck="false"></label>
         <div class="grid2">
           <div class="field"><span>外觀等級</span><div class="chips">${['A', 'B', 'C', 'D'].map(g => `<label class="chip" title="${GRADE_TEXT[g]}"><input type="radio" name="g${i}" data-grade value="${g}" ${it.grade === g ? 'checked' : ''}><span>${g} ${GRADE_TEXT[g]}</span></label>`).join('')}</div></div>
           <label class="field"><span>電池健康度（%）</span><input class="input" data-f="battery" inputmode="numeric" maxlength="3" value="${esc(it.battery)}" placeholder="例：86"></label>
