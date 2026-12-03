@@ -1156,8 +1156,9 @@ async function stockPage(refresh) {
       <input class="input" id="stQ" placeholder="搜尋 型號／IMEI／單號" value="${esc(stQuery)}">
       ${stView === 'list' ? `<select class="input st-model" id="stModel"><option value="">全部型號</option>${modelOptions()}</select>` : ''}
       <div class="tabs">${stView === 'list' ? [['active', '在庫'], ['整理中', '整理中'], ['已售出', '已售出'], ['all', '全部']].map(([k, l]) => `<button data-st="${k}" class="${stStatus === k ? 'on' : ''}">${l}</button>`).join('') : ''}
-        ${[['', '全部來源'], ['門市', '門市'], ['宅配', '宅配']].map(([k, l]) => `<button data-src="${k}" class="${stSource === k ? 'on' : ''}">${l}</button>`).join('')}
-        ${P('edit_stock') ? `<button id="csv">⬇ 匯出盤點 CSV</button><button id="feeBtn">💳 刷卡手續費 ${esc(stFee)}%</button>` : ''}</div>
+        ${[['', '全部來源'], ['門市', '門市'], ['宅配', '宅配'], ['手動入庫', '手動入庫']].map(([k, l]) => `<button data-src="${k}" class="${stSource === k ? 'on' : ''}">${l}</button>`).join('')}
+        ${P('edit_stock') ? `<button id="csv">⬇ 匯出盤點 CSV</button><button id="feeBtn">💳 刷卡手續費 ${esc(stFee)}%</button>` : ''}
+        ${canManualIn() ? '<button id="mnBtn">＋ 手動入庫</button>' : ''}</div>
     </div><div id="stTbl"></div>`;
   $('#stQ').oninput = e => { stQuery = e.target.value; drawStock(); };
   $$('[data-view]').forEach(b => b.onclick = () => { stView = b.dataset.view; stockPage(); });
@@ -1166,6 +1167,7 @@ async function stockPage(refresh) {
   $$('[data-src]').forEach(b => b.onclick = () => { stSource = b.dataset.src; stockPage(); });
   if ($('#csv')) $('#csv').onclick = exportCsv;
   if ($('#feeBtn')) $('#feeBtn').onclick = () => setCardFee();
+  if ($('#mnBtn')) $('#mnBtn').onclick = () => manualInDrawer();
   drawStock();
 }
 /** 型號下拉：每個型號後面標在庫數量 */
@@ -1284,6 +1286,94 @@ function stockDrawer(r) {
     } catch (e) { if (e.auth) return start(); $('#sErr').textContent = e.message; $('#sSave').disabled = false; }
   };
 }
+/* ---------- 手動入庫：既有的二手機直接進庫存（不產生收購單、不算收購報表）；只限管理員 ---------- */
+const MANUAL_SRC = '手動入庫';
+const canManualIn = () => isBoss() || P('manage_users');
+const MN_CATS = ['手機', '平板', '筆電', '其他 3C', '其他商品'];
+const mnGuess = m => /^iphone/i.test(m) ? '手機' : /^ipad/i.test(m) ? '平板' : /macbook|imac|mac mini|mac studio/i.test(m) ? '筆電' : '其他 3C';
+const mnRow = (x = {}) => ({ category: x.category || '手機', model: x.model || '', capacity: x.capacity || '', color: x.color || '', serial: x.serial || '', cost: x.cost || '', notes: x.notes || '' });
+let mn = null; // 草稿：關掉抽屜再打開還在
+/** 貼上的清單（Excel 複製＝Tab 分隔，或逗號分隔）：型號、容量、顏色、IMEI、成本、狀況 */
+function mnParse(text) {
+  return String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+    const c = (l.includes('\t') ? l.split('\t') : l.split(/[,，]/)).map(x => x.trim());
+    if (/型號|品名/.test(c[0])) return null; // 標題列
+    return mnRow({ category: mnGuess(c[0] || ''), model: c[0], capacity: c[1], color: c[2], serial: (c[3] || '').replace(/\s/g, ''), cost: (c[4] || '').replace(/[^\d]/g, ''), notes: c[5] });
+  }).filter(Boolean);
+}
+function manualInDrawer() {
+  if (!mn) mn = { day: localDay(), status: '在庫', rows: [mnRow()] };
+  const d = $('#drawer'), cost = showCost();
+  const allModels = [...new Set(Object.values(IN_CATS).flat())];
+  const draw = () => {
+    const n = mn.rows.filter(r => r.model.trim() || r.serial.trim()).length;
+    d.innerHTML = `<div class="d-head"><b>＋ 手動入庫</b><button class="d-close" aria-label="關閉">✕</button></div>
+    <div class="d-body">
+      <div class="card"><p class="small muted" style="margin:0 0 10px">既有的二手機直接入庫：不產生收購單、不算進收購報表，來源標「手動入庫」。同一個 IMEI／序號不能重複入庫，可以分好幾次慢慢入。</p>
+        <div class="grid2"><label class="field"><span>入庫日期</span><input class="input" type="date" id="mnDay" value="${esc(mn.day)}"></label>
+          <div class="field"><span>庫存狀態</span><div class="chips">${['在庫', '整理中'].map(s => `<label class="chip"><input type="radio" name="mnSt" value="${s}" ${mn.status === s ? 'checked' : ''}><span>${s}</span></label>`).join('')}</div></div></div></div>
+      <details class="card" ${mn.rows.length <= 1 && !mn.rows[0].model ? 'open' : ''}><summary><b>📋 貼上清單（選用）</b></summary>
+        <p class="small muted" style="margin:8px 0">從 Excel／Google 試算表複製貼上，每行一台。欄位順序：<b>型號、容量、顏色、IMEI、${cost ? '成本、' : ''}狀況</b>（沒有的欄位留空）</p>
+        <textarea class="input" id="mnPaste" rows="5" placeholder="iPhone 13 Pro	256GB	天峰藍	351234567890123	12000	電池 86%"></textarea>
+        <button type="button" class="btn btn-ghost btn-sm" id="mnParse" style="margin-top:8px">帶入下方清單</button></details>
+      <datalist id="mnModels">${allModels.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+      ${mn.rows.map((r, i) => `<div class="card mn-row" data-mi="${i}">
+        <h3 style="display:flex;justify-content:space-between;margin-bottom:8px">第 ${i + 1} 台${mn.rows.length > 1 ? `<button type="button" class="link" data-mdel="${i}" style="font-size:13px">移除</button>` : ''}</h3>
+        <div class="chips" style="margin-bottom:8px">${MN_CATS.map(c => `<label class="chip"><input type="radio" name="mc${i}" data-mc value="${c}" ${r.category === c ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div>
+        <div class="grid2">
+          <label class="field"><span>型號 *</span><input class="input" data-mf="model" list="mnModels" value="${esc(r.model)}" placeholder="例：iPhone 13 Pro"></label>
+          <label class="field"><span>容量／規格</span><input class="input" data-mf="capacity" value="${esc(r.capacity)}" placeholder="例：256GB、256GB LTE"></label>
+          <label class="field"><span>顏色</span><input class="input" data-mf="color" value="${esc(r.color)}"></label>
+          <label class="field"><span>IMEI／序號</span><input class="input num" data-mf="serial" value="${esc(r.serial)}" autocomplete="off" spellcheck="false"></label>
+          ${cost ? `<label class="field"><span>成本（NT$）</span><input class="input num" data-mf="cost" inputmode="numeric" value="${esc(r.cost)}" placeholder="收購成本"></label>` : ''}
+          <label class="field"><span>狀況／備註</span><input class="input" data-mf="notes" value="${esc(r.notes)}" placeholder="例：電池 86%、邊框小刮傷"></label>
+        </div></div>`).join('')}
+      <button type="button" class="btn btn-ghost btn-block" id="mnAdd">＋ 再加一台</button>
+    </div>
+    <div class="d-foot"><button type="button" class="link" id="mnClear" style="margin-right:auto">清空</button><span class="err" id="mnErr" style="flex:1;margin:0 8px"></span><button class="btn btn-dark" id="mnSave" ${n ? '' : 'disabled'}>入庫 ${n} 台</button></div>`;
+    $('.d-close', d).onclick = closeDrawer;
+    $('#mnDay', d).onchange = e => { mn.day = e.target.value; };
+    $$('input[name=mnSt]', d).forEach(x => x.onchange = () => { mn.status = x.value; });
+    const cnt = () => { const k = mn.rows.filter(r => r.model.trim() || r.serial.trim()).length; const b = $('#mnSave', d); b.textContent = `入庫 ${k} 台`; b.disabled = !k; };
+    $$('[data-mi]', d).forEach(card => {
+      const r = mn.rows[+card.dataset.mi];
+      $$('[data-mf]', card).forEach(el => el.oninput = () => {
+        const f = el.dataset.mf; r[f] = f === 'cost' ? el.value.replace(/[^\d]/g, '') : el.value; if (f === 'cost' && el.value !== r[f]) el.value = r[f];
+        if (f === 'model' && !r._catSet) { const g = mnGuess(r.model); if (g !== r.category) { r.category = g; $$('[data-mc]', card).forEach(x => { x.checked = x.value === g; }); } }
+        cnt();
+      });
+      $$('[data-mc]', card).forEach(x => x.onchange = () => { r.category = x.value; r._catSet = 1; });
+    });
+    $$('[data-mdel]', d).forEach(b => b.onclick = () => { mn.rows.splice(+b.dataset.mdel, 1); draw(); });
+    $('#mnAdd', d).onclick = () => { mn.rows.push(mnRow()); draw(); $$('.mn-row', d).pop()?.scrollIntoView({ behavior: 'smooth' }); $$('.mn-row [data-mf=model]', d).pop()?.focus({ preventScroll: true }); };
+    $('#mnParse', d).onclick = () => {
+      const add = mnParse($('#mnPaste', d).value);
+      if (!add.length) return toast('沒有讀到資料，請確認每行一台');
+      mn.rows = mn.rows.filter(r => r.model.trim() || r.serial.trim()).concat(add);
+      draw(); toast(`已帶入 ${add.length} 台，請檢查後按「入庫」`);
+    };
+    $('#mnClear', d).onclick = async () => { if (await ask('清空這次要入庫的清單？', '清空')) { mn = null; manualInDrawer(); } };
+    $('#mnSave', d).onclick = async e => {
+      const rows = mn.rows.filter(r => r.model.trim() || r.serial.trim());
+      const bad = rows.findIndex(r => !r.model.trim());
+      if (bad >= 0) return $('#mnErr', d).textContent = `第 ${mn.rows.indexOf(rows[bad]) + 1} 台沒有填型號`;
+      const ser = rows.map(r => r.serial.trim().toUpperCase()).filter(Boolean), dup = ser.find((s, i) => ser.indexOf(s) !== i);
+      if (dup) return $('#mnErr', d).textContent = `IMEI／序號 ${dup} 重複了`;
+      if (rows.length > 100) return $('#mnErr', d).textContent = '一次最多 100 台，請分批入庫';
+      if (!(await ask(`入庫 ${rows.length} 台（${mn.status}，入庫日期 ${mn.day}）？`, '入庫'))) return;
+      const btn = $('#mnSave', d); btn.disabled = true; btn.textContent = '入庫中…'; $('#mnErr', d).textContent = '';
+      try {
+        const res = await api('stockManualAdd', { status: mn.status, inDate: mn.day, items: rows.map(r => ({ category: r.category, model: r.model.trim(), capacity: r.capacity.trim(), color: r.color.trim(), serial: r.serial.trim(), cost: numv(r.cost), notes: r.notes.trim() })) });
+        stockCache = res.items.slice().reverse().concat(stockCache || []);
+        mn = null; closeDrawer(); stockPage();
+        toast(`已入庫 ${res.items.length} 台（${res.ref}）`);
+      } catch (x) { if (x.auth) return start(); $('#mnErr', d).textContent = x.message; btn.disabled = false; btn.textContent = `入庫 ${rows.length} 台`; }
+    };
+  };
+  d.classList.add('show', 'wide'); $('#scrim').classList.add('show');
+  draw();
+}
+
 /* ---------- 整理費用：收購後整理（換電池、換螢幕、整新…）的花費，算進成本 ---------- */
 const PREP_QUICK = ['換電池', '換螢幕', '換背蓋', '換鏡頭', '清潔整新', '保護貼／配件'];
 function prepCard(r) {
@@ -1396,7 +1486,7 @@ async function reportPage(refresh) {
 function rpCompute() {
   const { stock, intakes: ins, orders: ords } = rpData;
   const inR = d => d && d >= rpFrom && d <= rpTo;
-  const buys = stock.filter(r => inR(dayOf(r.inAt))).sort((a, b) => a.inAt.localeCompare(b.inAt));
+  const buys = stock.filter(r => r.source !== MANUAL_SRC && inR(dayOf(r.inAt))).sort((a, b) => a.inAt.localeCompare(b.inAt)); // 手動入庫的既有庫存不是收購
   const sales = stock.filter(r => r.status === '已售出' && inR(dayOf(r.saleDate))).sort((a, b) => String(a.saleDate).localeCompare(String(b.saleDate)));
   const txm = {};
   buys.forEach(r => {

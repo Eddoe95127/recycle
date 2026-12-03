@@ -871,6 +871,16 @@ async function mockApiInner(action, d) {
     }
     case 'priceLog': { need(); return { ok: true, logs: mockPriceLog.filter(x => (!d.type || x.type === d.type) && (!d.q || (x.key + ' ' + x.field + ' ' + x.by).toLowerCase().includes(d.q.toLowerCase()))) }; }
     case 'stockSettings': { const s = need('edit_stock'); mockPriceLog.unshift({ at: now(), by: s.name, type: '設定', key: '刷卡手續費', field: '手續費%', before: String(mockFee), after: String(d.cardFee) }); mockFee = Number(d.cardFee) || 0; return { ok: true, cardFee: mockFee }; }
+    case 'stockManualAdd': {
+      const s = need(); if (s.role !== '老闆' && !(s.perms || []).includes('manage_users')) throw new Error('手動入庫只限管理員');
+      const ref = 'MS' + Date.now().toString().slice(-6), day = d.inDate || now().slice(0, 10);
+      const have = new Set(mockStock.filter(r => r.status !== '已刪除' && r.serial).map(r => String(r.serial).toUpperCase()));
+      d.items.forEach((x, i) => { if (x.serial && have.has(x.serial.toUpperCase())) throw new Error(`第 ${i + 1} 台 IMEI／序號 ${x.serial} 已經在庫存裡，請勿重複入庫`); if (x.serial) have.add(x.serial.toUpperCase()); });
+      const list = d.items.map((x, i) => ({ sku: ref + '-' + (i + 1), source: '手動入庫', ref, inAt: day + ' 10:00', category: x.category, model: x.model, capacity: x.capacity, color: x.color, serial: x.serial, notes: x.notes, cost: Number(x.cost) || 0,
+        status: d.status === '整理中' ? '整理中' : '在庫', saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: s.name, photos: [] }));
+      mockStock.push(...list);
+      return { ok: true, ref, items: list.map(r => stOut(r, s)) };
+    }
     case 'stockSuggest': {
       const s = need('edit_stock'), list = mockStock.filter(r => (d.skus || [d.sku]).includes(r.sku));
       list.forEach(r => {
