@@ -485,8 +485,8 @@ function suggestCard(r) {
 /** 手動定價時一起帶入：同型號＋同容量、還沒賣出、還沒有建議售價的其他機器（已有價格的不動） */
 const sameUnpriced = r => (stockCache || []).filter(x => x.sku !== r.sku && x.status !== '已售出' && !numv(x.suggestCash)
   && x.model === r.model && (x.capacity || '') === (r.capacity || '')).map(x => x.sku);
-const sgSkus = (r, data) => data.mode === 'manual' ? [r.sku, ...sameUnpriced(r)] : [r.sku];
-const sgMore = res => res.items.length > 1 ? `，同型號 ${res.items.length - 1} 台未定價的也一起帶入` : '';
+const sgSkus = r => [r.sku]; // 手動定價只改這一台，不連動同型號（2026-12-04 依老闆要求取消連動）
+const sgMore = () => '';
 const SG_NOTE = '手動定價'; // 沒填特殊機況時的備註（後端要求要有備註）
 /** 抽屜最下面的「儲存」：手動定價表單有打開、有填現金價就一起存（回傳要送的資料，沒填就回 null） */
 function suggestPending(d, r) {
