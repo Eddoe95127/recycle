@@ -888,6 +888,20 @@ async function mockApiInner(action, d) {
       mockStock.push(...list);
       return { ok: true, ref, items: list.map(r => stOut(r, s)) };
     }
+    case 'stockEdit': {
+      const s = need(); if (s.role !== '老闆' && !(s.perms || []).includes('manage_users')) throw new Error('修改商品資料只限管理員');
+      const r = mockStock.find(x => x.sku === d.sku); if (!d.model) throw new Error('請填寫型號');
+      if (d.serial && mockStock.some(x => x.sku !== d.sku && x.status !== '已刪除' && String(x.serial || '').toUpperCase() === d.serial.toUpperCase())) throw new Error(`IMEI／序號 ${d.serial} 已經在其他庫存`);
+      const before = { model: r.model, capacity: r.capacity, color: r.color, serial: r.serial, inAt: r.inAt };
+      Object.assign(r, { model: d.model, capacity: d.capacity, color: d.color, serial: d.serial, inAt: (d.inDate || r.inAt.slice(0, 10)) + r.inAt.slice(10), updatedAt: now(), updatedBy: s.name });
+      return { ok: true, item: stOut(r, s), before };
+    }
+    case 'stockDelete': {
+      const s = need(); if (s.role !== '老闆' && !(s.perms || []).includes('manage_users')) throw new Error('刪除庫存只限管理員');
+      if (!d.reason) throw new Error('請填寫刪除原因');
+      const r = mockStock.find(x => x.sku === d.sku); const before = r.status; r.status = '已刪除';
+      return { ok: true, item: stOut(r, s), before, reason: d.reason };
+    }
     case 'stockSuggest': {
       const s = need('edit_stock'), list = mockStock.filter(r => (d.skus || [d.sku]).includes(r.sku));
       list.forEach(r => {

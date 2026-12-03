@@ -1263,6 +1263,17 @@ function stockDrawer(r) {
         <dt>狀況／備註</dt><dd>${esc(r.notes || '—')}</dd>${r.notesOrig && r.notesOrig !== r.notes ? `<dt>入庫時狀況</dt><dd class="sub">${esc(r.notesOrig)}</dd>` : ''}${showCost() ? `<dt>收購成本</dt><dd class="num">${nt(r.cost)}</dd>${r.prepCost ? `<dt>整理費用</dt><dd class="num">${nt(r.prepCost)}</dd><dt>總成本</dt><dd class="num"><b>${nt(costOf(r))}</b></dd>` : ''}` : ''}<dt>入庫</dt><dd>${esc(r.inAt)}</dd>
         <dt>最後更新</dt><dd>${esc(r.updatedAt)}・${esc(r.updatedBy)}</dd></dl>
         ${r.photos.length ? `<div class="ph-grid" style="margin-top:10px">${r.photos.map(p => `<div class="ph"><img data-photo="${esc(p)}" alt="商品照片"></div>`).join('')}</div>` : ''}</div>
+      ${canManualIn() ? `<div class="card" id="seCard"><h3 style="display:flex;justify-content:space-between;align-items:center">商品資料<button type="button" class="link" id="seOpen" style="font-size:13px">✏️ 修改／刪除</button></h3>
+        <div id="seForm" hidden><div class="grid2">
+          <label class="field"><span>型號 *</span><input class="input" id="seModel" list="seModels" value="${esc(r.model)}"></label>
+          <label class="field"><span>容量／規格</span><input class="input" id="seCap" value="${esc(r.capacity || '')}"></label>
+          <label class="field"><span>顏色</span><input class="input" id="seColor" value="${esc(r.color || '')}"></label>
+          <label class="field"><span>IMEI／序號</span><input class="input num" id="seSerial" value="${esc(r.serial || '')}" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span>入庫日期</span><input class="input" type="date" id="seDay" value="${esc(String(r.inAt || '').slice(0, 10))}"></label></div>
+          <datalist id="seModels">${[...new Set(Object.values(IN_CATS).flat())].map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn-dark btn-sm" id="seSave">儲存商品資料</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="seDel" style="color:var(--red, #e5484d)">🗑 刪除這件庫存</button><span class="err" id="seErr" style="margin:0"></span></div>
+          <p class="small muted" style="margin:8px 0 0">只限管理員。修改與刪除都會記到操作紀錄；刪除後不會出現在庫存與報表，資料仍保留在試算表。</p></div></div>` : ''}
       ${prepCard(r)}
       ${suggestCard(r)}
       ${can ? `<div class="card"><h3>庫存狀態</h3>
@@ -1288,6 +1299,28 @@ function stockDrawer(r) {
   loadPhotos(d);
   bindSuggest(d, r, it => { stockDrawer(it); if ($('#stTbl')) drawStock(); });
   bindPrep(d, r);
+  if ($('#seOpen', d)) {
+    $('#seOpen', d).onclick = () => { $('#seForm', d).hidden = !$('#seForm', d).hidden; };
+    const putBack = it => { const i = stockCache.findIndex(x => x.sku === it.sku); if (i >= 0) stockCache[i] = it; };
+    $('#seSave', d).onclick = async e => {
+      const btn = e.currentTarget, v = id => $(id, d).value.trim();
+      if (!v('#seModel')) return $('#seErr', d).textContent = '請填寫型號';
+      btn.disabled = true; $('#seErr', d).textContent = '';
+      try {
+        const res = await api('stockEdit', { sku: r.sku, model: v('#seModel'), capacity: v('#seCap'), color: v('#seColor'), serial: v('#seSerial').replace(/\s/g, ''), inDate: v('#seDay') });
+        putBack(res.item); toast('已更新商品資料'); stockDrawer(res.item); if ($('#stTbl')) drawStock();
+      } catch (x) { if (x.auth) return start(); $('#seErr', d).textContent = x.message; btn.disabled = false; }
+    };
+    $('#seDel', d).onclick = async () => {
+      const reason = await askReason(`刪除「${[r.model, r.capacity, r.color].filter(Boolean).join(' ')}」（${r.sku}）？\n\n刪除後不會出現在庫存與報表。請填寫原因：`, '刪除');
+      if (!reason) return;
+      try {
+        await api('stockDelete', { sku: r.sku, reason });
+        stockCache = stockCache.filter(x => x.sku !== r.sku);
+        toast('已刪除 ' + r.sku); closeDrawer(); stockPage();
+      } catch (x) { if (x.auth) return start(); toast(x.message); }
+    };
+  }
   const ref = $('[data-ref]', d);
   ref.onclick = async e => {
     e.preventDefault();
