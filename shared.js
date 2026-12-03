@@ -89,11 +89,11 @@ function colorsFor(model) {
 const OTHER_OPT = '__other';
 /** 顏色名稱 → [圓點顏色, 文字顏色]；淺色（白、銀、星光…）字用深色才看得清楚 */
 const COLOR_SWATCH = [
-  [/白色鈦/, '#f2f1ed', '#1d1d1f'], [/黑色鈦/, '#3b3b3d', '#2c2c2e'], [/藍色鈦/, '#4b5868', '#3f4d60'], [/沙漠色?鈦|沙漠/, '#c8a98a', '#8a6a48'], [/原色鈦|鈦/, '#a8a39a', '#6b665e'],
+  [/白色鈦/, '#f2f1ed', '#1d1d1f'], [/黑色鈦/, '#3b3b3d', '#2c2c2e'], [/藍色鈦/, '#4b5868', '#3f4d60'], [/沙漠色?鈦|沙漠/, '#c8a98a', '#8a6a48'], [/原色|鈦/, '#a8a39a', '#6b665e'],
   [/粉/, '#f2a7c3', '#c84d82'], [/紅|RED/i, '#d0021b', '#c4141f'], [/宇宙橙|橙/, '#f26a1b', '#d4560c'], [/淺金|金/, '#e3c48d', '#9a7420'], [/黃/, '#f7d84a', '#9a7d00'],
   [/鼠尾草|松嶺青|夜幕綠|綠/, '#5a8f6b', '#2f7a46'], [/群青/, '#3a5bb8', '#2f4ea6'], [/深青|青/, '#2f7f86', '#1f6c73'], [/天峰藍|太平洋藍|群青|深藍/, '#2c4a7a', '#2c4a7a'],
   [/霧藍|天藍|藍/, '#5b8fd6', '#2f6fc4'], [/薰衣草|深紫|紫/, '#8f7ac4', '#6d55b0'],
-  [/沙漠/, '#c8a98a', '#8a6a48'], [/原色鈦|鈦/, '#a8a39a', '#6b665e'], [/石墨|太空灰|灰/, '#5c5c60', '#4a4a4e'],
+  [/沙漠/, '#c8a98a', '#8a6a48'], [/原色|鈦/, '#a8a39a', '#6b665e'], [/石墨|太空灰|灰/, '#5c5c60', '#4a4a4e'],
   [/午夜|太空黑|黑/, '#1d1d1f', '#1d1d1f'], [/星光/, '#efe6d6', '#1d1d1f'], [/雲白|白/, '#ffffff', '#1d1d1f'], [/銀/, '#d8d8dc', '#1d1d1f'],
 ];
 const colorSwatch = name => { const n = String(name || ''); const h = COLOR_SWATCH.find(([re]) => re.test(n)); return h ? { dot: h[1], text: h[2] } : null; };
@@ -896,7 +896,7 @@ async function mockApiInner(action, d) {
       const have = new Set(mockStock.filter(r => r.status !== '已刪除' && r.serial).map(r => String(r.serial).toUpperCase()));
       d.items.forEach((x, i) => { if (x.serial && have.has(x.serial.toUpperCase())) throw new Error(`第 ${i + 1} 台 IMEI／序號 ${x.serial} 已經在庫存裡，請勿重複入庫`); if (x.serial) have.add(x.serial.toUpperCase()); });
       const list = d.items.map((x, i) => ({ sku: ref + '-' + (i + 1), source: '手動入庫', ref, inAt: day + ' 10:00', category: x.category, model: x.model, capacity: x.capacity, color: x.color, serial: x.serial, notes: x.notes, cost: Number(x.cost) || 0,
-        status: d.status === '整理中' ? '整理中' : '在庫', warehouse: d.warehouse, battery: x.battery || '', cycles: x.cycles || '', saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: s.name, photos: [] }));
+        status: d.status === '整理中' ? '整理中' : '在庫', warehouse: d.warehouse, battery: x.battery || '', cycles: x.cycles || '', box: x.box || '', saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: s.name, photos: [] }));
       mockStock.push(...list);
       return { ok: true, ref, items: list.map(r => stOut(r, s)) };
     }
@@ -906,7 +906,7 @@ async function mockApiInner(action, d) {
       if (d.serial && mockStock.some(x => x.sku !== d.sku && x.status !== '已刪除' && String(x.serial || '').toUpperCase() === d.serial.toUpperCase())) throw new Error(`IMEI／序號 ${d.serial} 已經在其他庫存`);
       const before = { model: r.model, capacity: r.capacity, color: r.color, serial: r.serial, inAt: r.inAt };
       Object.assign(r, { model: d.model, capacity: d.capacity, color: d.color, serial: d.serial, inAt: (d.inDate || r.inAt.slice(0, 10)) + r.inAt.slice(10), updatedAt: now(), updatedBy: s.name });
-      ['category', 'warehouse', 'battery', 'cycles', 'notes'].forEach(k => { if (d[k] !== undefined) r[k] = d[k]; }); if (d.cost !== undefined) r.cost = Number(d.cost) || 0;
+      ['category', 'warehouse', 'battery', 'cycles', 'notes', 'box'].forEach(k => { if (d[k] !== undefined) r[k] = d[k]; }); if (d.cost !== undefined) r.cost = Number(d.cost) || 0;
       return { ok: true, item: stOut(r, s), before };
     }
     case 'stockDelete': {
