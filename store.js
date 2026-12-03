@@ -1718,7 +1718,7 @@ async function reportPage(refresh) {
       <div class="tabs">${presets.map(([k, l]) => `<button data-pre="${k}" class="${on(k) ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="rp-dates"><input class="input" type="date" id="rpFrom" value="${rpFrom}"><span>至</span><input class="input" type="date" id="rpTo" value="${rpTo}"></div>
     </div>
-    <div class="tabs st-view">${[['daily', '📅 日報表'], ['tx', '🧾 收購日報'], ['fixday', '🔧 維修日報'], ['detail', '📋 明細']].map(([k, l]) => `<button data-rv="${k}" class="${rpView === k ? 'on' : ''}">${l}</button>`).join('')}
+    <div class="tabs st-view">${[['daily', '📅 日報表'], ['tx', '🧾 收購日報'], ['saleday', '💰 銷售日報'], ['fixday', '🔧 維修日報'], ['detail', '📋 明細']].map(([k, l]) => `<button data-rv="${k}" class="${rpView === k ? 'on' : ''}">${l}</button>`).join('')}
       <button id="rpPrint" style="margin-left:auto">🖨 列印／下載 PDF</button><button id="rpCsv">⬇ 匯出 CSV</button></div>
     <div id="rpBody"></div>`;
   $$('[data-pre]').forEach(b => b.onclick = () => { [rpFrom, rpTo] = rpPreset(b.dataset.pre); reportPage(); });
@@ -1796,6 +1796,16 @@ function drawRpt() {
       </tbody></table></div></div>`; }).join('') : '<div class="card empty">這段期間沒有收購</div>';
     csv = [`日收購表_${rpFrom}_${rpTo}.csv`, ['日期時間', '單號', '來源', '出售人', '商品', '件數', '金額', '付款方式', '匯款狀態', '經手人'],
       tx.map(x => [x.time, x.ref, x.source, x.seller, x.items.map(r => [r.model, r.capacity, r.color].filter(Boolean).join(' ')).join('；'), x.items.length, x.amount, x.payment, x.remit, x.staff])];
+  } else if (rpView === 'saleday') { // 銷售日報：依銷售日期分天，每台一列
+    const pf = showProfit(), gp = r => (r.salePrice || 0) - costOf(r), m0 = v => Number(v || 0).toLocaleString('en-US'); // 毛利 0 也顯示 0
+    const days = [...new Set(sales.map(r => dayOf(r.saleDate)))].sort().reverse();
+    html = bonusHTML(sales) + (days.length ? days.map(d => { const list = sales.filter(r => dayOf(r.saleDate) === d); return `<div class="rp-day"><div class="rp-dh"><b>${d}</b><span>${list.length} 件・銷售 NT$ ${m0(sum(list, r => r.salePrice))}${pf ? `・毛利 NT$ ${m0(sum(list, gp))}` : ''}</span></div>
+      <div class="rp-wrap"><table class="st-sum rp-tbl"><thead><tr><th>庫存編號</th><th>商品</th><th>IMEI／序號</th><th>管道</th><th>銷售人員</th><th class="r">成本</th><th class="r">售價</th><th class="r">毛利</th></tr></thead><tbody>
+      ${list.map(r => { const p = gp(r); return `<tr data-sku="${esc(r.sku)}"><td class="num">${esc(r.sku)}</td><td><b>${esc(r.model)}</b><div class="sub">${esc([r.capacity, r.color].filter(Boolean).join(' '))}</div></td><td class="num sub">${esc(r.serial || '—')}</td>
+        <td>${esc(r.channel || '—')}</td><td>${esc(r.saleBy || '—')}</td><td class="r num">${money(costOf(r))}</td><td class="r num"><b>${money(r.salePrice)}</b></td><td class="r num" style="color:${p < 0 ? 'var(--red, #e5484d)' : 'inherit'}"><b>${m0(p)}</b></td></tr>`; }).join('')}
+      <tr class="st-tot"><td colspan="5"><b>合計 ${list.length} 件</b></td><td class="r num">${m0(sum(list, costOf))}</td><td class="r num"><b>${m0(sum(list, r => r.salePrice))}</b></td><td class="r num"><b>${m0(sum(list, gp))}</b></td></tr></tbody></table></div></div>`; }).join('') : '<div class="card empty">這段期間沒有銷售</div>');
+    csv = [`銷售日報_${rpFrom}_${rpTo}.csv`, ['銷售日期', '庫存編號', '型號', '容量', '顏色', 'IMEI序號', '銷售管道', '銷售人員', '總成本', '售價', '毛利'],
+      sales.slice().sort((a, b) => String(a.saleDate).localeCompare(String(b.saleDate))).map(r => [r.saleDate, r.sku, r.model, r.capacity, r.color, r.serial, r.channel, r.saleBy || '', costOf(r), r.salePrice, gp(r)])];
   } else if (rpView === 'fixday') {
     const ev = rpFixEvents(takes, fixes);
     const days = [...new Set(ev.map(x => dayOf(x.time)))].sort().reverse();

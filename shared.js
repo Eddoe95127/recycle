@@ -326,7 +326,7 @@ const lastPayTail = v => { try { if (v) localStorage.setItem('ff_payTail', v); r
 const payFieldsHTML = (at, tail, idAt, idTail) => `<div class="grid2">
   <label class="field" style="margin-bottom:0"><span>匯款時間</span><input class="input" type="datetime-local" id="${idAt}" value="${payLocal(at)}"></label>
   <label class="field" style="margin-bottom:0"><span>匯出帳號末五碼</span><input class="input num" id="${idTail}" value="${tail || lastPayTail()}" inputmode="numeric" maxlength="5" placeholder="例：12345"></label></div>`;
-const money = v => { const n = Number(String(v || '').replace(/[^\d.]/g, '')); return isNaN(n) || !String(v || '').trim() ? '-' : n.toLocaleString('en-US'); };
+const money = v => { const t = String(v || '').trim(), n = Number(t.replace(/[^\d.]/g, '')); return isNaN(n) || !t ? '-' : (t[0] === '-' && n ? '-' : '') + n.toLocaleString('en-US'); }; // 負數保留負號（虧損）
 const opts = (list, val, placeholder) => (placeholder ? `<option value="">${esc(placeholder)}</option>` : '') + list.map(v => `<option ${v === val ? 'selected' : ''}>${esc(v)}</option>`).join('');
 const chips = (name, list, val, multi) => `<div class="chips">${list.map(v => `<label class="chip"><input type="${multi ? 'checkbox' : 'radio'}" name="${name}" value="${esc(v)}" ${(multi ? (val || []).includes(v) : v === val) ? 'checked' : ''}><span>${esc(v)}</span></label>`).join('')}</div>`;
 const badge = s => `<span class="badge" style="--c:${statusColor(s)}">${esc((STATUS_META[s] || {}).label || s)}</span>`;
