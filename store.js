@@ -1244,7 +1244,7 @@ function drawStock() {
       <td class="c num"><span class="m-lbl sub">電池 </span>${r.battery ? `<b>${esc(r.battery)}%</b>` : '<span class="sub">—</span>'}${r.cycles ? `<div class="sub">${esc(r.cycles)} 次</div>` : ''}</td>
       <td class="num sub hide-m hide-t">${esc(r.serial || '—')}</td>
       <td class="hide-m sub" style="max-width:220px;white-space:normal">${esc(r.notes || '—')}</td>
-      <td class="c"><span class="m-lbl sub">原盒 </span>${r.box === '有' ? '<b style="color:#2f7a46">有</b>' : '<b style="color:#c4141f">無</b>'}</td>
+      <td class="c"><span class="m-lbl sub">原盒 </span>${boxTag(r.box)}</td>
       ${showCost() ? `<td class="num hide-m">${nt(costOf(r))}${r.prepCost ? `<div class="sub">含整理 ${nt(r.prepCost)}</div>` : ''}</td>` : ''}
       <td>${r.status === '已售出' ? '<span class="sub">—</span>' : suggestHTML(r)}</td>
       <td>${stockBadge(r)}${r.status === '已售出' ? `<div class="sub">${esc(r.saleDate)} ${esc(r.channel)}${r.salePrice != null && r.salePrice !== '' ? ' NT$' + money(r.salePrice) : ''}</div>` : ''}</td></tr>`).join('')}
@@ -1261,7 +1261,7 @@ function stockDrawer(r) {
         <dt>倉庫</dt><dd>${esc(r.warehouse || '未指定')}</dd>
         <dt>電池健康度</dt><dd>${r.battery ? esc(r.battery) + '%' : '未記錄'}${r.cycles ? `・循環 ${esc(r.cycles)} 次` : ''}</dd>
         <dt>規格</dt><dd>${esc([r.category, r.capacity, r.color].filter(Boolean).join('・'))}</dd><dt>IMEI／序號</dt><dd class="num">${esc(r.serial || '—')}</dd>
-        <dt>原盒</dt><dd>${r.box || '無'}</dd>
+        <dt>原盒</dt><dd>${boxTag(r.box || '無')}</dd>
         <dt>狀況／備註</dt><dd>${esc(r.notes || '—')}</dd>${r.notesOrig && r.notesOrig !== r.notes ? `<dt>入庫時狀況</dt><dd class="sub">${esc(r.notesOrig)}</dd>` : ''}${showCost() ? `<dt>收購成本</dt><dd class="num">${nt(r.cost)}</dd>${r.prepCost ? `<dt>整理費用</dt><dd class="num">${nt(r.prepCost)}</dd><dt>總成本</dt><dd class="num"><b>${nt(costOf(r))}</b></dd>` : ''}` : ''}<dt>入庫</dt><dd>${esc(r.inAt)}</dd>
         <dt>最後更新</dt><dd>${esc(r.updatedAt)}・${esc(r.updatedBy)}</dd></dl>
         ${r.photos.length ? `<div class="ph-grid" style="margin-top:10px">${r.photos.map(p => `<div class="ph"><img data-photo="${esc(p)}" alt="商品照片"></div>`).join('')}</div>` : ''}
@@ -1296,14 +1296,11 @@ function stockDrawer(r) {
     $('#seCancel', d).onclick = () => { $('#seForm', d).hidden = true; };
     const putBack = it => { const i = stockCache.findIndex(x => x.sku === it.sku); if (i >= 0) stockCache[i] = it; };
     $('#seSave', d).onclick = async e => {
-      const btn = e.currentTarget, v = id => $(id, d).value.trim();
-      if (!v('#seModel')) return $('#seErr', d).textContent = '請填寫型號';
+      const btn = e.currentTarget, data = seCollect(d, r);
+      if (typeof data === 'string') return $('#seErr', d).textContent = data;
       btn.disabled = true; $('#seErr', d).textContent = '';
       try {
-        const bat = v('#seBat').replace(/[^\d]/g, '');
-        if (bat && (+bat < 1 || +bat > 100)) { btn.disabled = false; return $('#seErr', d).textContent = '電池健康度請填 1–100'; }
-        const res = await api('stockEdit', { sku: r.sku, model: v('#seModel'), category: v('#seCat'), capacity: v('#seCap'), color: v('#seColor'), serial: v('#seSerial').replace(/\s/g, ''),
-          warehouse: v('#seWh'), battery: bat, cycles: v('#seCyc').replace(/[^\d]/g, ''), box: v('#seBox'), notes: v('#seNotes'), inDate: v('#seDay'), ...($('#seCost', d) ? { cost: v('#seCost').replace(/[^\d]/g, '') } : {}) });
+        const res = await api('stockEdit', data);
         putBack(res.item); toast('已更新商品資料'); stockDrawer(res.item); if ($('#stTbl')) drawStock();
       } catch (x) { if (x.auth) return start(); $('#seErr', d).textContent = x.message; btn.disabled = false; }
     };
@@ -1334,19 +1331,26 @@ function stockDrawer(r) {
     const sale = { date: $('#sDate').value, channel: chOther ? $('#sCh').value.trim() : (chSel ? chSel.value : ''), price: $('#sPrice').value.replace(/[^\d]/g, '') };
     if (status === '已售出' && (!sale.date || !sale.channel || !sale.price)) return $('#sErr').textContent = '請填寫銷售日期、管道與價格';
     const sg = status === '已售出' ? null : suggestPending(d, r); // 手動定價有填：一起存
+    const seF = $('#seForm', d), seData = seF && !seF.hidden ? seCollect(d, r) : null; // 上方修改表單開著：一起存
+    if (typeof seData === 'string') { $('#seErr', d).textContent = seData; return $('#sErr').textContent = seData; }
     const whSel = $('input[name=swh]:checked', d), wh = whSel ? whSel.value : (r.warehouse || '');
-    const whChanged = wh !== (r.warehouse || '');
+    let whChanged = wh !== (r.warehouse || '');
     const batIn = $('#sBat', d), bat = batIn ? batIn.value.replace(/[^\d]/g, '') : (r.battery || '');
     if (bat && (+bat < 1 || +bat > 100)) return $('#sErr').textContent = '電池健康度請填 1–100';
-    const batChanged = String(bat) !== String(r.battery || '');
+    let batChanged = String(bat) !== String(r.battery || '');
     const cycIn = $('#sCyc', d), cyc = cycIn ? cycIn.value.replace(/[^\d]/g, '') : (r.cycles || '');
-    const cycChanged = String(cyc) !== String(r.cycles || '');
+    let cycChanged = String(cyc) !== String(r.cycles || '');
     const notesIn = $('#sNotes', d), notes = notesIn ? notesIn.value.trim() : (r.notes || '');
-    const notesChanged = notes !== (r.notes || '');
-    if (!sg && !whChanged && !batChanged && !cycChanged && !notesChanged && status === r.status && status !== '已售出') { closeDrawer(); return; } // 什麼都沒改
+    let notesChanged = notes !== (r.notes || '');
+    if (seData) { whChanged = batChanged = cycChanged = notesChanged = false; } // 這些欄位以上方修改表單為準
+    if (!sg && !seData && !whChanged && !batChanged && !cycChanged && !notesChanged && status === r.status && status !== '已售出') { closeDrawer(); return; } // 什麼都沒改
     $('#sSave').disabled = true;
     let more = '';
     try {
+      if (seData) {
+        const res = await api('stockEdit', seData);
+        stockCache[stockCache.findIndex(x => x.sku === r.sku)] = res.item;
+      }
       if (sg) {
         const res = await api('stockSuggest', { skus: sgSkus(r, sg), ...sg });
         res.items.forEach(it => { const i = stockCache.findIndex(x => x.sku === it.sku); if (i >= 0) stockCache[i] = it; });
@@ -1464,6 +1468,18 @@ function manualInDrawer() {
   draw();
 }
 
+/** 原盒標籤：有＝黑底白字、無＝灰底 */
+const boxTag = v => v === '有' ? '<span style="display:inline-block;padding:2px 10px;border-radius:999px;background:#1d1d1f;color:#fff;font-weight:700;font-size:13px">有</span>'
+  : '<span style="display:inline-block;padding:2px 10px;border-radius:999px;background:#e5e5ea;color:#6e6e73;font-weight:700;font-size:13px">無</span>';
+/** 修改表單的內容；有錯回傳錯誤文字（上方「儲存修改」和抽屜最下面的「儲存」共用） */
+function seCollect(d, r) {
+  const v = id => ($(id, d) ? $(id, d).value.trim() : '');
+  if (!v('#seModel')) return '請填寫型號';
+  const bat = v('#seBat').replace(/[^\d]/g, '');
+  if (bat && (+bat < 1 || +bat > 100)) return '電池健康度請填 1–100';
+  return { sku: r.sku, model: v('#seModel'), category: v('#seCat'), capacity: v('#seCap'), color: v('#seColor'), serial: v('#seSerial').replace(/\s/g, ''),
+    warehouse: v('#seWh'), battery: bat, cycles: v('#seCyc').replace(/[^\d]/g, ''), box: v('#seBox'), notes: v('#seNotes'), inDate: v('#seDay'), ...($('#seCost', d) ? { cost: v('#seCost').replace(/[^\d]/g, '') } : {}) };
+}
 /** 管理員：庫存資料卡的修改表單（資料卡上每一欄都能改） */
 function seFormHTML(r) {
   const cats = ['手機', '平板', '筆電', '其他 3C', '其他商品'];
