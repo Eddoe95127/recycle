@@ -481,6 +481,11 @@ function suggestCard(r) {
         <button class="btn btn-dark btn-sm" id="sgSave">儲存售價</button></div>` : ''}
     <div id="sgHist"></div></div>`;
 }
+/** 手動定價時一起帶入：同型號＋同容量、還沒賣出、還沒有建議售價的其他機器（已有價格的不動） */
+const sameUnpriced = r => (stockCache || []).filter(x => x.sku !== r.sku && x.status !== '已售出' && !numv(x.suggestCash)
+  && x.model === r.model && (x.capacity || '') === (r.capacity || '')).map(x => x.sku);
+const sgSkus = (r, data) => data.mode === 'manual' ? [r.sku, ...sameUnpriced(r)] : [r.sku];
+const sgMore = res => res.items.length > 1 ? `，同型號 ${res.items.length - 1} 台未定價的也一起帶入` : '';
 const SG_NOTE = '手動定價'; // 沒填特殊機況時的備註（後端要求要有備註）
 /** 抽屜最下面的「儲存」：手動定價表單有打開、有填現金價就一起存（回傳要送的資料，沒填就回 null） */
 function suggestPending(d, r) {
@@ -504,9 +509,9 @@ function bindSuggest(d, r, done) {
   const run = async (data, btn, msg) => {
     btn.disabled = true;
     try {
-      const res = await api('stockSuggest', { sku: r.sku, ...data });
+      const res = await api('stockSuggest', { skus: sgSkus(r, data), ...data });
       res.items.forEach(it => { const i = stockCache.findIndex(x => x.sku === it.sku); if (i >= 0) stockCache[i] = it; });
-      toast(msg(res)); done(res.items[0]);
+      toast(msg(res) + sgMore(res)); done(res.items.find(x => x.sku === r.sku) || res.items[0]);
     } catch (x) { if (x.auth) return start(); toast(x.message); btn.disabled = false; }
   };
   if ($('#sgOpen', d)) $('#sgOpen', d).onclick = () => { $('#sgForm', d).hidden = false; $('#sgCash', d).focus(); };
@@ -517,7 +522,7 @@ function bindSuggest(d, r, done) {
   };
   const cash = $('#sgCash', d), card = $('#sgCard', d);
   if (!cash) return;
-  cash.oninput = () => { cash.value = cash.value.replace(/[^\d]/g, ''); card.placeholder = cash.value ? '自動 ' + money(cardOf(numv(cash.value))) : '自動計算'; };
+  cash.oninput = () => { cash.value = cash.value.replace(/[^\d]/g, ''); if (card.value && card.value === String(r.suggestCard || '')) card.value = ''; /* 改現金價：舊的刷卡價清掉，改成自動計算 */ card.placeholder = cash.value ? '自動 ' + money(cardOf(numv(cash.value))) : '自動計算'; };
   card.oninput = () => { card.value = card.value.replace(/[^\d]/g, ''); };
   $('#sgSave', d).onclick = e => {
     const c = numv(cash.value), note = $('#sgNote', d).value.trim();

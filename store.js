@@ -1269,16 +1269,18 @@ function stockDrawer(r) {
     const sg = status === '已售出' ? null : suggestPending(d, r); // 手動定價有填：一起存
     if (!sg && status === r.status && status !== '已售出') { closeDrawer(); return; } // 什麼都沒改
     $('#sSave').disabled = true;
+    let more = '';
     try {
       if (sg) {
-        const res = await api('stockSuggest', { sku: r.sku, ...sg });
+        const res = await api('stockSuggest', { skus: sgSkus(r, sg), ...sg });
         res.items.forEach(it => { const i = stockCache.findIndex(x => x.sku === it.sku); if (i >= 0) stockCache[i] = it; });
+        more = sgMore(res);
       }
       if (status !== r.status || status === '已售出') {
         const res = await api('stockUpdate', { sku: r.sku, status, sale, expected: r.status });
         stockCache[stockCache.findIndex(x => x.sku === r.sku)] = res.item;
       }
-      toast(sg ? `已儲存，建議售價 NT$ ${money(sg.cash)}` : '已儲存'); closeDrawer(); stockPage();
+      toast(sg ? `已儲存，建議售價 NT$ ${money(sg.cash)}${more}` : '已儲存'); closeDrawer(); stockPage();
     } catch (e) { if (e.auth) return start(); $('#sErr').textContent = e.message; $('#sSave').disabled = false; }
   };
 }
