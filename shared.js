@@ -1104,8 +1104,8 @@ async function mockApiInner(action, d) {
     case 'stockUpdate': {
       const s = need('edit_stock'), r = mockStock.find(x => x.sku === d.sku);
       if (d.expected && d.expected !== r.status) throw new Error('這件商品剛被其他人改過，請重新整理');
-      if (d.status === '已售出') { if (!d.sale.date || !d.sale.channel || !d.sale.price) throw new Error('請填寫銷售日期、管道與價格'); Object.assign(r, { saleDate: d.sale.date, channel: d.sale.channel, salePrice: Number(d.sale.price) }); }
-      else Object.assign(r, { saleDate: '', channel: '', salePrice: '' });
+      if (d.status === '已售出') { if (!d.sale.date || !d.sale.channel || !d.sale.price) throw new Error('請填寫銷售日期、管道與價格'); if (d.sale.channel === '門市銷售' && !d.sale.by) throw new Error('請選擇銷售人員'); Object.assign(r, { saleDate: d.sale.date, channel: d.sale.channel, salePrice: Number(d.sale.price), saleBy: d.sale.channel === '門市銷售' ? d.sale.by : '' }); }
+      else Object.assign(r, { saleDate: '', channel: '', salePrice: '', saleBy: '' });
       const whBefore = r.warehouse || ''; if (WAREHOUSES.includes(d.warehouse)) r.warehouse = d.warehouse;
       if (d.battery !== undefined) r.battery = d.battery;
       if (d.cycles !== undefined) r.cycles = d.cycles;

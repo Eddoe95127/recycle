@@ -23,6 +23,16 @@ const IN_BANKS = ['004 臺灣銀行', '005 臺灣土地銀行', '006 合作金�
   '822 中國信託', '823 將來銀行', '824 LINE Bank'];
 const IN_PERIODS = ['收購當日', '收購後 1 個工作天內', '收購後 3 個工作天內', '收購後 7 個工作天內', '指定日期'];
 const SALE_CHANNELS = ['門市銷售', '蝦皮銷售'];
+const SALE_STAFF = ['Nikki', 'Eddie']; // 門市銷售的銷售人員
+const SALE_BONUS = 200; // 門市獎金：個人銷售二手產品每台 NT$200
+/** 門市獎金：依銷售人員統計（只算有選銷售人員的門市銷售） */
+const bonusHTML = sales => {
+  const by = {}; sales.forEach(r => { if (r.saleBy) by[r.saleBy] = (by[r.saleBy] || 0) + 1; });
+  const names = [...new Set([...SALE_STAFF, ...Object.keys(by)])];
+  return `<div class="card" style="margin-bottom:10px"><b>🎁 門市獎金</b><span class="small muted">（個人銷售二手產品每台 NT$ ${SALE_BONUS}）</span>
+    <div style="display:flex;gap:8px 20px;flex-wrap:wrap;margin-top:8px">${names.map(n => `<span>${esc(n)}：${by[n] || 0} 台・<b class="num">NT$ ${money((by[n] || 0) * SALE_BONUS)}</b></span>`).join('')}</div></div>`;
+};
+const chBy = r => (r.channel || '') + (r.saleBy ? `（${r.saleBy}）` : ''); // 門市銷售（Nikki）
 const IN_TERMS = [
   ['交易與付款', '雙方以本單所列商品、收購金額及付款方式為本次買賣內容。出售人依約交付商品，門市依約支付價款；付款是否完成，以實際收款或轉帳紀錄為準。'],
   ['商品來源與處分權', '出售人確認對商品有合法處分權，並據實告知所知的遺失、遭竊、租賃、分期未繳清、所有權保留或第三人權利等情形。如有隱瞞，出售人應負法律責任並返還價款。'],
@@ -1254,7 +1264,7 @@ function drawStock() {
       <td class="c"><span class="m-lbl sub">原盒 </span>${boxTag(r.box)}</td>
       ${stockCost() ? `<td class="num hide-m" style="white-space:nowrap">${nt(costOf(r))}${r.prepCost ? `<div class="sub">含整理 ${nt(r.prepCost)}</div>` : ''}</td>` : ''}
       <td>${r.status === '已售出' ? '<span class="sub">—</span>' : suggestHTML(r)}</td>
-      <td>${stockBadge(r)}${r.status === '已售出' ? `<div class="sub">${esc(r.saleDate)} ${esc(r.channel)}${r.salePrice != null && r.salePrice !== '' ? ' NT$' + money(r.salePrice) : ''}</div>` : ''}</td></tr>`).join('')}
+      <td>${stockBadge(r)}${r.status === '已售出' ? `<div class="sub">${esc(r.saleDate)} ${esc(chBy(r))}${r.salePrice != null && r.salePrice !== '' ? ' NT$' + money(r.salePrice) : ''}</div>` : ''}</td></tr>`).join('')}
     </tbody></table>` : '<div class="card empty">沒有符合的庫存</div>';
   $$('[data-sku]').forEach(tr => tr.onclick = e => { if (e.target.closest('.st-ck')) return; stockDrawer(stockCache.find(r => r.sku === tr.dataset.sku)); });
   $$('.st-ck').forEach(td => td.onclick = e => e.stopPropagation());
@@ -1374,6 +1384,8 @@ function stockDrawer(r) {
               ${SALE_CHANNELS.map(c => `<option ${r.channel === c ? 'selected' : ''}>${c}</option>`).join('')}
               <option value="${IN_OTHER}" ${manual ? 'selected' : ''}>其他（自行填寫）</option></select>
             <input class="input" id="sCh" value="${esc(manual ? r.channel : '')}" placeholder="例：露天、Facebook、同業批發" style="margin-top:6px" ${manual ? '' : 'hidden'}></label>`; })()}
+          <label class="field" id="sByF" ${r.channel === '門市銷售' ? '' : 'hidden'}><span>銷售人員 *</span>
+            <select class="input" id="sBy"><option value="">請選擇</option>${SALE_STAFF.map(n => `<option ${r.saleBy === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
           <label class="field"><span>銷售價格（NT$）</span><input class="input num" id="sPrice" inputmode="numeric" value="${esc(r.salePrice || r.suggestCash || '')}">
             ${r.suggestCash ? `<span class="small muted" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">帶入建議售價：<button type="button" class="btn btn-ghost btn-sm" data-sp="${r.suggestCash}">現金 ${nt(r.suggestCash)}</button>${r.suggestCard ? `<button type="button" class="btn btn-ghost btn-sm" data-sp="${r.suggestCard}">刷卡 ${nt(r.suggestCard)}</button>` : ''}</span>` : '<span class="small muted" style="display:block;margin-top:6px">這台還沒有建議售價，可到「價格管理 → 建議售價」設定</span>'}</label></div></div></div>` : ''}
     </div>
@@ -1416,12 +1428,14 @@ function stockDrawer(r) {
   if (!can) return;
   $$('input[name=sst]', d).forEach(x => x.onchange = () => { $('#saleBox').hidden = x.value !== '已售出'; });
   $$('[data-sp]', d).forEach(b => b.onclick = () => { $('#sPrice').value = b.dataset.sp; });
-  $('#sChSel').onchange = e => { const inp = $('#sCh'); inp.hidden = e.target.value !== IN_OTHER; if (!inp.hidden) inp.focus(); };
+  $('#sChSel').onchange = e => { const inp = $('#sCh'); inp.hidden = e.target.value !== IN_OTHER; if (!inp.hidden) inp.focus(); $('#sByF').hidden = e.target.value !== '門市銷售'; };
   $('#sSave').onclick = async () => {
     const status = $('input[name=sst]:checked', d).value;
     const chSel = $('#sChSel'), chOther = chSel && chSel.value === IN_OTHER;
     const sale = { date: $('#sDate').value, channel: chOther ? $('#sCh').value.trim() : (chSel ? chSel.value : ''), price: $('#sPrice').value.replace(/[^\d]/g, '') };
     if (status === '已售出' && (!sale.date || !sale.channel || !sale.price)) return $('#sErr').textContent = '請填寫銷售日期、管道與價格';
+    if (sale.channel === '門市銷售') sale.by = $('#sBy').value;
+    if (status === '已售出' && sale.channel === '門市銷售' && !sale.by) return $('#sErr').textContent = '請選擇銷售人員';
     const sg = status === '已售出' ? null : suggestPending(d, r); // 手動定價有填：一起存
     const seF = $('#seForm', d), seData = seF && !seF.hidden ? seCollect(d, r) : null; // 上方修改表單開著：一起存
     if (typeof seData === 'string') { $('#seErr', d).textContent = seData; return $('#sErr').textContent = seData; }
@@ -1653,8 +1667,8 @@ function bindPrep(d, r) {
 function exportCsv() {
   const cell = v => { const s = String(v ?? ''); return '"' + (/^[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""') + '"'; };
   const cost = stockCost();
-  const head = ['庫存編號', '倉庫', '來源', '來源單號', '入庫時間', '類別', '品名型號', '容量', '顏色', '電池健康度', '電池循環次數', 'IMEI序號', '狀況', '原盒', ...(cost ? ['收購成本', '整理費用', '總成本'] : []), '建議售價現金', '建議售價刷卡', '庫存狀態', '銷售日期', '銷售管道', '銷售價格'];
-  const rows = stockVisible().map(r => [r.sku, r.warehouse || '', r.source, r.ref, r.inAt, r.category, r.model, r.capacity, r.color, r.battery ? r.battery + '%' : '', r.cycles || '', r.serial, r.notes, r.box || '無', ...(cost ? [r.cost, r.prepCost || 0, costOf(r)] : []), r.suggestCash || '', r.suggestCard || '', r.status, r.saleDate, r.channel, r.salePrice ?? '']);
+  const head = ['庫存編號', '倉庫', '來源', '來源單號', '入庫時間', '類別', '品名型號', '容量', '顏色', '電池健康度', '電池循環次數', 'IMEI序號', '狀況', '原盒', ...(cost ? ['收購成本', '整理費用', '總成本'] : []), '建議售價現金', '建議售價刷卡', '庫存狀態', '銷售日期', '銷售管道', '銷售人員', '銷售價格'];
+  const rows = stockVisible().map(r => [r.sku, r.warehouse || '', r.source, r.ref, r.inAt, r.category, r.model, r.capacity, r.color, r.battery ? r.battery + '%' : '', r.cycles || '', r.serial, r.notes, r.box || '無', ...(cost ? [r.cost, r.prepCost || 0, costOf(r)] : []), r.suggestCash || '', r.suggestCard || '', r.status, r.saleDate, r.channel, r.saleBy || '', r.salePrice ?? '']);
   const blob = new Blob(['﻿' + [head, ...rows].map(x => x.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `庫存盤點-${localDay()}.csv`; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -1804,11 +1818,12 @@ function drawRpt() {
       csv = [`收購明細_${rpFrom}_${rpTo}.csv`, ['入庫時間', '庫存編號', '單號', '來源', '類別', '型號', '容量', '顏色', 'IMEI序號', '狀況', '成本', '目前狀態'],
         buys.map(r => [r.inAt, r.sku, r.ref, r.source, r.category, r.model, r.capacity, r.color, r.serial, r.notes, r.cost, r.status])];
     } else {
+      html += bonusHTML(sales);
       html += sales.length ? `<div class="rp-wrap"><table class="st-sum rp-tbl"><thead><tr><th>銷售日期</th><th>型號</th><th>規格</th><th>IMEI／序號</th><th>管道</th><th class="r">成本</th><th class="r">售價</th><th class="r">毛利</th></tr></thead><tbody>
-        ${sales.slice().reverse().map(r => { const p = (r.salePrice || 0) - costOf(r); return `<tr data-sku="${esc(r.sku)}"><td class="num">${esc(r.saleDate)}</td><td><b>${esc(r.model)}</b><div class="sub">${esc(r.sku)}</div></td><td class="sub">${esc([r.capacity, r.color].filter(Boolean).join(' '))}</td><td class="num sub">${esc(r.serial || '—')}</td><td>${esc(r.channel || '—')}</td><td class="r num">${money(costOf(r))}</td><td class="r num">${money(r.salePrice)}</td><td class="r num" style="color:${p < 0 ? 'var(--red, #e5484d)' : 'inherit'}"><b>${money(p)}</b></td></tr>`; }).join('')}
+        ${sales.slice().reverse().map(r => { const p = (r.salePrice || 0) - costOf(r); return `<tr data-sku="${esc(r.sku)}"><td class="num">${esc(r.saleDate)}</td><td><b>${esc(r.model)}</b><div class="sub">${esc(r.sku)}</div></td><td class="sub">${esc([r.capacity, r.color].filter(Boolean).join(' '))}</td><td class="num sub">${esc(r.serial || '—')}</td><td>${esc(chBy(r) || '—')}</td><td class="r num">${money(costOf(r))}</td><td class="r num">${money(r.salePrice)}</td><td class="r num" style="color:${p < 0 ? 'var(--red, #e5484d)' : 'inherit'}"><b>${money(p)}</b></td></tr>`; }).join('')}
         <tr class="st-tot"><td colspan="5"><b>合計 ${sales.length} 件</b></td><td class="r num">${money(sum(sales, costOf))}</td><td class="r num">${money(sum(sales, r => r.salePrice))}</td><td class="r num"><b>${money(sum(sales, r => (r.salePrice || 0) - costOf(r)))}</b></td></tr></tbody></table></div>` : '<div class="card empty">這段期間沒有銷售</div>';
-      csv = [`銷售明細_${rpFrom}_${rpTo}.csv`, ['銷售日期', '庫存編號', '型號', '容量', '顏色', 'IMEI序號', '銷售管道', '收購成本', '整理費用', '總成本', '售價', '毛利', '來源', '來源單號'],
-        sales.map(r => [r.saleDate, r.sku, r.model, r.capacity, r.color, r.serial, r.channel, r.cost, r.prepCost || 0, costOf(r), r.salePrice, (r.salePrice || 0) - costOf(r), r.source, r.ref])];
+      csv = [`銷售明細_${rpFrom}_${rpTo}.csv`, ['銷售日期', '庫存編號', '型號', '容量', '顏色', 'IMEI序號', '銷售管道', '銷售人員', '收購成本', '整理費用', '總成本', '售價', '毛利', '來源', '來源單號'],
+        sales.map(r => [r.saleDate, r.sku, r.model, r.capacity, r.color, r.serial, r.channel, r.saleBy || '', r.cost, r.prepCost || 0, costOf(r), r.salePrice, (r.salePrice || 0) - costOf(r), r.source, r.ref])];
     }
   }
   box.innerHTML = head + html;
@@ -1914,7 +1929,7 @@ function rpDocHTML(sel) {
   }
   if (sel.includes('sale')) {
     out += h2(`銷售明細（${sales.length} 件）`) + (sales.length ? table([['銷售日期'], ['型號'], ['IMEI／序號'], ['管道'], ['成本', 1], ['售價', 1], ['毛利', 1]],
-      sales.map(r => [esc(r.saleDate), esc([r.model, r.capacity, r.color].filter(Boolean).join(' ')), esc(r.serial || '—'), esc(r.channel || '—'), money(costOf(r)), money(r.salePrice), money((r.salePrice || 0) - costOf(r))]),
+      sales.map(r => [esc(r.saleDate), esc([r.model, r.capacity, r.color].filter(Boolean).join(' ')), esc(r.serial || '—'), esc(chBy(r) || '—'), money(costOf(r)), money(r.salePrice), money((r.salePrice || 0) - costOf(r))]),
       ['合計', `${sales.length} 件`, '', '', money(sum(sales, costOf)), money(sum(sales, r => r.salePrice)), money(sum(sales, r => (r.salePrice || 0) - costOf(r)))]) : '<p style="font-size:12px;color:#777">這段期間沒有銷售</p>');
   }
   return out + '</div>';
