@@ -12,6 +12,10 @@ const IN_CATS = {
   '其他商品': [],
 };
 const IN_CAPS = ['32GB', '64GB', '128GB', '256GB', '512GB', '1TB', '2TB'];
+/* 平板網路版本：存在容量後面，跟估價表一樣寫成「128GB Wi-Fi」「128GB LTE」 */
+const IN_NETS = [['Wi-Fi', 'Wi-Fi'], ['LTE', 'LTE（行動網路）']];
+const splitNet = c => { const m = (c || '').match(/\s*\b(Wi-Fi|LTE)$/); return { gb: m ? c.slice(0, m.index) : (c || ''), net: m ? m[1] : '' }; };
+const joinNet = (gb, net) => [gb, net].filter(Boolean).join(' ');
 const IN_COLORS = ['黑色', '白色', '銀色', '灰色', '金色', '藍色', '綠色', '粉紅色', '紫色', '紅色', '原色鈦金屬', '沙漠色鈦金屬'];
 const IN_NOTES = ['螢幕刮傷', '螢幕破裂', '邊框刮傷', '邊框凹傷', '背蓋破裂', '電池需更換', '無法充電', '無法開機', '相機異常', 'Face ID 異常', '附原盒', '附充電線'];
 const IN_BANKS = ['004 臺灣銀行', '005 臺灣土地銀行', '006 合作金庫', '007 第一銀行', '008 華南銀行', '009 彰化銀行', '012 台北富邦', '013 國泰世華',
@@ -492,9 +496,11 @@ function stepItems() {
       <div class="chips" style="margin-bottom:10px">${Object.keys(IN_CATS).map(c => `<label class="chip"><input type="radio" name="cat${i}" data-cat value="${c}" ${it.category === c ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div>
       <div class="grid2">
         ${IN_CATS[it.category].length ? pickField('品名／型號 *', 'data-f="model"', it.model, IN_CATS[it.category], it._m && it._m.model, '輸入完整型號') : `<label class="field"><span>品名／型號 *</span><input class="input" data-f="model" value="${esc(it.model)}" placeholder="例：Switch 主機、相機"></label>`}
-        ${pickField(it.category === '筆電' ? '年份／規格' : '容量／規格', 'data-f="capacity"', it.capacity, it.category === '筆電' ? [] : IN_CAPS, it._m && it._m.capacity, it.category === '筆電' ? '例：2023 M3 / 16GB / 512GB' : '')}
+        ${it.category === '平板' ? pickField('容量', 'data-f="capgb"', splitNet(it.capacity).gb, IN_CAPS, it._m && it._m.capgb)
+          : pickField(it.category === '筆電' ? '年份／規格' : '容量／規格', 'data-f="capacity"', it.capacity, it.category === '筆電' ? [] : IN_CAPS, it._m && it._m.capacity, it.category === '筆電' ? '例：2023 M3 / 16GB / 512GB' : '')}
         ${pickField('顏色', 'data-f="color"', it.color, it.category === '手機' || it.category === '平板' || it.category === '筆電' ? colorsFor(it.model) : IN_COLORS, it._m && it._m.color)}
       </div>
+      ${it.category === '平板' ? `<div class="field" data-netf><span>網路版本 *</span><div class="chips">${IN_NETS.map(([v, l]) => `<label class="chip"><input type="radio" name="net${i}" data-net value="${v}" ${splitNet(it.capacity).net === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>` : ''}
       <div class="field"><span style="display:flex;justify-content:space-between;align-items:center">IMEI／序號
         <button type="button" class="link" style="font-size:15px;padding:6px 0" data-scan>📷 掃描自動辨識</button></span>
         <input class="input num" data-f="serial" value="${esc(it.serial)}" autocomplete="off" spellcheck="false" aria-label="IMEI／序號"></div>
@@ -563,6 +569,7 @@ function bindForm() {
     $$('select[data-pick][data-f]', card).forEach(el => el.onchange = () => {
       const f = el.dataset.f, other = el.value === IN_OTHER;
       it._m = it._m || {}; it._m[f] = other; it[f] = other ? '' : el.value;
+      if (f === 'capgb') it.capacity = joinNet(it.capgb, splitNet(it.capacity).net);
       if (other) { drawForm(); $(`[data-i="${card.dataset.i}"] input[data-f="${f}"][data-manual]`)?.focus(); }
       else if (f === 'model') drawForm(); // 換型號：顏色選項跟著換
     });
@@ -571,7 +578,8 @@ function bindForm() {
       $('[data-sub]', card).textContent = 'NT$ ' + money(it.price);
       if ($('#inTotal')) $('#inTotal').textContent = 'NT$ ' + money(sumDraft());
     };
-    $$('[data-f]:not(select)', card).forEach(el => el.oninput = () => { it[el.dataset.f] = el.value; if (el.dataset.f === 'base') updPrice(); if (el.dataset.f === 'battery') batHint(it, card); });
+    $$('[data-net]', card).forEach(r => r.onchange = () => { it.capacity = joinNet(splitNet(it.capacity).gb, r.value); err(); });
+    $$('[data-f]:not(select)', card).forEach(el => el.oninput = () => { it[el.dataset.f] = el.value; if (el.dataset.f === 'capgb') it.capacity = joinNet(el.value.trim(), splitNet(it.capacity).net); if (el.dataset.f === 'base') updPrice(); if (el.dataset.f === 'battery') batHint(it, card); });
     batHint(it, card);
     $$('[data-grade]', card).forEach(r => r.onchange = () => { it.grade = r.value; });
     const ckSum = () => {
@@ -657,6 +665,7 @@ function nextStep(err) {
     for (let i = 0; i < dr.items.length; i++) {
       const it = dr.items[i], c = `[data-i="${i}"] `;
       if (!it.model.trim()) return err(`請填寫商品 ${i + 1} 的品名／型號`, at(c + '[data-f=model]'));
+      if (it.category === '平板' && !splitNet(it.capacity).net) return err(`請選擇商品 ${i + 1} 的網路版本（Wi-Fi 或 LTE）`, at(c + '[data-netf]'));
       it.price = String(itemPrice(it));
       if (!(numv(it.base) > 0)) return err(`請填寫商品 ${i + 1} 的基本收購價`, at(c + '[data-f=base]'));
       if (it.deductions.some(d => numv(d.amount) > 0 && !d.reason.trim())) return err(`請填寫商品 ${i + 1} 的扣減原因`, at(c + '[data-f=base]'));
@@ -831,6 +840,7 @@ function estApply(it, sel, row, plan, isNew, rules) {
   it.category = cat; it._m = {};
   it.model = sel.model; it._m.model = !IN_CATS[cat].includes(sel.model);
   it.capacity = sel.capacity || ''; it._m.capacity = !!it.capacity && !IN_CAPS.includes(it.capacity);
+  it._m.capgb = !!it.capacity && !IN_CAPS.includes(splitNet(it.capacity).gb);
   it.base = String(plan.base);
   it.deductions = plan.deductions.map(d => ({ reason: d.reason, amount: d.amount === '' ? '' : String(d.amount) }));
   it.price = String(itemPrice(it));
