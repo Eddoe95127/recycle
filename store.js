@@ -59,6 +59,8 @@ const showCost = () => P('view_cost') && !SHOP;
 const costOf = r => (Number(r.cost) || 0) + (Number(r.prepCost) || 0);
 /** 毛利：另外需要「查看毛利」權限 */
 const showProfit = () => showCost() && P('view_profit');
+/** 庫存頁的成本：管理員或有「查看毛利」權限才顯示（店長預設看不到） */
+const stockCost = () => showCost() && (isBoss() || P('manage_users') || P('view_profit'));
 const canStoreView = () => ['create_intake', 'edit_stock', 'edit_payment', 'view_cost'].some(P);
 const canAudit = () => ['manage_users', 'edit_intake', 'delete_intake', 'edit_repair', 'delete_repair', 'edit_order', 'delete_order', 'hr_manage', 'payroll'].some(P);
 const localDay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }; // 台灣本地日期（不用 UTC）
@@ -1174,7 +1176,7 @@ async function stockPage(refresh) {
     <div class="stats" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">
       <div class="stat" style="--c:#0A84FF"><div class="n num">${active.length}</div><div class="l">在庫（含整理中）</div></div>
       <div class="stat" style="--c:#BF5AF2"><div class="n num">${stockCache.filter(r => r.status === '整理中').length}</div><div class="l">整理中</div></div>
-      ${showCost() ? `<div class="stat" style="--c:#30D158"><div class="n num">${nt(active.reduce((t, r) => t + costOf(r), 0))}</div><div class="l">在庫成本（含整理）</div></div>` : ''}
+      ${stockCost() ? `<div class="stat" style="--c:#30D158"><div class="n num">${nt(active.reduce((t, r) => t + costOf(r), 0))}</div><div class="l">在庫成本（含整理）</div></div>` : ''}
       <div class="stat" style="--c:#1d1d1f"><div class="n num">${soldM.length}</div><div class="l">本月售出</div></div>
       ${showProfit() ? `<div class="stat" style="--c:#FF9F0A"><div class="n num">${nt(soldM.reduce((t, r) => t + ((r.salePrice || 0) - costOf(r)), 0))}</div><div class="l">本月毛利</div></div>` : ''}
     </div>
@@ -1225,7 +1227,7 @@ function drawModelSummary() {
     if (r.status !== '已售出') { x.cost += costOf(r); const c = r.capacity || '—'; x.caps[c] = (x.caps[c] || 0) + 1; }
   });
   const rows = Object.values(g).filter(x => x.a + x.p > 0).sort((a, b) => byModel(a.cat, a.model, b.cat, b.model)); // 只列目前有庫存（在庫／整理中）的型號
-  const cost = showCost();
+  const cost = stockCost();
   const tot = rows.reduce((t, x) => ({ a: t.a + x.a, p: t.p + x.p, s: t.s + x.s, cost: t.cost + x.cost }), { a: 0, p: 0, s: 0, cost: 0 });
   const sgRange = x => x.sg.length ? `NT$ ${money(Math.min(...x.sg))}${Math.max(...x.sg) !== Math.min(...x.sg) ? '–' + money(Math.max(...x.sg)) : ''}${x.noSg ? `<div class="sub">${x.noSg} 台未設定</div>` : ''}` : (x.a + x.p ? '<span class="sub">未設定</span>' : '—');
   $('#stTbl').innerHTML = rows.length ? `<table class="st-sum"><thead><tr><th>型號</th><th class="hide-m">在庫規格</th><th class="c">在庫</th><th class="c">整理中</th><th class="c">已售出</th><th>建議售價（現金）</th>${cost ? '<th class="hide-m" style="text-align:right">在庫成本</th>' : ''}</tr></thead><tbody>
@@ -1244,13 +1246,13 @@ function drawStock() {
   const list = stockVisible(), bat = P('edit_stock');
   [...stSel].forEach(k => { if (!list.some(r => r.sku === k)) stSel.delete(k); }); // 篩選後看不到的就不算勾選
   const allOn = bat && list.length && list.every(r => stSel.has(r.sku));
-  $('#stTbl').innerHTML = list.length ? `<table class="table"><thead><tr>${bat ? `<th class="st-ck"><input type="checkbox" id="stAll" ${allOn ? 'checked' : ''} aria-label="全選"></th>` : ''}<th>商品</th><th class="c">電池</th><th class="hide-m hide-t">IMEI／序號</th><th class="hide-m">狀況／備註</th><th class="c">原盒</th>${showCost() ? '<th class="hide-m">成本</th>' : ''}<th>建議售價</th><th>狀態</th></tr></thead><tbody>
+  $('#stTbl').innerHTML = list.length ? `<table class="table"><thead><tr>${bat ? `<th class="st-ck"><input type="checkbox" id="stAll" ${allOn ? 'checked' : ''} aria-label="全選"></th>` : ''}<th>商品</th><th class="c">電池</th><th class="hide-m hide-t">IMEI／序號</th><th class="hide-m">狀況／備註</th><th class="c">原盒</th>${stockCost() ? '<th class="hide-m">成本</th>' : ''}<th>建議售價</th><th>狀態</th></tr></thead><tbody>
     ${list.map(r => `<tr data-sku="${esc(r.sku)}" class="${stSel.has(r.sku) ? 'sel' : ''}">${bat ? `<td class="st-ck"><input type="checkbox" data-ck="${esc(r.sku)}" ${stSel.has(r.sku) ? 'checked' : ''} aria-label="勾選"></td>` : ''}<td class="st-prod"><b>${esc(r.model)}</b>${r.capacity ? ` <b>${esc(r.capacity)}</b>` : ''}${r.color ? ' ' + colorTag(r.color) : ''}<div class="sub" style="white-space:nowrap">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}</div></td>
       <td class="c num"><span class="m-lbl sub">電池 </span>${r.battery ? `<b>${esc(r.battery)}%</b>` : '<span class="sub">—</span>'}${r.cycles ? `<div class="sub">${esc(r.cycles)} 次</div>` : ''}</td>
       <td class="num sub hide-m hide-t">${esc(r.serial || '—')}</td>
       <td class="hide-m sub" style="max-width:220px;white-space:normal">${esc(r.notes || '—')}</td>
       <td class="c"><span class="m-lbl sub">原盒 </span>${boxTag(r.box)}</td>
-      ${showCost() ? `<td class="num hide-m">${nt(costOf(r))}${r.prepCost ? `<div class="sub">含整理 ${nt(r.prepCost)}</div>` : ''}</td>` : ''}
+      ${stockCost() ? `<td class="num hide-m">${nt(costOf(r))}${r.prepCost ? `<div class="sub">含整理 ${nt(r.prepCost)}</div>` : ''}</td>` : ''}
       <td>${r.status === '已售出' ? '<span class="sub">—</span>' : suggestHTML(r)}</td>
       <td>${stockBadge(r)}${r.status === '已售出' ? `<div class="sub">${esc(r.saleDate)} ${esc(r.channel)}${r.salePrice != null && r.salePrice !== '' ? ' NT$' + money(r.salePrice) : ''}</div>` : ''}</td></tr>`).join('')}
     </tbody></table>` : '<div class="card empty">沒有符合的庫存</div>';
@@ -1352,7 +1354,7 @@ function stockDrawer(r) {
         <dt>電池健康度</dt><dd>${r.battery ? esc(r.battery) + '%' : '未記錄'}${r.cycles ? `・循環 ${esc(r.cycles)} 次` : ''}</dd>
         <dt>規格</dt><dd>${esc([r.category, r.capacity, r.color].filter(Boolean).join('・'))}</dd><dt>IMEI／序號</dt><dd class="num">${esc(r.serial || '—')}</dd>
         <dt>原盒</dt><dd>${boxTag(r.box || '無')}</dd>
-        <dt>狀況／備註</dt><dd>${esc(r.notes || '—')}</dd>${r.notesOrig && r.notesOrig !== r.notes ? `<dt>入庫時狀況</dt><dd class="sub">${esc(r.notesOrig)}</dd>` : ''}${showCost() ? `<dt>收購成本</dt><dd class="num">${nt(r.cost)}</dd>${r.prepCost ? `<dt>整理費用</dt><dd class="num">${nt(r.prepCost)}</dd><dt>總成本</dt><dd class="num"><b>${nt(costOf(r))}</b></dd>` : ''}` : ''}<dt>入庫</dt><dd>${esc(r.inAt)}</dd>
+        <dt>狀況／備註</dt><dd>${esc(r.notes || '—')}</dd>${r.notesOrig && r.notesOrig !== r.notes ? `<dt>入庫時狀況</dt><dd class="sub">${esc(r.notesOrig)}</dd>` : ''}${stockCost() ? `<dt>收購成本</dt><dd class="num">${nt(r.cost)}</dd>${r.prepCost ? `<dt>整理費用</dt><dd class="num">${nt(r.prepCost)}</dd><dt>總成本</dt><dd class="num"><b>${nt(costOf(r))}</b></dd>` : ''}` : ''}<dt>入庫</dt><dd>${esc(r.inAt)}</dd>
         <dt>最後更新</dt><dd>${esc(r.updatedAt)}・${esc(r.updatedBy)}</dd></dl>
         ${r.photos.length ? `<div class="ph-grid" style="margin-top:10px">${r.photos.map(p => `<div class="ph"><img data-photo="${esc(p)}" alt="商品照片"></div>`).join('')}</div>` : ''}
         ${canManualIn() ? seFormHTML(r) : ''}</div>
@@ -1605,7 +1607,7 @@ function prepCard(r) {
   return `<div class="card" id="prepCard"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">🔧 整理費用</h3>${P('edit_stock') ? '<button type="button" class="btn btn-ghost btn-sm" id="prepEdit">✏️ 登記／修改</button>' : ''}</div>
     ${list.length ? `<table class="rep-price" style="margin-top:8px">${list.map(x => `<tr><td>${esc(x.name)}${x.note ? `<div class="sub">${esc(x.note)}</div>` : ''}<div class="sub">${esc((x.at || '').slice(0, 10))}・${esc(x.by || '')}</div></td><td>${nt(x.amount)}</td></tr>`).join('')}
       <tr class="sub"><td>整理費用合計</td><td>${nt(r.prepCost)}</td></tr></table>
-      ${showCost() ? `<p class="small" style="margin:8px 0 0">總成本 ${nt(r.cost)} ＋ ${nt(r.prepCost)} ＝ <b>${nt(costOf(r))}</b>${r.status === '已售出' && r.salePrice ? `・毛利 <b>${nt((r.salePrice || 0) - costOf(r))}</b>` : ''}</p>` : ''}`
+      ${stockCost() ? `<p class="small" style="margin:8px 0 0">總成本 ${nt(r.cost)} ＋ ${nt(r.prepCost)} ＝ <b>${nt(costOf(r))}</b>${r.status === '已售出' && r.salePrice ? `・毛利 <b>${nt((r.salePrice || 0) - costOf(r))}</b>` : ''}</p>` : ''}`
       : '<p class="small muted" style="margin:8px 0 0">還沒有整理費用。換電池、換螢幕、整新等花費登記在這裡，會算進成本，毛利才正確。</p>'}</div>`;
 }
 function bindPrep(d, r) {
@@ -1620,7 +1622,7 @@ function bindPrep(d, r) {
         ${items.map((x, i) => `<div class="rp-item" style="grid-template-columns:1fr 110px 30px"><input class="input" data-pn="${i}" value="${esc(x.name)}" placeholder="項目，例：換電池"><input class="input num" data-pa="${i}" inputmode="numeric" value="${esc(x.amount || '')}" placeholder="金額"><button type="button" class="ph-del static" data-pd="${i}" aria-label="刪除">✕</button>
           <input class="input" data-pnote="${i}" value="${esc(x.note || '')}" placeholder="備註（選填），例：副廠電池、外包店家" style="grid-column:1 / -1;font-size:14px;padding:8px 12px"></div>`).join('') || '<p class="small muted">按上面的項目，或「＋ 自訂項目」新增</p>'}
         <button type="button" class="link" id="prepAdd">＋ 自訂項目</button>
-        <p style="margin:10px 0 0">整理費用合計：<b class="num">${nt(total)}</b>${showCost() ? `　總成本：<b class="num">${nt((Number(r.cost) || 0) + total)}</b>` : ''}</p>
+        <p style="margin:10px 0 0">整理費用合計：<b class="num">${nt(total)}</b>${stockCost() ? `　總成本：<b class="num">${nt((Number(r.cost) || 0) + total)}</b>` : ''}</p>
         <p class="err" id="prepErr" style="margin:6px 0 0"></p>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button type="button" class="btn btn-ghost btn-sm" id="prepCancel">取消</button><button type="button" class="btn btn-dark btn-sm" id="prepSave">儲存整理費用</button></div>`;
       const keep = () => $$('[data-pn]', box).forEach(el => { const i = +el.dataset.pn; items[i].name = el.value; items[i].amount = $(`[data-pa="${i}"]`, box).value; items[i].note = $(`[data-pnote="${i}"]`, box).value; });
@@ -1648,7 +1650,7 @@ function bindPrep(d, r) {
 }
 function exportCsv() {
   const cell = v => { const s = String(v ?? ''); return '"' + (/^[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""') + '"'; };
-  const cost = showCost();
+  const cost = stockCost();
   const head = ['庫存編號', '倉庫', '來源', '來源單號', '入庫時間', '類別', '品名型號', '容量', '顏色', '電池健康度', '電池循環次數', 'IMEI序號', '狀況', '原盒', ...(cost ? ['收購成本', '整理費用', '總成本'] : []), '建議售價現金', '建議售價刷卡', '庫存狀態', '銷售日期', '銷售管道', '銷售價格'];
   const rows = stockVisible().map(r => [r.sku, r.warehouse || '', r.source, r.ref, r.inAt, r.category, r.model, r.capacity, r.color, r.battery ? r.battery + '%' : '', r.cycles || '', r.serial, r.notes, r.box || '無', ...(cost ? [r.cost, r.prepCost || 0, costOf(r)] : []), r.suggestCash || '', r.suggestCard || '', r.status, r.saleDate, r.channel, r.salePrice ?? '']);
   const blob = new Blob(['﻿' + [head, ...rows].map(x => x.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });

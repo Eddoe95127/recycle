@@ -470,7 +470,7 @@ function suggestCard(r) {
     <div class="grid2"><div><div class="small muted">現金價</div><b class="num" style="font-size:22px">${r.suggestCash ? 'NT$ ' + money(r.suggestCash) : '未設定'}</b></div>
       <div><div class="small muted">刷卡價</div><b class="num" style="font-size:22px">${r.suggestCard ? 'NT$ ' + money(r.suggestCard) : '—'}</b></div></div>
     <p class="small" style="margin:8px 0 0">${manual ? `<span class="pill warn">手動定價</span> ${esc(r.suggestNote)}<br><span class="muted">依型號價格：${esc(table)}</span>` : r.suggestCash ? `<span class="pill">依型號</span> <span class="muted">由建議售價表帶入</span>` : `<span class="muted">${esc(table)}</span>`}</p>
-    ${showCost() && r.cost && r.suggestCash ? `<p class="small muted" style="margin:4px 0 0">成本 NT$ ${money(r.cost)}・預估毛利（現金）<b>NT$ ${money(r.suggestCash - r.cost)}</b></p>` : ''}
+    ${showProfit() && r.cost && r.suggestCash ? `<p class="small muted" style="margin:4px 0 0">成本 NT$ ${money(r.cost)}・預估毛利（現金）<b>NT$ ${money(r.suggestCash - r.cost)}</b></p>` : ''}
     ${r.suggestAt ? `<p class="small muted" style="margin:4px 0 0">設定：${esc(r.suggestAt)}・${esc(r.suggestBy)}</p>` : ''}
     ${can ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         <button class="btn btn-ghost btn-sm" id="sgOpen">✏️ 手動定價</button>
