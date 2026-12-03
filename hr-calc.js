@@ -61,21 +61,26 @@ const HRC = (() => {
     return Object.keys(roster || {}).filter(d => roster[d] === '特休' && d >= from && d <= to && !(covered && covered[d])).length;
   }
 
-  /** 特休（勞基法第 38 條，週年制）：滿 6 個月 3 天、1 年 7 天、2 年 10 天、3 年 14 天、5 年 15 天、10 年起每年加 1 天，最多 30 天 */
+  /** 特休天數級距（勞基法第 38 條）：滿 6 個月 3 天、1 年 7 天、2 年 10 天、3 年 14 天、5 年 15 天、10 年起每年加 1 天，最多 30 天 */
   function annualDaysFor(years) {
     if (years < 1) return 3; if (years < 2) return 7; if (years < 3) return 10; if (years < 5) return 14; if (years < 10) return 15;
     return Math.min(30, 15 + (years - 9));
   }
+  /** 特休（曆年制）：每年 1/1～12/31 一期，整年天數依「當年 1/1 的年資」。
+   *  1/1 還沒滿 1 年的：滿 6 個月那天起 3 天；滿 1 年那天落在這一年，再加 7 天 ×（滿 1 年到 12/31 的天數 ÷ 365），以半天為單位 */
   function annualLeave(hire, asOf) {
     if (!hire) return null;
+    const Y = String(asOf).slice(0, 4), jan1 = Y + '-01-01', dec31 = Y + '-12-31';
     const six = addYM(hire, 0, 6), one = addYM(hire, 1, 0);
-    if (asOf < six) return { days: 0, from: hire, to: fromNum(dayNum(six) - 1), label: '未滿 6 個月', next: six };
-    if (asOf < one) return { days: 3, from: six, to: fromNum(dayNum(one) - 1), label: '滿 6 個月' };
-    let n = 1;
-    while (addYM(hire, n + 1, 0) <= asOf) n++;
-    return { days: annualDaysFor(n), from: addYM(hire, n, 0), to: fromNum(dayNum(addYM(hire, n + 1, 0)) - 1), label: `滿 ${n} 年` };
+    let n = 0;
+    while (addYM(hire, n + 1, 0) <= jan1) n++;
+    if (n >= 1) return { days: annualDaysFor(n), from: jan1, to: dec31, label: `${Y} 年度・1/1 滿 ${n} 年` };
+    if (asOf < six) return { days: 0, from: hire > jan1 ? hire : jan1, to: fromNum(dayNum(six) - 1), label: '未滿 6 個月', next: six };
+    let days = six >= jan1 ? 3 : 0;
+    if (one >= jan1 && one <= dec31) days += Math.round(7 * (dayNum(dec31) - dayNum(one) + 1) / 365 * 2) / 2;
+    return { days, from: six > jan1 ? six : jan1, to: dec31, label: `${Y} 年度・到職未滿 1 年（依比例）` };
   }
-  /** 特休遞延（週年制）：從系統開始記錄的那一期起，每期沒休完的天數全部加進下一期（一直累積）。
+  /** 特休遞延（曆年制）：從系統開始記錄的那一年起，每年沒休完的天數全部加進下一年（一直累積）。
    *  adj＝{ 期別起日: 調整天數 }（主管在員工資料調整的天數，只算那一期）；usedOf(a)＝那一期已休天數（已核准＋班表） */
   const ANNUAL_CARRY_FROM = '2026-12-04'; // 系統開始記錄特休的日子；更早的期別沒有請假資料，不算遞延
   function annualChain(hire, asOf, adj, usedOf) {
