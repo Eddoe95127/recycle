@@ -1256,15 +1256,20 @@ function drawStock() {
   const list = stockVisible(), bat = P('edit_stock');
   [...stSel].forEach(k => { if (!list.some(r => r.sku === k)) stSel.delete(k); }); // 篩選後看不到的就不算勾選
   const allOn = bat && list.length && list.every(r => stSel.has(r.sku));
-  $('#stTbl').innerHTML = list.length ? `<table class="table"><thead><tr>${bat ? `<th class="st-ck"><input type="checkbox" id="stAll" ${allOn ? 'checked' : ''} aria-label="全選"></th>` : ''}<th>商品</th><th class="c">電池健康度</th><th class="hide-m hide-t">IMEI／序號</th><th class="hide-m hide-t">狀況／備註</th><th class="c">原盒</th>${stockCost() ? '<th class="hide-m">成本</th>' : ''}<th>建議售價</th><th>狀態</th></tr></thead><tbody>
+  const sold = list.some(r => r.status === '已售出'), prof = sold && showProfit(); // 有已售出的：多「銷售價格」「銷售毛利」兩欄
+  const sgT = sold ? ' class="hide-t"' : ''; // 有已售出（多兩欄）：平板省掉建議售價欄，在庫篩選時照常顯示
+  const saleP = r => r.salePrice != null && r.salePrice !== '' ? Number(r.salePrice) : null;
+  $('#stTbl').innerHTML = list.length ? `<table class="table ${sold ? 'st-sold' : ''}"><thead><tr>${bat ? `<th class="st-ck"><input type="checkbox" id="stAll" ${allOn ? 'checked' : ''} aria-label="全選"></th>` : ''}<th>商品</th><th class="c">電池健康度</th><th class="hide-m hide-t">IMEI／序號</th><th class="hide-m hide-t">狀況／備註</th><th class="c">原盒</th>${stockCost() ? '<th class="hide-m">成本</th>' : ''}<th${sgT}>建議售價</th>${sold ? '<th>銷售價格</th>' : ''}${prof ? '<th>銷售毛利</th>' : ''}<th>狀態</th></tr></thead><tbody>
     ${list.map(r => `<tr data-sku="${esc(r.sku)}" class="${stSel.has(r.sku) ? 'sel' : ''}">${bat ? `<td class="st-ck"><input type="checkbox" data-ck="${esc(r.sku)}" ${stSel.has(r.sku) ? 'checked' : ''} aria-label="勾選"></td>` : ''}<td class="st-prod"><b>${esc(r.model)}</b>${r.capacity ? ` <b>${esc(r.capacity)}</b>` : ''}${r.color ? ' ' + colorTag(r.color) : ''}<div class="sub" style="white-space:nowrap">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}</div></td>
       <td class="c num"><span class="m-lbl sub">電池健康度 </span>${r.battery ? `<b>${esc(r.battery)}%</b>` : '<span class="sub">—</span>'}${r.cycles ? `<div class="sub">循環 ${esc(r.cycles)} 次</div>` : ''}</td>
       <td class="num sub hide-m hide-t">${esc(r.serial || '—')}</td>
       <td class="hide-m hide-t ${r.notes ? '' : 'sub'}" style="max-width:220px;white-space:normal">${r.notes ? `<b style="color:#1d1d1f">${esc(r.notes)}</b>` : '—'}</td>
       <td class="c"><span class="m-lbl sub">原盒 </span>${boxTag(r.box)}</td>
       ${stockCost() ? `<td class="num hide-m" style="white-space:nowrap">${nt(costOf(r))}${r.prepCost ? `<div class="sub">含整理 ${nt(r.prepCost)}</div>` : ''}</td>` : ''}
-      <td>${r.status === '已售出' ? '<span class="sub">—</span>' : suggestHTML(r)}</td>
-      <td>${stockBadge(r)}${r.status === '已售出' ? `<div class="sub">${esc(r.saleDate)} ${esc(chBy(r))}${r.salePrice != null && r.salePrice !== '' ? ' NT$' + money(r.salePrice) : ''}</div>` : ''}</td></tr>`).join('')}
+      <td class="${sold ? 'hide-t' : ''} ${r.status === '已售出' ? 'hide-m' : ''}">${r.status === '已售出' ? '<span class="sub">—</span>' : suggestHTML(r)}</td>
+      ${sold ? `<td class="num ${r.status === '已售出' ? '' : 'hide-m'}" style="white-space:nowrap">${r.status === '已售出' && saleP(r) != null ? `<span class="m-lbl sub">銷售價格 </span><b>${nt(saleP(r))}</b>` : '<span class="sub">—</span>'}</td>` : ''}
+      ${prof ? `<td class="num ${r.status === '已售出' ? '' : 'hide-m'}" style="white-space:nowrap">${r.status === '已售出' && saleP(r) != null ? (p => `<span class="m-lbl sub">銷售毛利 </span><b style="color:${p < 0 ? 'var(--red, #e5484d)' : '#2f7a46'}">${nt(p)}</b>`)(saleP(r) - costOf(r)) : '<span class="sub">—</span>'}</td>` : ''}
+      <td>${stockBadge(r)}${r.status === '已售出' ? `<div class="sub">${esc(r.saleDate)} ${esc(chBy(r))}</div>` : ''}</td></tr>`).join('')}
     </tbody></table>` : '<div class="card empty">沒有符合的庫存</div>';
   $$('[data-sku]').forEach(tr => tr.onclick = e => { if (e.target.closest('.st-ck')) return; stockDrawer(stockCache.find(r => r.sku === tr.dataset.sku)); });
   $$('.st-ck').forEach(td => td.onclick = e => e.stopPropagation());
