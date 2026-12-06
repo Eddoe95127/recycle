@@ -521,8 +521,8 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261204e"></script>
-<script src="store.js?v=20261206b"></script>
+<script src="shared.js?v=20261206a"></script>
+<script src="store.js?v=20261206c"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
@@ -662,6 +662,23 @@ let lineClick = false; // 剛按了「用 LINE 登入」
 /** 登入過程的問題記到後台執行記錄（不跳提示） */
 function lineLog(msg) { try { fetch(CFG.API_URL, { method: 'POST', body: JSON.stringify({ action: 'clientLog', msg: ['[LINE登入] ' + msg, 'v=' + appVer(), navigator.userAgent].join(' ｜ ') }) }).catch(() => {}); } catch (e) {} }
 window.addEventListener('hashchange', () => { if (me && me.isAdmin && !me.mustChange) route(); });
+/* 選單點了沒反應的兩種情況：
+   1. 點的是現在網址那一頁（網址沒變，瀏覽器不會通知）→ 直接重新顯示那一頁
+   2. 上一頁還在載入就點了別頁，舊的那頁載完又把畫面蓋回去 → 發現畫面和網址對不上就重新顯示網址那一頁（每次換頁最多一次） */
+const navHash = h => (h || '#').replace(/^#?/, '#');
+document.addEventListener('click', e => {
+  const a = e.target.closest('.nav-groups a[href^="#"], .pages.sub a[href^="#"]');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  if (navHash(a.getAttribute('href')) === navHash(location.hash) && me && me.isAdmin && !me.mustChange) { e.preventDefault(); route(); }
+});
+let navFixFor = null;
+window.addEventListener('hashchange', () => { navFixFor = null; });
+new MutationObserver(() => {
+  if (!me || !me.isAdmin || me.mustChange) return;
+  const h = navHash(location.hash), links = [...app.querySelectorAll('.nav-groups a[href^="#"], .pages.sub a[href^="#"]')].filter(a => navHash(a.getAttribute('href')) === h);
+  if (!links.length || links.some(a => a.classList.contains('on')) || navFixFor === h) return; // 對得上（或這頁不在選單裡）
+  navFixFor = h; route();
+}).observe(app, { childList: true });
 
 async function start() {
   closeDrawer();

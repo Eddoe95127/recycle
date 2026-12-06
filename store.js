@@ -522,6 +522,7 @@ function stepItems() {
           : pickField(it.category === '筆電' ? '年份／規格' : '容量／規格', 'data-f="capacity"', it.capacity, it.category === '筆電' ? [] : IN_CAPS, it._m && it._m.capacity, it.category === '筆電' ? '例：2023 M3 / 16GB / 512GB' : '')}
         ${pickField('顏色', 'data-f="color"', it.color, it.category === '手機' || it.category === '平板' || it.category === '筆電' ? colorsFor(it.model) : IN_COLORS, it._m && it._m.color)}
       </div>
+      ${dr.trade ? `<div class="field" data-boxf><span>原盒 *</span><div class="chips">${['有', '無'].map(v => `<label class="chip"><input type="radio" name="box${i}" data-box value="${v}" ${it.box === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>` : ''}
       ${it.category === '平板' ? `<div class="field" data-netf><span>網路版本 *</span><div class="chips">${IN_NETS.map(([v, l]) => `<label class="chip"><input type="radio" name="net${i}" data-net value="${v}" ${splitNet(it.capacity).net === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>` : ''}
       <div class="field"><span style="display:flex;justify-content:space-between;align-items:center">IMEI／序號
         <button type="button" class="link" style="font-size:15px;padding:6px 0" data-scan>📷 掃描自動辨識</button></span>
@@ -560,7 +561,7 @@ function stepSign() {
       ${dr.email ? `<dt>寄送收購單</dt><dd>${esc(dr.email)}</dd>` : ''}
       <dt>付款</dt><dd>${esc(dr.payment)}${dr.payment === '轉帳' ? `　${esc(dr.bank)} ${esc(dr.account)}（${esc(dr.period === '指定日期' ? dr.payDate : dr.period)}）` : ''}</dd>
       ${dr.items.map((it, i) => { const bad = it.checks.filter(c => c.r === 'bad'); return `<dt>商品 ${i + 1}</dt><dd>${esc(itemName(it))}${it.serial ? `<br><span class="small muted">${esc(it.serial)}</span>` : ''}<span class="num" style="float:right">NT$ ${money(it.price)}</span>
-        <div class="small muted" style="margin-top:2px">${[...(isNewItem(it) ? ['全新未拆封'] : [it.grade && '外觀 ' + it.grade + ' ' + GRADE_TEXT[it.grade], it.battery && '電池 ' + it.battery + '%', bad.length ? '異常：' + bad.map(c => c.label).join('、') : '功能檢測皆正常']), it.deductions.filter(d => numv(d.amount)).map(d => `${d.reason} −${money(d.amount)}`).join('、')].filter(Boolean).map(esc).join('｜')}</div></dd>`; }).join('')}
+        <div class="small muted" style="margin-top:2px">${[...(dr.trade && it.box ? ['原盒：' + it.box] : []), ...(isNewItem(it) ? ['全新未拆封'] : [it.grade && '外觀 ' + it.grade + ' ' + GRADE_TEXT[it.grade], it.battery && '電池 ' + it.battery + '%', bad.length ? '異常：' + bad.map(c => c.label).join('、') : '功能檢測皆正常']), it.deductions.filter(d => numv(d.amount)).map(d => `${d.reason} −${money(d.amount)}`).join('、')].filter(Boolean).map(esc).join('｜')}</div></dd>`; }).join('')}
       <dt>合計</dt><dd class="num"><b style="font-size:18px">NT$ ${money(sumDraft())}</b></dd></dl></div>
     ${dr.trade ? `<div class="card"><h3>同行收購確認</h3><p class="small muted" style="margin:0 0 10px">同行收購免核對證件、免出售人簽名，收購單會標示「同行」。</p>
       <label class="check must ${dr.agreed ? 'done' : ''}"><input type="checkbox" id="agreeOk" ${dr.agreed ? 'checked' : ''}> 已與同行核對商品、金額與付款方式 *</label>
@@ -589,6 +590,7 @@ function bindForm() {
   $$('input[name=inWh]', body).forEach(r => r.onchange = () => { dr.warehouse = r.value; saveWh(r.value); err(); });
   $$('[data-i]', body).forEach(card => {
     const it = dr.items[+card.dataset.i];
+    $$('input[data-box]', card).forEach(r => r.onchange = () => { it.box = r.value; err(); });
     $$('select[data-pick][data-f]', card).forEach(el => el.onchange = () => {
       const f = el.dataset.f, other = el.value === IN_OTHER;
       it._m = it._m || {}; it._m[f] = other; it[f] = other ? '' : el.value;
@@ -690,6 +692,7 @@ function nextStep(err) {
       const it = dr.items[i], c = `[data-i="${i}"] `;
       if (!it.model.trim()) return err(`請填寫商品 ${i + 1} 的品名／型號`, at(c + '[data-f=model]'));
       if (it.category === '平板' && !splitNet(it.capacity).net) return err(`請選擇商品 ${i + 1} 的網路版本（Wi-Fi 或 LTE）`, at(c + '[data-netf]'));
+      if (dr.trade && !it.box) return err(`請選擇商品 ${i + 1} 有沒有原盒`, at(c + '[data-boxf]'));
       it.price = String(itemPrice(it));
       if (!(numv(it.base) > 0)) return err(`請填寫商品 ${i + 1} 的基本收購價`, at(c + '[data-f=base]'));
       if (it.deductions.some(d => numv(d.amount) > 0 && !d.reason.trim())) return err(`請填寫商品 ${i + 1} 的扣減原因`, at(c + '[data-f=base]'));
