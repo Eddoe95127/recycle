@@ -676,7 +676,9 @@ window.addEventListener('hashchange', () => { navFixFor = null; });
 new MutationObserver(() => {
   if (!me || !me.isAdmin || me.mustChange) return;
   const h = navHash(location.hash), links = [...app.querySelectorAll('.nav-groups a[href^="#"], .pages.sub a[href^="#"]')].filter(a => navHash(a.getAttribute('href')) === h);
-  if (!links.length || links.some(a => a.classList.contains('on')) || navFixFor === h) return; // 對得上（或這頁不在選單裡）
+  if (!links.length) return; // 這頁不在選單裡
+  if (links.some(a => a.classList.contains('on'))) { navFixFor = null; return; } // 對得上：之後再被蓋掉還可以再修
+  if (navFixFor === h) return; // 剛修過還是對不上：不要一直重來
   navFixFor = h; route();
 }).observe(app, { childList: true });
 
