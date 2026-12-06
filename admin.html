@@ -630,14 +630,37 @@ let lineClick = false; // 剛按了「用 LINE 登入」
   $('#shopName').textContent = CFG.SHOP_NAME;
   // 員工帳號已登入：不用等 LINE 載入，直接開始（LINE 在背景載入）
   if (auth.session) { initLine().catch(() => {}); start(); return; }
+  const q0 = new URLSearchParams(location.search);
+  if (!MOCK && q0.has('relogin')) { // 上一次從 LINE 回來沒接上：自動再登入一次（只試一次，網址帶 lr）
+    try { await initLine(); if (!liff.isLoggedIn()) return login({ lr: '1', ...(q0.get('bind') ? { bind: q0.get('bind') } : {}) }); }
+    catch (e) { lineLog('自動重新登入時 LINE 載入失敗：' + e.message); }
+    const keep = new URLSearchParams(); if (q0.get('bind')) keep.set('bind', q0.get('bind'));
+    history.replaceState(null, '', location.pathname + (keep.toString() ? '?' + keep : '') + location.hash);
+    return start();
+  }
   if (!MOCK && !lineMaybeIn()) { // 沒用 LINE 登入過：直接顯示登入畫面，LINE 在背景載入（不用等）
     start();
     initLine().then(() => { const f = $('#slForm'); if (liff.isLoggedIn() && f && !f.elements.username.value) start(); }).catch(() => {});
     return;
   }
-  try { await initLine(); } catch (e) { /* LINE 載入失敗不影響帳密登入 */ }
+  let lineErr = null;
+  try { await initLine(); } catch (e) { lineErr = e; /* LINE 載入失敗不影響帳密登入 */ }
+  const qs = new URLSearchParams(location.search);
+  if (!MOCK && qs.has('code') && !qs.has('liff.state')) { // 剛從 LINE 授權回來（liff.state 是 LINE 自己還要再轉一次，不管它）
+    if (!(liffReady && liff.isLoggedIn())) { // 沒接上（常見：手機回到不同分頁，LINE 的登入資料不見）→ 自動再登入一次，不用再按
+      lineLog('LINE 回來沒登入成功' + (qs.has('lr') ? '（自動重試後仍失敗）' : '，自動重試') + '：' + (lineErr ? lineErr.message : 'isLoggedIn=false'));
+      if (!qs.has('lr') && !/\bLine\//i.test(navigator.userAgent)) { // 用乾淨的網址重新載入，再自動登入 LINE（LINE 初始化失敗時不能直接叫它登入）
+        const u = new URLSearchParams({ lr: '1', relogin: '1' }); if (qs.get('bind')) u.set('bind', qs.get('bind'));
+        location.replace(location.pathname + '?' + u + location.hash); return;
+      }
+    }
+    const keep = new URLSearchParams(); if (qs.get('bind')) keep.set('bind', qs.get('bind')); // 綁定碼留給 start() 用，其他（code、state、lr…）清掉
+    history.replaceState(null, '', location.pathname + (keep.toString() ? '?' + keep : '') + location.hash);
+  }
   start();
 })();
+/** 登入過程的問題記到後台執行記錄（不跳提示） */
+function lineLog(msg) { try { fetch(CFG.API_URL, { method: 'POST', body: JSON.stringify({ action: 'clientLog', msg: ['[LINE登入] ' + msg, 'v=' + appVer(), navigator.userAgent].join(' ｜ ') }) }).catch(() => {}); } catch (e) {} }
 window.addEventListener('hashchange', () => { if (me && me.isAdmin && !me.mustChange) route(); });
 
 async function start() {
@@ -658,6 +681,7 @@ async function start() {
       catch (e) {
         if (e.auth) { // LINE 登入過期：清掉舊的 LINE 登入；如果是剛按了按鈕，直接重新登入 LINE（不用再按一次）
           const clicked = lineClick; lineClick = false;
+          lineLog('LINE 登入被後台拒絕：' + e.message + (clicked ? '（剛按按鈕，自動重新登入）' : ''));
           if (!liff.isInClient()) liff.logout();
           if (clicked && !liff.isInClient()) return login({});
           return staffLoginPage();
