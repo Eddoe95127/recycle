@@ -1154,6 +1154,7 @@ async function showReceipt(o, kind) {
 
 /* ============================== 庫存 ============================== */
 let stockCache = null, stQuery = '', stStatus = 'active', stSource = '', stView = 'list', stModel = '', stWh = '';
+let stSaleTbl = null; // 建議售價表（全型號）快取
 const stSel = new Set(); // 勾選的庫存（批次作業）
 window.addEventListener('hashchange', () => { const b = document.getElementById('stBar'); if (b && !/^#stock/.test(location.hash)) { b.remove(); document.body.style.paddingBottom = ''; } }); // 離開庫存頁就收起操作列
 const byName = (a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true });
@@ -1176,7 +1177,7 @@ const byModel = (ca, ma, cb, mb) => catRank(ca) - catRank(cb) || modelRank(ca, m
 async function stockPage(refresh) {
   if (refresh || !stockCache) {
     app.innerHTML = pagesNav('stock') + '<div class="spinner"></div>';
-    try { await loadStock(); } catch (e) { if (e.auth) return start(); app.innerHTML = pagesNav('stock') + `<div class="card empty">${esc(e.message)}</div>`; return; }
+    try { await loadStock(); if (refresh) stSaleTbl = null; } catch (e) { if (e.auth) return start(); app.innerHTML = pagesNav('stock') + `<div class="card empty">${esc(e.message)}</div>`; return; }
     if (refresh) toast('已更新');
   }
   const active = stockCache.filter(r => r.status !== '已售出');
@@ -1190,13 +1191,13 @@ async function stockPage(refresh) {
       <div class="stat" style="--c:#1d1d1f"><div class="n num">${soldM.length}</div><div class="l">本月售出</div></div>
       ${showProfit() ? `<div class="stat" style="--c:#FF9F0A"><div class="n num">${nt(soldM.reduce((t, r) => t + ((r.salePrice || 0) - costOf(r)), 0))}</div><div class="l">本月毛利</div></div>` : ''}
     </div>
-    <div class="tabs st-view">${[['list', '📋 明細'], ['model', '📊 依型號總清單']].map(([k, l]) => `<button data-view="${k}" class="${stView === k ? 'on' : ''}">${l}</button>`).join('')}${canManualIn() ? '<button id="mnBtn">＋ 手動入庫</button>' : ''}</div>
+    <div class="tabs st-view">${[['list', '📋 明細'], ['model', '📊 依型號總清單'], ['price', '💲 建議售價']].map(([k, l]) => `<button data-view="${k}" class="${stView === k ? 'on' : ''}">${l}</button>`).join('')}${canManualIn() ? '<button id="mnBtn">＋ 手動入庫</button>' : ''}</div>
     <div class="toolbar">
-      <input class="input" id="stQ" placeholder="搜尋 型號／IMEI／單號" value="${esc(stQuery)}">
+      <input class="input" id="stQ" placeholder="${stView === 'price' ? '搜尋 型號／容量' : '搜尋 型號／IMEI／單號'}" value="${esc(stQuery)}">
       ${stView === 'list' ? `<select class="input st-model" id="stModel"><option value="">全部型號</option>${modelOptions()}</select>` : ''}
       <div class="tabs">${stView === 'list' ? [['active', '在庫'], ['整理中', '整理中'], ['已售出', '已售出'], ['all', '全部']].map(([k, l]) => `<button data-st="${k}" class="${stStatus === k ? 'on' : ''}">${l}</button>`).join('') : ''}
-        ${[['', '全部來源'], ['門市', '門市'], ['宅配', '宅配'], ['手動入庫', '手動入庫']].map(([k, l]) => `<button data-src="${k}" class="${stSource === k ? 'on' : ''}">${l}</button>`).join('')}
-        ${[['', '全部倉庫'], ...WAREHOUSES.map(w => [w, w]), ['none', '未指定倉庫']].filter(([k]) => k !== 'none' || stockCache.some(r => !r.warehouse && r.status !== '已售出')).map(([k, l]) => `<button data-wh="${k}" class="${stWh === k ? 'on' : ''}">${l}</button>`).join('')}
+        ${stView === 'price' ? '' : [['', '全部來源'], ['門市', '門市'], ['宅配', '宅配'], ['手動入庫', '手動入庫']].map(([k, l]) => `<button data-src="${k}" class="${stSource === k ? 'on' : ''}">${l}</button>`).join('')}
+        ${stView === 'price' ? '' : [['', '全部倉庫'], ...WAREHOUSES.map(w => [w, w]), ['none', '未指定倉庫']].filter(([k]) => k !== 'none' || stockCache.some(r => !r.warehouse && r.status !== '已售出')).map(([k, l]) => `<button data-wh="${k}" class="${stWh === k ? 'on' : ''}">${l}</button>`).join('')}
         ${P('edit_stock') ? `<button id="csv">⬇ 匯出盤點 CSV</button><button id="feeBtn">💳 刷卡手續費 ${esc(stFee)}%</button>` : ''}
 </div>
     </div><div id="stTbl"></div>`;
@@ -1251,8 +1252,33 @@ function drawModelSummary() {
   $$('[data-model]').forEach(tr => tr.onclick = e => { if (e.target.closest('[data-sgb]')) return; stModel = tr.dataset.model; stView = 'list'; stStatus = 'all'; stockPage(); });
   $$('[data-sgb]').forEach(b => b.onclick = () => suggestBatch(b.dataset.sgb));
 }
+/** 全型號建議售價（建議售價表，不管有沒有庫存都列出來） */
+const capRank = c => { const m = String(c || '').match(/(\d+(?:\.\d+)?)\s*(TB|GB)/i); return m ? Number(m[1]) * (/tb/i.test(m[2]) ? 1024 : 1) : 1e9; };
+async function drawSalePrices() {
+  const bar = $('#stBar'); if (bar) { bar.remove(); document.body.style.paddingBottom = ''; }
+  const box = $('#stTbl');
+  if (!stSaleTbl) {
+    box.innerHTML = '<div class="spinner"></div>';
+    try { stSaleTbl = await api('saleTable'); } catch (e) { if (e.auth) return start(); box.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
+    if (stView !== 'price') return;
+  }
+  const fee = stSaleTbl.cardFee != null ? Number(stSaleTbl.cardFee) : 3;
+  const cardP = r => Number(r.card) || (Number(r.cash) ? Math.ceil(Number(r.cash) * (1 + fee / 100) / 10) * 10 : 0);
+  const inStock = {}; stockCache.filter(r => r.status !== '已售出').forEach(r => { const k = (r.model || '') + '｜' + (r.capacity || ''); inStock[k] = (inStock[k] || 0) + 1; });
+  const q = stQuery.trim().toLowerCase();
+  const rows = (stSaleTbl.rows || []).filter(r => Number(r.cash) && (!q || qHit([r.model, r.capacity, r.category].join(' '), q)))
+    .sort((a, b) => byModel(a.category, a.model, b.category, b.model) || capRank(a.capacity) - capRank(b.capacity) || byName(String(a.capacity), String(b.capacity)));
+  const models = [...new Set(rows.map(r => r.model))];
+  box.innerHTML = rows.length ? `<table class="st-sum st-price"><thead><tr><th>型號</th><th>容量</th><th class="r">現金價</th><th class="r">刷卡價</th><th class="c">在庫</th></tr></thead><tbody>
+    ${models.map(m => { const list = rows.filter(r => r.model === m); return list.map((r, i) => { const n = inStock[r.model + '｜' + r.capacity] || 0;
+      return `<tr class="${i === 0 ? 'sp-first' : ''}">${i === 0 ? `<td rowspan="${list.length}"><b>${esc(m)}</b><div class="sub">${esc(r.category || '')}</div></td>` : ''}<td>${esc(r.capacity || '—')}</td>
+        <td class="r num"><b>${money(r.cash)}</b></td><td class="r num sub">${money(cardP(r))}</td><td class="c num ${n ? '' : 'sub'}">${n ? `<b>${n}</b>` : '—'}</td></tr>`; }).join(''); }).join('')}
+    </tbody></table><p class="small muted" style="margin:8px 4px">共 ${models.length} 個型號、${rows.length} 個規格・刷卡價＝現金價＋${esc(fee)}% 手續費（有另外設定的照設定）${P('edit_stock') ? '・要修改請到 <a href="#prices">價格管理</a>' : ''}</p>`
+    : `<div class="card empty">${q ? '找不到符合的型號' : '建議售價表還沒有資料'}</div>`;
+}
 function drawStock() {
   if (stView === 'model') return drawModelSummary();
+  if (stView === 'price') return drawSalePrices();
   const list = stockVisible(), bat = P('edit_stock');
   [...stSel].forEach(k => { if (!list.some(r => r.sku === k)) stSel.delete(k); }); // 篩選後看不到的就不算勾選
   const allOn = bat && list.length && list.every(r => stSel.has(r.sku));
