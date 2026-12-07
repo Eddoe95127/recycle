@@ -49,14 +49,17 @@ const IN_NOTICE = [
   ['您的權利', '您可依個資法第 3 條請求查詢、閱覽、製給複本、補充更正、停止利用或刪除，請洽門市或客服。'],
 ];
 
-const isStoreRoute = page => ['intake', 'intake/new', 'repair', 'repair/new', 'stock', 'remit', 'prices', 'report', 'audit'].includes(page);
+const isStoreRoute = page => ['intake', 'intake/new', 'repair', 'repair/new', 'stock', 'stock/price', 'remit', 'prices', 'report', 'audit'].includes(page);
 function storeRoute(page) {
   $('#refresh').hidden = page === 'intake/new';
   if (page === 'intake/new' && P('create_intake')) return intakeForm();
   if (page === 'repair/new' && P('repair')) return repairForm();
   if (page === 'repair' && (P('repair') || P('view_cost'))) { $('#refresh').onclick = () => repairPage(true); return repairPage(); }
   if (page === 'intake' && canStoreView()) { $('#refresh').onclick = () => intakePage(true); return intakePage(); }
-  if (page === 'stock' && canStoreView()) { $('#refresh').onclick = () => stockPage(true); return stockPage(); }
+  if ((page === 'stock' || page === 'stock/price') && canStoreView()) { // 建議售價是獨立分頁（在「報表」旁邊）
+    stView = page === 'stock/price' ? 'price' : stView === 'price' ? 'list' : stView;
+    $('#refresh').onclick = () => stockPage(true); return stockPage();
+  }
   if (page === 'prices' && (P('edit_prices') || P('edit_stock'))) { $('#refresh').onclick = () => pricesPage(true); return pricesPage(); }
   if (page === 'remit' && P('edit_payment')) { $('#refresh').onclick = () => remitPage(true); return remitPage(); }
   if (page === 'report' && showCost()) { $('#refresh').onclick = () => reportPage(true); return reportPage(); }
@@ -1178,30 +1181,31 @@ const modelRank = (cat, model) => {
 const catRank = c => { const i = ST_CAT_ORDER.indexOf(c); return i < 0 ? 99 : i; };
 const byModel = (ca, ma, cb, mb) => catRank(ca) - catRank(cb) || modelRank(ca, ma) - modelRank(cb, mb) || byName(ma, mb);
 async function stockPage(refresh) {
+  const nav = pagesNav(stView === 'price' ? 'stock/price' : 'stock');
   if (refresh || !stockCache) {
-    app.innerHTML = pagesNav('stock') + '<div class="spinner"></div>';
-    try { await loadStock(); if (refresh) stSaleTbl = null; } catch (e) { if (e.auth) return start(); app.innerHTML = pagesNav('stock') + `<div class="card empty">${esc(e.message)}</div>`; return; }
+    app.innerHTML = nav + '<div class="spinner"></div>';
+    try { await loadStock(); if (refresh) stSaleTbl = null; } catch (e) { if (e.auth) return start(); app.innerHTML = nav + `<div class="card empty">${esc(e.message)}</div>`; return; }
     if (refresh) toast('已更新');
   }
   const active = stockCache.filter(r => r.status !== '已售出');
   const month = localDay().slice(0, 7);
   const soldM = stockCache.filter(r => r.status === '已售出' && (r.saleDate || '').slice(0, 7) === month);
-  app.innerHTML = `${pagesNav('stock')}
-    <div class="stats" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">
+  app.innerHTML = `${nav}
+    ${stView === 'price' ? '' : `<div class="stats" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">
       <div class="stat" style="--c:#0A84FF"><div class="n num">${active.length}</div><div class="l">在庫（含整理中）</div></div>
       <div class="stat" style="--c:#BF5AF2"><div class="n num">${stockCache.filter(r => r.status === '整理中').length}</div><div class="l">整理中</div></div>
       ${stockCost() ? `<div class="stat" style="--c:#30D158"><div class="n num">${nt(active.reduce((t, r) => t + costOf(r), 0))}</div><div class="l">在庫成本（含整理）</div></div>` : ''}
       <div class="stat" style="--c:#1d1d1f"><div class="n num">${soldM.length}</div><div class="l">本月售出</div></div>
       ${showProfit() ? `<div class="stat" style="--c:#FF9F0A"><div class="n num">${nt(soldM.reduce((t, r) => t + ((r.salePrice || 0) - costOf(r)), 0))}</div><div class="l">本月毛利</div></div>` : ''}
     </div>
-    <div class="tabs st-view">${[['list', '📋 明細'], ['model', '📊 依型號總清單'], ['price', '💲 建議售價']].map(([k, l]) => `<button data-view="${k}" class="${stView === k ? 'on' : ''}">${l}</button>`).join('')}${canManualIn() ? '<button id="mnBtn">＋ 手動入庫</button>' : ''}</div>
+    <div class="tabs st-view">${[['list', '📋 明細'], ['model', '📊 依型號總清單']].map(([k, l]) => `<button data-view="${k}" class="${stView === k ? 'on' : ''}">${l}</button>`).join('')}${canManualIn() ? '<button id="mnBtn">＋ 手動入庫</button>' : ''}</div>`}
     <div class="toolbar">
       <input class="input" id="stQ" placeholder="${stView === 'price' ? '搜尋 型號／容量' : '搜尋 型號／IMEI／單號'}" value="${esc(stQuery)}">
       ${stView === 'list' ? `<select class="input st-model" id="stModel"><option value="">全部型號</option>${modelOptions()}</select>` : ''}
       <div class="tabs">${stView === 'list' ? [['active', '在庫'], ['整理中', '整理中'], ['已售出', '已售出'], ['all', '全部']].map(([k, l]) => `<button data-st="${k}" class="${stStatus === k ? 'on' : ''}">${l}</button>`).join('') : ''}
         ${stView === 'price' ? '' : [['', '全部來源'], ['門市', '門市'], ['宅配', '宅配'], ['手動入庫', '手動入庫']].map(([k, l]) => `<button data-src="${k}" class="${stSource === k ? 'on' : ''}">${l}</button>`).join('')}
         ${stView === 'price' ? '' : [['', '全部倉庫'], ...WAREHOUSES.map(w => [w, w]), ['none', '未指定倉庫']].filter(([k]) => k !== 'none' || stockCache.some(r => !r.warehouse && r.status !== '已售出')).map(([k, l]) => `<button data-wh="${k}" class="${stWh === k ? 'on' : ''}">${l}</button>`).join('')}
-        ${P('edit_stock') ? `<button id="csv">⬇ 匯出盤點 CSV</button><button id="feeBtn">💳 刷卡手續費 ${esc(stFee)}%</button>` : ''}
+        ${P('edit_stock') ? `${stView === 'price' ? '' : '<button id="csv">⬇ 匯出盤點 CSV</button>'}<button id="feeBtn">💳 刷卡手續費 ${esc(stFee)}%</button>` : ''}
 </div>
     </div><div id="stTbl"></div>`;
   $('#stQ').oninput = e => { stQuery = e.target.value; drawStock(); };

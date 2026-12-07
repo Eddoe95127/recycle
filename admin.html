@@ -526,7 +526,7 @@
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
 <script src="shared.js?v=20261207e"></script>
-<script src="store.js?v=20261207d"></script>
+<script src="store.js?v=20261208a"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
@@ -602,7 +602,7 @@ async function viewAsPage() {
   if ($('#vaEnd')) $('#vaEnd').onclick = () => setView(null);
 }
 const SHOP = new URLSearchParams(location.search).has('shop'); // 門市工作台模式
-const SHOP_PAGES = ['intake', 'intake/new', 'repair', 'repair/new', 'stock', 'account', 'hr/clock', 'hr/me'];
+const SHOP_PAGES = ['intake', 'intake/new', 'repair', 'repair/new', 'stock', 'stock/price', 'account', 'hr/clock', 'hr/me'];
 if (SHOP) {
   document.body.classList.add('shop');
   document.title = '門市工作台｜iPhone收購中心';
@@ -762,7 +762,7 @@ function pagesNav(cur) {
     const groups = [
       ['buy', '🛒 收購作業', [(P('create_intake') || canStoreView()) && ['intake', '收購單列表'], P('create_intake') && ['intake/new', '＋ 新增收購單']]],
       ['fix', '🔧 維修作業', [P('repair') && ['repair', '維修單／保固查詢'], P('repair') && ['repair/new', '＋ 新增維修單']]],
-      ['stock', '📦 庫存', [canStoreView() && ['stock', '庫存']]],
+      ['stock', '📦 庫存', [canStoreView() && ['stock', '庫存'], canStoreView() && ['stock/price', '建議售價']]],
       ['hr', '⏰ 打卡', [['hr/clock', '打卡'], ['hr/me', '我的出勤與請假']]],
       ['me', '⚙️ 我的帳號', [['account', '我的帳號']]],
     ].map(([k, l, subs]) => [k, l, subs.filter(Boolean)]).filter(g => g[2].length);
@@ -775,7 +775,7 @@ function pagesNav(cur) {
   const groups = [
     ['buy', '🛒 收購作業', [['', '宅配收購'], (P('create_intake') || canStoreView()) && ['intake', '門市收購'], P('edit_payment') && ['remit', '匯款'], P('edit_prices') && ['prices', '價格管理']]],
     ['fix', '🔧 維修作業', [(P('repair') || P('view_cost')) && ['repair', '維修單／保固查詢'], P('repair') && ['repair/new', '＋ 新增維修單']]],
-    ['data', '📊 庫存與報表', [canStoreView() && ['stock', '庫存'], !P('edit_prices') && P('edit_stock') && ['prices', '建議售價表'], P('view_cost') && ['report', '報表']]],
+    ['data', '📊 庫存與報表', [canStoreView() && ['stock', '庫存'], !P('edit_prices') && P('edit_stock') && ['prices', '建議售價表'], P('view_cost') && ['report', '報表'], canStoreView() && ['stock/price', '建議售價']]],
     ['hr', '👥 人資', [['hr/clock', '打卡'], ['hr/me', '我的出勤'], P('hr_manage') && ['hr/approve', '審核'], P('hr_manage') && ['hr/attendance', '出勤總表'], P('hr_roster') && ['hr/roster', '班表'],
       P('hr_staff') && ['hr/staff', '員工資料'], P('manage_users') && ['users', '帳號與權限'], P('payroll') && ['hr/payroll', '薪資'], P('hr_settings') && ['hr/settings', '打卡設定']]],
     ['sys', '⚙️ 系統設定', [canAudit() && ['audit', '操作紀錄'], canViewAs() && ['viewas', '👁 檢閱視角'], ['account', '我的帳號']]],
