@@ -733,7 +733,7 @@ function drawDone() {
   o.items.forEach((it, i) => it.photos.forEach((id, j) => { if (o._local.items[i]?.[j]) photoCache[id] = o._local.items[i][j]; }));
   o.idPhotos.forEach((id, j) => { if (o._local.ids[j]) photoCache[id] = o._local.ids[j]; });
   photoCache[o.sellerSign] = o._local.sellerSign;
-  app.innerHTML = `${pagesNav('intake')}<div class="card staff-login rise" style="text-align:center">
+  app.innerHTML = `${pagesNav('intake/new')}<div class="card staff-login rise" style="text-align:center">
     <div style="font-size:44px">✅</div><h2 class="card-title">收購單已建立</h2>
     <p class="num" style="font-size:22px;margin:6px 0">${esc(o.id)}</p>
     <p class="muted">${esc(o.seller)}・${o.items.length} 件${o.total != null ? `・NT$ ${money(o.total)}` : ''}${o.payment === '轉帳' ? '・待匯款' : '・現金'}</p>

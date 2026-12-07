@@ -290,7 +290,7 @@ async function submitRepair(err) {
 }
 function drawRepairDone() {
   const o = rpDone;
-  app.innerHTML = `${pagesNav('repair')}<div class="card staff-login rise" style="text-align:center">
+  app.innerHTML = `${pagesNav('repair/new')}<div class="card staff-login rise" style="text-align:center">
     <div style="font-size:44px">🔧</div><h2 class="card-title">維修單已建立</h2>
     <p class="num" style="font-size:22px;margin:6px 0">${esc(o.id)}</p>
     <p class="muted">${esc(o.customer)}・${esc(rpDev(o))}${o.quote ? `・報價 NT$ ${money(o.quote)}` : ''}</p>
