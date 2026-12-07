@@ -18,10 +18,10 @@ function hrRoute(page) {
   if (page === 'hr/me') return go(hrMePage);
   if (page === 'hr/approve' && P('hr_manage')) return go(hrApprovePage);
   if (page === 'hr/attendance' && P('hr_manage')) return go(hrAttendancePage);
-  if (page === 'hr/roster' && P('hr_manage')) return go(hrRosterPage);
-  if (page === 'hr/staff' && P('hr_manage')) return go(hrStaffPage);
+  if (page === 'hr/roster' && P('hr_roster')) return go(hrRosterPage);
+  if (page === 'hr/staff' && P('hr_staff')) return go(hrStaffPage);
   if (page === 'hr/payroll' && P('payroll')) return go(hrPayrollPage);
-  if (page === 'hr/settings' && P('hr_manage')) return go(hrSettingsPage);
+  if (page === 'hr/settings' && P('hr_settings')) return go(hrSettingsPage);
   location.hash = '#hr/clock';
 }
 async function hrLoad(page, fn) {
@@ -37,7 +37,7 @@ async function hrClockPage() {
   hrState.me = me; hrState.meMonth = me.month;
   if (me.owner) {
     app.innerHTML = pagesNav('hr/clock') + `<div class="card"><p style="margin:0">老闆帳號不用打卡。<span class="small muted">員工請用自己的員工帳號登入後打卡。</span></p>${me.hasLocation ? '' : '<div class="alert" style="margin:10px 0 0">⚠️ 還沒有設定門市位置，請到「人資 → 打卡設定」設定，員工才能打卡。</div>'}</div>
-      <div class="card" id="hrRoster"></div>`;
+      ${P('hr_roster') ? '<div class="card" id="hrRoster"></div>' : ''}`;
     return hrRosterCard(hrMonthNow());
   }
   const p = me.profile, t0 = (me.upcoming || [])[0];
@@ -62,9 +62,9 @@ async function hrClockPage() {
     ${me.annual ? `<div class="card hr-mini"><div><div class="small muted">特休剩餘</div><b class="num">${me.annual.left} 天</b></div><div><div class="small muted">年資</div><b>${esc(p.seniority || '—')}</b></div>
       <a class="btn btn-ghost btn-sm" href="#hr/me">我的出勤與申請 →</a></div>` : '<div class="card"><a class="btn btn-ghost btn-block" href="#hr/me">我的出勤與申請 →</a></div>'}
     <div class="card" id="hrCal">${hrCalendarHTML(me)}</div>
-    ${P('hr_manage') ? '<div class="card" id="hrRoster"></div>' : ''}`;
+    ${P('hr_manage') && P('hr_roster') ? '<div class="card" id="hrRoster"></div>' : ''}`;
   hrBindCal(me);
-  if (P('hr_manage')) hrRosterCard(me.month);
+  if (P('hr_manage') && P('hr_roster')) hrRosterCard(me.month);
   clearInterval(hrTick);
   const tick = () => { const n = $('#hrNow'); if (!n) return clearInterval(hrTick); n.textContent = new Date().toLocaleTimeString('zh-TW', { hour12: false }); };
   tick(); hrTick = setInterval(tick, 1000);

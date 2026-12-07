@@ -72,7 +72,7 @@ const showProfit = () => showCost() && P('view_profit');
 /** 庫存頁的成本：管理員或有「查看毛利」權限才顯示（店長預設看不到） */
 const stockCost = () => showCost() && (isBoss() || P('manage_users') || P('view_profit'));
 const canStoreView = () => ['create_intake', 'edit_stock', 'edit_payment', 'view_cost'].some(P);
-const canAudit = () => ['manage_users', 'edit_intake', 'delete_intake', 'edit_repair', 'delete_repair', 'edit_order', 'delete_order', 'hr_manage', 'payroll'].some(P);
+const canAudit = () => ['manage_users', 'edit_intake', 'delete_intake', 'edit_repair', 'delete_repair', 'edit_order', 'delete_order', 'hr_manage', 'hr_roster', 'hr_staff', 'hr_settings', 'payroll'].some(P);
 const localDay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }; // 台灣本地日期（不用 UTC）
 const nt = v => v == null ? '🔒' : 'NT$ ' + Number(v || 0).toLocaleString('en-US');
 
