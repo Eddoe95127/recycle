@@ -218,6 +218,10 @@
   .rp-steps .on i { background: var(--ink, #1d1d1f); border-color: var(--ink, #1d1d1f); color: #fff; } .rp-steps .on { color: var(--ink); font-weight: 700; }
   .rp-next { margin-top: 14px; padding: 16px; font-size: 17px; }
   .rp-more { margin-top: 12px; border-top: 1px solid var(--line, #eee); padding-top: 8px; }
+  .rp-quote { margin-top: 12px; background: #fff8eb; border: 1px solid #f5d9a8; border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.6; }
+  .rp-quote > b { color: #8a5300; }
+  .ask-box.quote-box { max-width: 620px; width: calc(100% - 24px); max-height: calc(100vh - 40px); overflow: auto; text-align: left; }
+  .ask-box.quote-box .ask-btns { position: sticky; bottom: -1px; background: #fff; padding-top: 8px; }
   .rp-more summary { cursor: pointer; font-size: 13px; color: var(--muted); list-style: none; text-align: center; padding: 4px; }
   .rp-more summary::-webkit-details-marker { display: none; } .rp-more summary::after { content: ' ▾'; } .rp-more[open] summary::after { content: ' ▴'; }
   .rp-more-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
@@ -521,13 +525,13 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261206a"></script>
+<script src="shared.js?v=20261207a"></script>
 <script src="store.js?v=20261206c"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
 <script src="hr.js?v=20261204d"></script>
-<script src="repair.js?v=20261203a"></script>
+<script src="repair.js?v=20261207a"></script>
 <script>
 const app = $('#app');
 let orders = [];

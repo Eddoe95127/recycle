@@ -1,5 +1,5 @@
 /* ============================== 門市維修作業 ==============================
- * 維修單：送修登記（客人簽名）→ 進度（待維修／維修中／待取件）→ 取件（收款、客人簽名、保固起算）
+ * 維修單：送修登記（客人簽名）→ 進度（待維修／維修中／報價待確認／待取件）→ 取件（收款、客人簽名、保固起算）
  * 保固查詢：輸入 IMEI／電話／姓名，找出所有維修紀錄與保固狀態
  * 依賴 store.js 的共用元件：pagesNav、pickField、sigPad、scanDevice、canSharePdf、downloadFile、showCost…
  */
@@ -23,7 +23,7 @@ const REPAIR_TERMS = [
   ['取件與付款', '完修後以電話或 Email 通知，請於 30 日內攜帶本單或報上電話取件，並於取件時付清費用（現金、轉帳、刷卡）。逾期未取件，本店得酌收保管費。'],
   ['個人資料', '佛斯特先生獨立維修中心-永和店（信宇通訊有限公司）僅於本次維修、保固查詢與聯繫範圍內蒐集、處理及利用您的資料，並妥善保管。']
 ];
-const RP_STATE_COLOR = { '待維修': 'warn', '維修中': '', '待取件': 'ok', '已取件': 'off', '無法維修': 'off', '已取消': 'off' };
+const RP_STATE_COLOR = { '待維修': 'warn', '維修中': '', '報價待確認': 'warn', '待取件': 'ok', '已取件': 'off', '無法維修': 'off', '已取消': 'off' };
 
 const REPAIR_EXTRA = ['檢測費', '清潔保養', '軟體／刷機', '資料備份轉移', '進水處理', '主機板維修'];
 const REPAIR_PARTS = ['原廠螢幕', '副廠螢幕', '原廠拆機螢幕', '電池（BSMI）', '尾插排線', '後相機模組', '前相機模組', '背蓋玻璃', '聽筒', '揚聲器', '按鍵排線', 'SSD', '鍵盤', '觸控板'];
@@ -62,7 +62,7 @@ async function repairPage(refresh) {
   app.innerHTML = `${pagesNav('repair')}
     <div class="stats" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">
       <div class="stat" style="--c:#FF9F0A"><div class="n num">${cnt('待維修')}</div><div class="l">待維修</div></div>
-      <div class="stat" style="--c:#0A84FF"><div class="n num">${cnt('維修中')}</div><div class="l">維修中</div></div>
+      <div class="stat" style="--c:#0A84FF"><div class="n num">${cnt('維修中') + cnt('報價待確認')}</div><div class="l">維修中${cnt('報價待確認') ? `（含報價待確認 ${cnt('報價待確認')}）` : ''}</div></div>
       <div class="stat" style="--c:#30D158"><div class="n num">${cnt('待取件') + cnt('無法維修')}</div><div class="l">待取件${cnt('無法維修') ? `（含無法維修 ${cnt('無法維修')}）` : ''}</div></div>
       <div class="stat" style="--c:#1d1d1f"><div class="n num">${repairs.filter(o => o.status === '已取件' && (o.pickupAt || '').slice(0, 10) === today).length}</div><div class="l">今日取件</div></div>
     </div>
@@ -83,7 +83,7 @@ function repairMatches(o, q) {
 }
 function drawRepairList() {
   const q = rpQuery.trim();
-  const list = repairs.filter(o => repairMatches(o, q) && (q || rpStatus === 'all' || (rpStatus === 'open' ? ['待維修', '維修中', '待取件', '無法維修'].includes(o.status) : rpStatus === '待取件' ? ['待取件', '無法維修'].includes(o.status) : o.status === rpStatus)));
+  const list = repairs.filter(o => repairMatches(o, q) && (q || rpStatus === 'all' || (rpStatus === 'open' ? ['待維修', '維修中', '報價待確認', '待取件', '無法維修'].includes(o.status) : rpStatus === '待取件' ? ['待取件', '無法維修'].includes(o.status) : o.status === rpStatus)));
   $('#rpTbl').innerHTML = (q ? `<p class="small muted" style="margin:0 4px 8px">搜尋「${esc(q)}」：找到 ${list.length} 筆維修紀錄（含所有狀態）</p>` : '')
     + (list.length ? `<table class="table"><thead><tr><th>維修單</th><th>客戶</th><th>機型／項目</th><th>狀態</th></tr></thead><tbody>
     ${list.map(o => `<tr data-rid="${esc(o.id)}"><td><b class="num">${esc(o.id)}</b><div class="sub">${esc(o.createdAt.slice(0, 16))}</div></td>
@@ -347,19 +347,67 @@ function rpPreview(o, kind) {
   loadPhotos(w);
 }
 
+/* ---------- 檢測後報價：填檢測結果與報價項目 → 報價待確認（可寄信給客人） ---------- */
+function quoteDialog(o, ed, save) {
+  const items = ed.items.length ? ed.items : [{ name: '', amount: '', warranty: 90 }];
+  let result = o.inspectResult || '', mail = !!o.email;
+  const w = document.createElement('div');
+  w.className = 'ask-wrap';
+  const draw = () => {
+    const keep = $('.ask-box', w)?.scrollTop || 0;
+    w.innerHTML = `<div class="ask-box quote-box" role="dialog" aria-modal="true">
+      <h3 style="margin:0 0 4px">🔍 檢測後報價</h3><p class="small muted" style="margin:0 0 12px;text-align:left">${esc(o.id)}・${esc(rpDev(o))}・故障：${esc(o.issue)}</p>
+      <label class="field" style="text-align:left"><span>檢測結果 *</span><textarea class="input" id="qResult" rows="3" placeholder="例：主機板充電 IC 損壞，螢幕正常；電池健康度 72% 建議更換">${esc(result)}</textarea></label>
+      <div class="field" style="text-align:left"><span>維修報價 *</span>${rpItemsEditor(items, 'q', priceListOf(o.category, o.model))}</div>
+      ${o.inspect ? `<p class="small" style="margin:0 0 8px;text-align:left;color:#8a5300">送修時選「檢測後另行報價」：客人同意維修就不收檢測費；不維修取回時收檢測費 NT$ ${money(o.inspectFee || 0)}</p>` : ''}
+      ${o.email ? `<label class="check" style="text-align:left"><input type="checkbox" id="qMail" ${mail ? 'checked' : ''}> 寄檢測結果與報價給客人（${esc(o.email)}）</label>` : '<p class="small muted" style="margin:0 0 8px;text-align:left">客人沒有留信箱，請電話告知報價。</p>'}
+      <p class="err" id="qErr" style="text-align:left"></p>
+      <div class="ask-btns"><button type="button" class="btn btn-ghost" data-v="0">返回</button><button type="button" class="btn btn-dark" data-v="1">送出報價</button></div></div>`;
+    $('.ask-box', w).scrollTop = keep;
+    $('#qResult', w).oninput = e => { result = e.target.value; };
+    if ($('#qMail', w)) $('#qMail', w).onchange = e => { mail = e.target.checked; };
+    bindItemsEditor($('[data-items="q"]', w), items, draw);
+  };
+  const qerr = m => { $('#qErr', w).textContent = m || ''; };
+  w.onclick = async e => {
+    const v = e.target.dataset && e.target.dataset.v;
+    if (e.target === w || v === '0') { w.remove(); return; }
+    if (v !== '1') return;
+    if (!result.trim()) { qerr('請填寫檢測結果'); $('#qResult', w).focus(); return; }
+    const list = cleanItems(items);
+    if (!list.length) return qerr('請至少填一個維修報價項目');
+    if (items.some(x => x.name && String(x.amount).trim() === '')) return qerr('請填寫每個項目的金額（免費請填 0）');
+    e.target.disabled = true; e.target.textContent = '送出中…';
+    ed.items.splice(0, ed.items.length, ...items.filter(x => (x.name || '').trim()));
+    try {
+      const n = await save({ status: '報價待確認', inspectResult: result.trim(), mailQuote: mail });
+      if (n) { w.remove(); toast(mail && o.email ? '已送出報價，並寄信給客人' : '已送出報價，請通知客人確認'); repairDrawer(n); refreshRepairList(); }
+      else { e.target.disabled = false; e.target.textContent = '送出報價'; }
+    } catch (x) { if (x.auth) return start(); qerr(x.message); e.target.disabled = false; e.target.textContent = '送出報價'; }
+  };
+  draw();
+  document.body.appendChild(w);
+  $('#qResult', w).focus();
+}
+
 /* ---------- 維修單明細（進度、項目、零件、取件） ---------- */
 /** 進度：步驟條＋一個主要按鈕（下一步），其他操作收在「其他操作」裡，避免誤按 */
 function rpProgressHTML(o, can) {
   const steps = ['待維修', '維修中', '待取件', '已取件'];
   const side = ['無法維修', '已取消'].includes(o.status);
-  const cur = side ? (o.status === '無法維修' ? 2 : -1) : steps.indexOf(o.status);
-  const bar = `<div class="rp-steps">${steps.map((s, i) => `<div class="${i < cur ? 'done' : i === cur ? 'on' : ''}"><i>${i < cur ? '✓' : i + 1}</i><span>${i === 2 && o.status === '無法維修' ? '無法維修' : s}</span></div>`).join('')}</div>
+  const quoting = o.status === '報價待確認';
+  const cur = side ? (o.status === '無法維修' ? 2 : -1) : quoting ? 1 : steps.indexOf(o.status);
+  const bar = `<div class="rp-steps">${steps.map((s, i) => `<div class="${i < cur ? 'done' : i === cur ? 'on' : ''}"><i>${i < cur ? '✓' : i + 1}</i><span>${i === 2 && o.status === '無法維修' ? '無法維修' : i === 1 && quoting ? '報價待確認' : s}</span></div>`).join('')}</div>
+    ${o.inspectResult ? `<div class="rp-quote"><b>🔍 檢測結果</b>${o.quoteAt ? `<span class="small muted">・報價 ${esc(o.quoteAt)}</span>` : ''}<div style="white-space:pre-wrap">${esc(o.inspectResult)}</div>
+      ${o.quote ? `<div class="small">維修報價 <b class="num">NT$ ${money(o.quote)}</b>${o.quoteReply ? `・客人回覆：${esc(o.quoteReply)}` : quoting ? '・<span style="color:#8a5300">等待客人回覆</span>' : ''}</div>` : ''}</div>` : ''}
     ${o.status === '已取消' ? '<p class="small" style="color:var(--red, #e5484d);margin:8px 0 0;text-align:center">此維修單已取消</p>' : ''}`;
   if (!can || ['已取件', '已取消'].includes(o.status)) return `<div class="card"><h3>維修進度</h3>${bar}</div>`;
-  const next = { '待維修': ['維修中', '🔧 開始維修'], '維修中': ['待取件', `✅ 維修完成，通知取件${o.email ? '（寄信）' : ''}`] }[o.status];
+  const next = { '待維修': ['維修中', '🔧 開始維修'], '維修中': ['待取件', `✅ 維修完成，通知取件${o.email ? '（寄信）' : ''}`], '報價待確認': ['維修中', '👍 客人同意報價，開始維修'] }[o.status];
   const back = { '維修中': '待維修', '待取件': '維修中', '無法維修': '維修中' }[o.status];
   const others = [
-    o.status !== '無法維修' && o.status !== '待取件' && ['無法維修', `改為「無法維修」${o.email ? '（寄信）' : ''}`],
+    o.status === '維修中' && ['報價待確認', '🔍 檢測後報價'],
+    quoting && ['報價待確認', '✏️ 修改檢測結果／報價'],
+    o.status !== '無法維修' && o.status !== '待取件' && ['無法維修', quoting ? `客人不維修，改為「無法維修」${o.email ? '（寄信）' : ''}` : `改為「無法維修」${o.email ? '（寄信）' : ''}`],
     back && [back, `退回「${back}」`],
     ['已取消', '取消維修單'],
   ].filter(Boolean);
@@ -374,7 +422,7 @@ function repairDrawer(o) {
   const can = P('repair'), d = $('#drawer');
   d.classList.add('wide'); // 維修單比較長、要簽名：抽屜加寬
   const ed = { items: o.items.map(x => ({ ...x })), parts: o.parts.map(x => ({ ...x })), note: o.note || '' };
-  const pickable = ['待取件', '無法維修', '維修中', '待維修'].includes(o.status);
+  const pickable = ['待取件', '無法維修', '維修中', '報價待確認', '待維修'].includes(o.status);
   const draw = () => {
     const keep = $('.d-body', d)?.scrollTop || 0;
     const partsCost = ed.parts.reduce((t, p) => t + numv(p.cost), 0), quote = ed.items.reduce((t, x) => t + numv(x.amount), 0);
@@ -408,8 +456,8 @@ function repairDrawer(o) {
         ${can && o.status !== '已取件' ? '<button class="btn btn-ghost btn-block" id="rpSave" style="margin-top:10px">💾 儲存項目／零件／備註</button>' : ''}</div>
       ${can && pickable ? `<div class="card rp-pick"><h3>取件與收款</h3>
         <p class="small muted" style="margin:-4px 0 10px">客人取件時填寫；保固從今天起算${ed.items.some(x => numv(x.warranty)) ? `，到 ${addDays(localDay(), Math.max(...ed.items.map(x => numv(x.warranty))))}` : ''}</p>
-        ${o.inspect ? `<p class="small" style="margin:0 0 8px;color:#8a5300">${quote ? '已確認維修報價：不收取檢測費，實收金額預設為維修報價' : `尚未報價維修：實收金額預設為檢測費 NT$ ${money(o.inspectFee || 0)}`}</p>` : ''}
-        <div class="grid2"><label class="field"><span>實收金額（NT$）</span><input class="input num" id="pkFee" inputmode="numeric" value="${o.inspect && !quote ? (o.inspectFee || 0) : quote}"></label>
+        ${o.inspect ? `<p class="small" style="margin:0 0 8px;color:#8a5300">${quote && o.status !== '無法維修' ? '已確認維修報價：不收取檢測費，實收金額預設為維修報價' : `${o.status === '無法維修' ? '沒有維修' : '尚未報價維修'}：實收金額預設為檢測費 NT$ ${money(o.inspectFee || 0)}`}</p>` : ''}
+        <div class="grid2"><label class="field"><span>實收金額（NT$）</span><input class="input num" id="pkFee" inputmode="numeric" value="${o.inspect && (!quote || o.status === '無法維修') ? (o.inspectFee || 0) : quote}"></label>
           <div class="field"><span>付款方式</span><div class="chips">${REPAIR_PAY.map(p => `<label class="chip"><input type="radio" name="pkpay" value="${p}" ${p === '現金' ? 'checked' : ''}><span>${p}</span></label>`).join('')}</div></div></div>
         <div style="display:flex;justify-content:space-between;align-items:center"><b>客人取件簽名</b><button type="button" class="link" id="pkClear" style="font-size:14px">清除重簽</button></div>
         <canvas class="sig-pad sig-big" id="pkSign" width="1200" height="520"></canvas>
@@ -455,8 +503,9 @@ function repairDrawer(o) {
     };
     $$('[data-st]', d).forEach(b => b.onclick = async () => {
       const st = b.dataset.st;
+      if (st === '報價待確認') return quoteDialog(o, ed, save);
       const msg = {
-        '維修中': o.status === '待維修' ? `開始維修 ${o.id}？\n\n狀態會改為「維修中」。` : `退回「維修中」？`,
+        '維修中': o.status === '待維修' ? `開始維修 ${o.id}？\n\n狀態會改為「維修中」。` : o.status === '報價待確認' ? `客人同意維修報價 NT$ ${money(o.quote)}？\n\n狀態會改回「維修中」，並記錄客人同意。` : `退回「維修中」？`,
         '待取件': `確定已維修完成？\n\n狀態會改為「待取件」${o.email ? '，並寄信通知客人來取件' : ''}。`,
         '無法維修': `改為「無法維修」？\n\n${o.email ? '會寄信通知客人來取回裝置；' : ''}之後在下方辦理取件（退回裝置、收檢測費）。`,
         '待維修': `退回「待維修」？`,

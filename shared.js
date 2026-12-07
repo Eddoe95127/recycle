@@ -1056,6 +1056,9 @@ async function mockApiInner(action, d) {
       if (d.items) { o.items = d.items; o.quote = d.items.reduce((t, x) => t + (Number(x.amount) || 0), 0); }
       if (d.parts) { o.parts = d.parts; o.partsCost = d.parts.reduce((t, p) => t + (Number(p.cost) || 0), 0); }
       if (d.note != null) o.note = d.note;
+      if (d.inspectResult != null) o.inspectResult = d.inspectResult;
+      if (d.status === '報價待確認') { if (!(o.inspectResult || '').trim()) throw new Error('請填寫檢測結果'); if (!(o.items || []).length) throw new Error('請填寫報價項目與金額'); o.quoteAt = now(); o.quoteReply = ''; if (d.mailQuote && o.email) o.mailLog = `${now()} 已寄送（檢測報價）→ ${o.email}（模擬）\n` + (o.mailLog || ''); }
+      if (d.status && d.status !== o.status && o.status === '報價待確認') o.quoteReply = (d.status === '維修中' ? '同意維修' : '不維修') + '（' + now() + '）';
       if (d.status && d.status !== o.status) { if (d.status === '待取件' || d.status === '無法維修') { o.doneAt = now(); if (o.email) o.mailLog = `${now()} 已寄送（${d.status === '待取件' ? '完修通知' : '無法維修通知'}）→ ${o.email}（模擬）\n` + o.mailLog; } o.status = d.status; o.history.unshift(`${now()}｜${d.status}｜${s.name}`); }
       return { ok: true, repair: rpOut(o, need()) };
     }
