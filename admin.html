@@ -525,7 +525,7 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261207d"></script>
+<script src="shared.js?v=20261207e"></script>
 <script src="store.js?v=20261207d"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
@@ -1007,8 +1007,15 @@ function userDrawer(u, after) {
   if (withPay) $$('input[name=payType]', f).forEach(r => r.onchange = () => { $('#uSalL', f).textContent = r.value === '時薪' ? '時薪（NT$）' : '月薪（NT$）'; });
   $('#gen').onclick = () => { f.elements.password.value = genPw(); };
   const checks = () => $$('input[name=perm]', f);
-  $$('input[name=role]', f).forEach(r => r.onchange = () => { if (presets[r.value]) checks().forEach(c => { c.checked = presets[r.value].includes(c.value); }); });
+  const deny = me.managerDeny || ['hr_roster', 'hr_staff']; // 店長一律不能有：排班表、修改員工資料
+  const roleNow = () => (f.querySelector('input[name=role]:checked') || {}).value;
+  const lockMgr = () => { const mgr = roleNow() === '店長';
+    checks().forEach(c => { if (!deny.includes(c.value)) return; if (mgr) c.checked = false; c.disabled = mgr;
+      const l = c.closest('label'); l.style.opacity = mgr ? .45 : ''; l.title = mgr ? '店長不能有這個權限' : ''; }); };
+  $$('input[name=role]', f).forEach(r => r.onchange = () => { if (presets[r.value]) checks().forEach(c => { c.checked = presets[r.value].includes(c.value); }); lockMgr(); });
+  lockMgr();
   checks().forEach(c => c.onchange = () => {
+    if (roleNow() === '店長') return; // 店長多勾／少勾其他權限，角色仍是店長
     const sel = checks().filter(x => x.checked).map(x => x.value).sort().join();
     const hit = Object.keys(presets).find(r => [...presets[r]].sort().join() === sel) || '自訂';
     f.querySelector(`input[name=role][value="${hit}"]`).checked = true;

@@ -126,11 +126,13 @@ const BANKS = ['004 臺灣銀行', '005 土地銀行', '006 合作金庫', '007 
   '017 兆豐銀行', '700 中華郵政', '808 玉山銀行', '812 台新銀行', '822 中國信託', '807 永豐銀行', '803 聯邦銀行', '806 元大銀行', '810 星展銀行', '824 連線銀行', '826 樂天銀行'];
 
 function itemSummary(it) {
+  // 機況：線上估價帶過來的會寫在 issueNote（外觀、功能、電池）；沒有時改用外觀／功能欄位
+  const cond = it.issueNote || [it.appearance, (it.issues || []).join('、')].filter(Boolean).join('｜');
   const parts = {
     iPhone: [it.model, it.capacity, it.color, it.newOrUsed, it.appearance, (it.issues || []).join('、'), it.imei && 'IMEI ' + it.imei, it.issueNote && '補充：' + it.issueNote],
-    iPad: [it.model, it.connectivity, it.capacity, it.color, it.newOrUsed, it.issueNote],
-    Mac: [it.year, it.model, it.spec, it.newOrUsed, it.serial && 'S/N ' + it.serial],
-    '其他': [it.name],
+    iPad: [it.model, it.connectivity, it.capacity, it.color, it.newOrUsed, cond],
+    Mac: [it.year, it.model, it.spec, it.newOrUsed, it.serial && 'S/N ' + it.serial, cond],
+    '其他': [it.name, it.issueNote],
   }[it.category] || [];
   return parts.filter(Boolean).join('｜');
 }
