@@ -1205,7 +1205,7 @@ function openDrawer(id) {
 
       <div class="card">
         <h3>回收商品（${o.items.length}）</h3>
-        ${o.items.map((it, i) => `<div style="padding:10px 0;border-top:${i ? '1px solid var(--line)' : '0'}"><b>${i + 1}. ${esc(it.category)}・${esc(itemTitle(it))}</b><div class="small muted">${esc(itemSummary(it))}</div></div>`).join('') || `<div class="small" style="white-space:pre-line">${esc(o.itemsText)}</div>`}
+        ${o.items.map((it, i) => `<div style="padding:10px 0;border-top:${i ? '1px solid var(--line)' : '0'}"><b>${i + 1}. ${esc(it.category)}・${esc(itemTitle(it))}</b><div class="small" style="color:var(--ink);margin-top:3px;line-height:1.6">${esc(itemSummary(it))}</div></div>`).join('') || `<div class="small" style="white-space:pre-line">${esc(o.itemsText)}</div>`}
       </div>
 
       <div class="card">
