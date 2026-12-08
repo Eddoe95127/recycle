@@ -1164,11 +1164,11 @@ let stSaleTbl = null; // 建議售價表（全型號）快取
 const stSel = new Set(); // 勾選的庫存（批次作業）
 window.addEventListener('hashchange', () => { const b = document.getElementById('stBar'); if (b && !/^#stock/.test(location.hash)) { b.remove(); document.body.style.paddingBottom = ''; } }); // 離開庫存頁就收起操作列
 const byName = (a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true });
-/** 販售保固：iPhone 13 系列（含）以前 90 天，14 系列以後 365 天；iPad、Mac 90 天；Apple Watch 30 天；其他商品不顯示 */
+/** 販售保固：iPhone 13 系列（含）以前 90 天，14 系列以後 365 天；iPad、Mac 90 天；Apple Watch、AirPods 30 天；其他商品不顯示 */
 function warrantyDays(r) {
   const m = String(r.model || '');
   if (r.category === '平板' || r.category === '筆電' || /^iPad|Mac/i.test(m)) return 90;
-  if (/Apple Watch/i.test(m)) return 30;
+  if (/Apple Watch|AirPods/i.test(m)) return 30;
   if (!/^iPhone/i.test(m)) return 0;
   const n = (m.match(/^iPhone\s+(\d+)/i) || [])[1];
   if (n) return Number(n) <= 13 ? 90 : 365;
