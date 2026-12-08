@@ -126,6 +126,21 @@ async function intakePage(refresh) {
 /* ---------- 門市現金：剩餘現金（現金收購自動扣）；有「門市現金」權限的人可補入／取出 ---------- */
 let cashData = null;
 const canCash = () => P('create_intake') || P('edit_cash');
+/** 門市工作台：每一頁上方都顯示剩餘現金（點了到收購單列表看明細） */
+const cashStripInner = () => cashData && cashData.started && cashData.balance != null
+  ? `💵 門市現金剩餘 <b class="num" style="color:${cashData.balance < 0 ? 'var(--red,#e5484d)' : cashData.balance < 10000 ? '#b25e00' : 'inherit'}">${nt(cashData.balance)}</b>` : '';
+function cashStripHTML() {
+  if (!SHOP || !canCash()) return '';
+  if (!cashData) setTimeout(() => loadCash().then(updateCashStrip).catch(() => {}), 0);
+  const inner = cashStripInner();
+  return `<a class="card" id="cashStrip" href="#intake" style="display:${inner ? 'flex' : 'none'};align-items:center;gap:8px;padding:10px 16px;margin:0 0 12px;text-decoration:none;color:inherit;font-size:15px">${inner}<span class="sub" style="margin-left:auto">明細 ›</span></a>`;
+}
+function updateCashStrip() {
+  const el = $('#cashStrip'); if (!el) return;
+  const inner = cashStripInner();
+  el.style.display = inner ? 'flex' : 'none';
+  if (inner) el.innerHTML = inner + '<span class="sub" style="margin-left:auto">明細 ›</span>';
+}
 async function loadCash(force) {
   if (!cashData || force) cashData = await api('cashInfo');
   return cashData;
@@ -144,6 +159,7 @@ async function cashCard(force) {
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       ${c.canEdit ? '<button class="btn btn-dark btn-sm" data-cash="補入">＋ 補入現金</button><button class="btn btn-ghost btn-sm" data-cash="取出">－ 取出現金</button>' : ''}
       ${c.started ? '<button class="btn btn-ghost btn-sm" id="cashLog">明細</button>' : ''}</div></div>`;
+  updateCashStrip();
   $$('[data-cash]').forEach(b => b.onclick = () => cashAdjustDialog(b.dataset.cash));
   if ($('#cashLog')) $('#cashLog').onclick = cashLogDrawer;
 }
