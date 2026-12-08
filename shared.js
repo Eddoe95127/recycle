@@ -507,7 +507,9 @@ const isLoggedIn = () => MOCK ? mockLoggedIn : (!!auth.session || (liffReady && 
 function login(params) {
   if (MOCK) return;
   const url = new URL(location.href);
-  url.search = new URLSearchParams(params || {}).toString();
+  const q = new URLSearchParams(params || {});
+  if (url.searchParams.has('shop')) q.set('shop', '1'); // 門市工作台登入完要回到門市工作台
+  url.search = q.toString();
   url.hash = '';
   liff.login({ redirectUri: url.toString() });
 }

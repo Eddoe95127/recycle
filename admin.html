@@ -525,7 +525,7 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261207e"></script>
+<script src="shared.js?v=20261208a"></script>
 <script src="store.js?v=20261208a"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
@@ -638,7 +638,7 @@ let lineClick = false; // 剛按了「用 LINE 登入」
   if (!MOCK && q0.has('relogin')) { // 上一次從 LINE 回來沒接上：自動再登入一次（只試一次，網址帶 lr）
     try { await initLine(); if (!liff.isLoggedIn()) return login({ lr: '1', ...(q0.get('bind') ? { bind: q0.get('bind') } : {}) }); }
     catch (e) { lineLog('自動重新登入時 LINE 載入失敗：' + e.message); }
-    const keep = new URLSearchParams(); if (q0.get('bind')) keep.set('bind', q0.get('bind'));
+    const keep = new URLSearchParams(); if (q0.get('bind')) keep.set('bind', q0.get('bind')); if (SHOP) keep.set('shop', '1');
     history.replaceState(null, '', location.pathname + (keep.toString() ? '?' + keep : '') + location.hash);
     return start();
   }
@@ -654,15 +654,23 @@ let lineClick = false; // 剛按了「用 LINE 登入」
     if (!(liffReady && liff.isLoggedIn())) { // 沒接上（常見：手機回到不同分頁，LINE 的登入資料不見）→ 自動再登入一次，不用再按
       lineLog('LINE 回來沒登入成功' + (qs.has('lr') ? '（自動重試後仍失敗）' : '，自動重試') + '：' + (lineErr ? lineErr.message : 'isLoggedIn=false'));
       if (!qs.has('lr') && !/\bLine\//i.test(navigator.userAgent)) { // 用乾淨的網址重新載入，再自動登入 LINE（LINE 初始化失敗時不能直接叫它登入）
-        const u = new URLSearchParams({ lr: '1', relogin: '1' }); if (qs.get('bind')) u.set('bind', qs.get('bind'));
+        const u = new URLSearchParams({ lr: '1', relogin: '1' }); if (qs.get('bind')) u.set('bind', qs.get('bind')); if (SHOP) u.set('shop', '1');
         location.replace(location.pathname + '?' + u + location.hash); return;
       }
     }
-    const keep = new URLSearchParams(); if (qs.get('bind')) keep.set('bind', qs.get('bind')); // 綁定碼留給 start() 用，其他（code、state、lr…）清掉
+    const keep = new URLSearchParams(); if (qs.get('bind')) keep.set('bind', qs.get('bind')); if (SHOP) keep.set('shop', '1'); // 綁定碼留給 start() 用，其他（code、state、lr…）清掉
     history.replaceState(null, '', location.pathname + (keep.toString() ? '?' + keep : '') + location.hash);
   }
   start();
 })();
+/* 按了 LINE 登入又回到這頁（按返回、從 LINE 切回來、主畫面 App 關掉登入視窗）：按鈕恢復可以再按；LINE 已經登入好就直接進去 */
+function lineBtnBack() {
+  const b = $('#ownerBtn'); if (!b || !b.disabled || MOCK) return;
+  b.disabled = false; b.innerHTML = LINE_ICON + '用 LINE 登入';
+  if (!auth.session && liffReady && liff.isLoggedIn()) start();
+}
+window.addEventListener('pageshow', e => { if (e.persisted) lineBtnBack(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(lineBtnBack, 300); });
 /** 登入過程的問題記到後台執行記錄（不跳提示） */
 function lineLog(msg) { try { fetch(CFG.API_URL, { method: 'POST', body: JSON.stringify({ action: 'clientLog', msg: ['[LINE登入] ' + msg, 'v=' + appVer(), navigator.userAgent].join(' ｜ ') }) }).catch(() => {}); } catch (e) {} }
 window.addEventListener('hashchange', () => { if (me && me.isAdmin && !me.mustChange) route(); });
@@ -700,7 +708,9 @@ async function start() {
   if (!MOCK && liffReady && liff.isLoggedIn()) {
     const ss = k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
     if (!auth.session && ss('lineOwner') !== '1') { // 用 LINE 登入：已綁定的員工換成員工帳號登入
-      try { const r = await api('lineStaffLogin', { lineToken: liff.getAccessToken() }); if (r.session) auth.save(r); else if (r.owner) { try { sessionStorage.setItem('lineOwner', '1'); } catch (e) {} } if (r.me) loginMe = r.me; }
+      app.innerHTML = '<div class="card empty"><div class="spinner"></div>LINE 登入中，請稍候…</div>';
+      const lineIn = async () => { const r = await api('lineStaffLogin', { lineToken: liff.getAccessToken() }); if (r.session) auth.save(r); else if (r.owner) { try { sessionStorage.setItem('lineOwner', '1'); } catch (e) {} } if (r.me) loginMe = r.me; };
+      try { try { await lineIn(); } catch (e) { if (e.auth) throw e; lineLog('LINE 換員工帳號失敗，自動再試：' + e.message); await lineIn(); } }
       catch (e) {
         if (e.auth) { // LINE 登入過期：清掉舊的 LINE 登入；如果是剛按了按鈕，直接重新登入 LINE（不用再按一次）
           const clicked = lineClick; lineClick = false;
@@ -825,9 +835,9 @@ function staffLoginPage(denied) {
     try { sessionStorage.removeItem('lineOwner'); } catch (e) {}
     if (MOCK) { mockLoggedIn = true; try { localStorage.setItem('mockMe', ''); } catch (e) {} mockMe = ''; return start(); }
     b.disabled = true; b.innerHTML = LINE_ICON + '連線 LINE 中…'; $('#slErr').textContent = '';
-    if (!liffReady) { // LINE 還在載入：等它載完再繼續，不用再按一次
-      try { await initLine(); }
-      catch (e) { b.disabled = false; b.innerHTML = LINE_ICON + '用 LINE 登入'; $('#slErr').textContent = 'LINE 載入失敗，請確認網路後再按一次'; return; }
+    if (!liffReady) { // LINE 還在載入：等它載完再繼續，不用再按一次（最多等 15 秒）
+      try { await Promise.race([initLine(), new Promise((_, rej) => setTimeout(() => rej(new Error('逾時')), 15000))]); }
+      catch (e) { lineLog('按 LINE 登入時 LINE 載入失敗：' + e.message); b.disabled = false; b.innerHTML = LINE_ICON + '用 LINE 登入'; $('#slErr').textContent = 'LINE 連線太久沒有回應，請再按一次（或重新整理頁面）'; return; }
     }
     if (denied && liff.isLoggedIn() && !liff.isInClient()) liff.logout(); // 換一個 LINE 帳號
     if (liff.isLoggedIn()) { lineClick = true; return start(); }
