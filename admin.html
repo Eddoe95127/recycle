@@ -514,7 +514,7 @@
 <header class="nav">
   <div class="wrap">
     <a class="logo" href="admin.html"><span class="logo-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 5h3"/></svg></span><span id="shopName">iPhone收購中心</span><span class="tag">後台</span></a>
-    <div class="nav-right"><span id="who"></span><button class="btn btn-ghost btn-sm" id="refresh" hidden>↻ 更新資料</button><button class="btn btn-ghost btn-sm" id="reloadApp" title="重新載入整個系統，並更新到最新版本">🔄 重新整理</button><button class="link" id="logout" hidden onclick="logout()">登出</button></div>
+    <div class="nav-right"><span id="who"></span><button class="btn btn-ghost btn-sm" id="refresh" hidden style="display:none">↻ 更新資料</button><!-- 已合併到「🔄 重新整理」，保留元素讓各頁程式不用改 --><button class="btn btn-ghost btn-sm" id="reloadApp" title="重新載入整個系統，並更新到最新版本">🔄 重新整理</button><button class="link" id="logout" hidden onclick="logout()">登出</button></div>
   </div>
 </header>
 <div class="view-bar" id="viewBar" hidden></div>
@@ -526,7 +526,7 @@
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
 <script src="shared.js?v=20261208f"></script>
-<script src="store.js?v=20261208j"></script>
+<script src="store.js?v=20261208k"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
