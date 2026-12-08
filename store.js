@@ -381,8 +381,8 @@ const mailLines = o => String(o.mailLog || '').split('\n').filter(Boolean);
 function mailNote(o) {
   const l = mailLines(o)[0];
   if (!l) return '';
-  const ok = l.includes('已寄送');
-  return `<p class="small" style="margin:4px 0 0;color:${ok ? 'var(--ok, #1a7f37)' : 'var(--danger, #c9372c)'}">${ok ? '✉️ 收購單已寄到 ' + esc(o.email) : '⚠️ 收購單寄送失敗，可到收購單明細重新寄送'}</p>`;
+  const ok = l.includes('已寄送') || l.includes('排程寄送');
+  return `<p class="small" style="margin:4px 0 0;color:${ok ? 'var(--ok, #1a7f37)' : 'var(--danger, #c9372c)'}">${l.includes('排程寄送') ? '✉️ 收購單約 1 分鐘內會自動寄到 ' + esc(o.email) : ok ? '✉️ 收購單已寄到 ' + esc(o.email) : '⚠️ 收購單寄送失敗，可到收購單明細重新寄送'}</p>`;
 }
 function mailBox(o) {
   const log = mailLines(o);

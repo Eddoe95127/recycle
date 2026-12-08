@@ -300,7 +300,7 @@ function drawRepairDone() {
     <div style="font-size:44px">🔧</div><h2 class="card-title">維修單已建立</h2>
     <p class="num" style="font-size:22px;margin:6px 0">${esc(o.id)}</p>
     <p class="muted">${esc(o.customer)}・${esc(rpDev(o))}${o.quote ? `・報價 NT$ ${money(o.quote)}` : ''}</p>
-    ${o.email ? `<p class="small" style="color:${o.mailLog.includes('已寄送') ? 'var(--ok, #1a7f37)' : 'var(--danger, #c9372c)'}">${o.mailLog.includes('已寄送') ? '✉️ 維修單已寄到 ' + esc(o.email) : '⚠️ 維修單寄送失敗'}</p>` : ''}
+    ${o.email ? `<p class="small" style="color:${/已寄送|排程寄送/.test(o.mailLog) ? 'var(--ok, #1a7f37)' : 'var(--danger, #c9372c)'}">${o.mailLog.includes('排程寄送') ? '✉️ 維修單約 1 分鐘內會自動寄到 ' + esc(o.email) : o.mailLog.includes('已寄送') ? '✉️ 維修單已寄到 ' + esc(o.email) : '⚠️ 維修單寄送失敗'}</p>` : ''}
     <div style="display:grid;gap:10px;margin-top:18px">
       <button class="btn btn-dark btn-block" data-rpdf="drop">📄 檢視送修單（分享／列印）</button>
       <button class="btn btn-ghost btn-block" id="rpNext">＋ 下一位客人</button>

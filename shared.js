@@ -1044,7 +1044,7 @@ async function mockApiInner(action, d) {
         return { ...it, _m: undefined, _open: undefined, base, deductions, price: Math.max(0, base - deductions.reduce((s, x) => s + x.amount, 0)), photos: it.photos.map(save) }; });
       const o = { id, createdAt: now(), staff: s.name, seller: d.seller, phone: d.phone, payment: d.payment, bank: d.bank || '', account: d.account || '', period: d.payment === '轉帳' ? d.period : '', payDate: d.payDate || '',
         total: items.reduce((t, it) => t + it.price, 0), remit: d.payment === '轉帳' ? '待匯款' : '', remitAt: '', remitBy: '', verified: true, noticeAt: d.idPhotos.length ? d.noticeAt : '',
-        terms: '2026-11-21 門市收購條款 v1', items, idPhotos: d.idPhotos.map(save), sellerSign: d.trade ? '' : save(d.sellerSign), trade: !!d.trade, staffSign: d.staffSign ? save(d.staffSign) : '', staffUser: s.username || '老闆（LINE）', proofs: [], email: (d.email || '').toLowerCase(), mailLog: d.email ? `${now()} 已寄送 → ${(d.email || '').toLowerCase()}（模擬）` : '' };
+        terms: '2026-11-21 門市收購條款 v1', items, idPhotos: d.idPhotos.map(save), sellerSign: d.trade ? '' : save(d.sellerSign), trade: !!d.trade, staffSign: d.staffSign ? save(d.staffSign) : '', staffUser: s.username || '老闆（LINE）', proofs: [], email: (d.email || '').toLowerCase(), mailLog: d.email ? `${now()} 排程寄送 → ${(d.email || '').toLowerCase()}（模擬）` : '' };
       mockIntakes.push(o);
       items.forEach((it, i) => mockStock.push({ ...(t => t ? { suggestCash: t.cash, suggestCard: t.card, suggestMode: 'auto', suggestAt: now(), suggestBy: '依型號帶入' } : {})(mkSaleFor(it)), sku: id + '-' + (i + 1), source: '門市', ref: id, inAt: o.createdAt, category: it.category, model: it.model, capacity: it.capacity, color: it.color, serial: it.serial, notes: it.notes, cost: it.price, status: '整理中', warehouse: d.warehouse, battery: it.battery || '', cycles: it.cycles || '', box: it.box || '', saleDate: '', channel: '', salePrice: '', updatedAt: o.createdAt, updatedBy: s.name, photos: it.photos }));
       return { ok: true, intake: inOut(o, s) };
@@ -1065,7 +1065,7 @@ async function mockApiInner(action, d) {
       const o = { id, createdAt: now(), staff: s.name, status: '待維修', customer: d.customer, phone: d.phone, email: d.email || '', category: d.category, model: d.model, capacity: d.capacity || '', color: d.color || '',
         serial: d.serial || '', issue: d.issue, condition: d.condition || '', items, quote: items.reduce((t, x) => t + x.amount, 0), inspect: !!d.inspect, inspectFee: Number(d.inspectFee) || 0, parts: [], partsCost: 0, fee: null, payment: '', paid: d.paid === '已付款' ? '已付款' : '未付款', promise: d.promise || '',
         doneAt: '', pickupAt: '', pickupBy: '', warrantyEnd: '', note: d.note || '', history: [`${now()}｜待維修（收件）｜${s.name}`], photos: (d.photos || []).map(save), dropSign: save(d.dropSign), pickSign: '',
-        mailLog: d.email ? `${now()} 已寄送（收件）→ ${d.email}（模擬）` : '', masked: {} };
+        mailLog: d.email ? `${now()} 排程寄送（收件）→ ${d.email}（模擬）` : '', masked: {} };
       mockRepairs.push(o);
       return { ok: true, repair: rpOut(o, need()) };
     }
