@@ -115,20 +115,20 @@ async function intakePage(refresh) {
       <div class="stat" style="--c:#0A84FF"><div class="n num">${todays.length}</div><div class="l">今日收購單</div></div>
       ${P('view_cost') ? `<div class="stat" style="--c:#30D158"><div class="n num">${nt(todays.reduce((t, o) => t + (o.total || 0), 0))}</div><div class="l">今日收購金額</div></div>` : ''}
       <div class="stat" style="--c:#FF9F0A"><div class="n num">${intakes.filter(o => o.remit === '待匯款').length}</div><div class="l">待匯款</div></div>
+      ${canCash() ? '<div class="stat" id="cashBox" style="--c:#8e8e93;grid-column:span 2"><div class="n num" style="font-size:22px;color:var(--muted)">…</div><div class="l">💵 門市收購現金（剩餘）</div></div>' : ''}
     </div>
-    ${canCash() ? '<div id="cashBox"></div>' : ''}
     <div id="inTbl"></div>`;
   $('#inQ').oninput = e => { inQuery = e.target.value; drawIntakeTable(); };
   drawIntakeTable();
   if (canCash()) cashCard(refresh);
 }
 
-/* ---------- 門市現金：剩餘現金（現金收購自動扣）；有「門市現金」權限的人可補入／取出 ---------- */
+/* ---------- 門市收購現金：剩餘現金（現金收購自動扣）；有「門市收購現金」權限的人可補入／取出 ---------- */
 let cashData = null;
 const canCash = () => P('create_intake') || P('edit_cash');
 /** 門市工作台：每一頁上方都顯示剩餘現金（點了到收購單列表看明細） */
 const cashStripInner = () => cashData && cashData.started && cashData.balance != null
-  ? `💵 門市現金剩餘 <b class="num" style="color:${cashData.balance < 0 ? 'var(--red,#e5484d)' : cashData.balance < 10000 ? '#b25e00' : 'inherit'}">${nt(cashData.balance)}</b>` : '';
+  ? `💵 門市收購現金剩餘 <b class="num" style="color:${cashData.balance < 0 ? 'var(--red,#e5484d)' : cashData.balance < 10000 ? '#b25e00' : 'inherit'}">${nt(cashData.balance)}</b>` : '';
 function cashStripHTML() {
   if (!SHOP || !canCash()) return '';
   if (!cashData) setTimeout(() => loadCash().then(updateCashStrip).catch(() => {}), 0);
@@ -147,18 +147,16 @@ async function loadCash(force) {
 }
 async function cashCard(force) {
   const box = $('#cashBox'); if (!box) return;
-  if (!cashData || force) box.innerHTML = '<div class="card cash-card"><span class="muted small">門市現金載入中…</span></div>';
-  try { await loadCash(force); } catch (e) { if (e.auth) return start(); box.innerHTML = `<div class="card cash-card"><span class="err">${esc(e.message)}</span></div>`; return; }
+  try { await loadCash(force); } catch (e) { if (e.auth) return start(); box.innerHTML = `<div class="l err">${esc(e.message)}</div>`; return; }
   if (!$('#cashBox')) return;
   const c = cashData, low = c.started && c.balance != null && c.balance < 10000;
-  $('#cashBox').innerHTML = `<div class="card cash-card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-    <div style="flex:1;min-width:180px"><div class="small muted">💵 門市現金（剩餘）</div>
-      ${c.started ? `<div class="num" style="font-size:28px;font-weight:700;color:${c.balance < 0 ? 'var(--red,#e5484d)' : low ? '#b25e00' : 'inherit'}">${nt(c.balance)}</div>
-        <div class="small muted">現金收購會自動從這裡扣除${c.balance < 0 ? '・<b style="color:var(--red,#e5484d)">已經是負數，請補入現金</b>' : low ? '・剩不多了' : ''}</div>`
-        : `<div class="small" style="margin-top:4px">${c.canEdit ? '還沒開始記錄：先按「補入現金」輸入目前門市放的現金' : '管理員還沒設定門市現金'}</div>`}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      ${c.canEdit ? '<button class="btn btn-dark btn-sm" data-cash="補入">＋ 補入現金</button><button class="btn btn-ghost btn-sm" data-cash="取出">－ 取出現金</button>' : ''}
-      ${c.started ? '<button class="btn btn-ghost btn-sm" id="cashLog">明細</button>' : ''}</div></div>`;
+  const col = !c.started ? 'var(--muted)' : c.balance < 0 ? 'var(--red,#e5484d)' : low ? '#b25e00' : 'inherit';
+  $('#cashBox').style.setProperty('--c', !c.started ? '#8e8e93' : c.balance < 0 ? '#e5484d' : low ? '#FF9F0A' : '#34C759');
+  $('#cashBox').innerHTML = `<div class="n num" style="color:${col}${c.started ? '' : ';font-size:18px'}">${c.started ? nt(c.balance) : '尚未設定'}</div>
+    <div class="l">💵 門市收購現金（剩餘）${c.started && c.balance < 0 ? '・請補入現金' : ''}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      ${c.canEdit ? '<button class="btn btn-dark btn-sm" data-cash="補入">＋ 補入</button><button class="btn btn-ghost btn-sm" data-cash="取出">－ 取出</button>' : ''}
+      ${c.started ? '<button class="btn btn-ghost btn-sm" id="cashLog">明細</button>' : ''}</div>`;
   updateCashStrip();
   $$('[data-cash]').forEach(b => b.onclick = () => cashAdjustDialog(b.dataset.cash));
   if ($('#cashLog')) $('#cashLog').onclick = cashLogDrawer;
@@ -187,7 +185,7 @@ function cashAdjustDialog(type) {
 }
 function cashLogDrawer() {
   const d = $('#drawer'), c = cashData; d.classList.remove('wide');
-  d.innerHTML = `<div class="d-head"><b>門市現金明細</b><button class="d-close" aria-label="關閉">✕</button></div>
+  d.innerHTML = `<div class="d-head"><b>門市收購現金明細</b><button class="d-close" aria-label="關閉">✕</button></div>
     <div class="d-body"><div class="card"><div class="price-row"><span>目前剩餘</span><b class="num">${nt(c.balance)}</b></div>
       <p class="small muted" style="margin:6px 0 0">從 ${esc(String(c.started).slice(0, 16))} 開始記錄</p></div>
       <div class="card"><table class="table"><thead><tr><th>時間</th><th>項目</th><th style="text-align:right">金額</th></tr></thead><tbody>
@@ -584,7 +582,7 @@ function stepItems() {
       <div class="grid2">${fld(dr.trade ? '同行店家／聯絡人 *' : '出售人姓名 *', 'seller', dr.seller, `autocomplete="off" ${dr.trade ? 'placeholder="例：○○通訊 王先生"' : ''}`)}${fld('聯絡電話', 'phone', dr.phone, 'type="tel" inputmode="tel" placeholder="選填"')}</div>
       ${fld('電子信箱', 'email', dr.email, 'type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="選填，填寫後收購單完成會自動寄給客人"')}
       <div class="field"><span>付款方式 *</span><div class="chips">${['現金', '轉帳'].map(p => `<label class="chip"><input type="radio" name="pay" value="${p}" ${dr.payment === p ? 'checked' : ''}><span>${p}</span></label>`).join('')}</div></div>
-      ${dr.payment === '現金' && cashData && cashData.started && cashData.balance != null ? `<p class="small" style="margin:-6px 0 12px;${cashData.balance < sumDraft() ? 'color:var(--red,#e5484d)' : ''}">💵 門市現金剩餘 <b>${nt(cashData.balance)}</b>${cashData.balance < sumDraft() ? `，不夠支付這張的 ${nt(sumDraft())}` : ''}</p>` : ''}
+      ${dr.payment === '現金' && cashData && cashData.started && cashData.balance != null ? `<p class="small" style="margin:-6px 0 12px;${cashData.balance < sumDraft() ? 'color:var(--red,#e5484d)' : ''}">💵 門市收購現金剩餘 <b>${nt(cashData.balance)}</b>${cashData.balance < sumDraft() ? `，不夠支付這張的 ${nt(sumDraft())}` : ''}</p>` : ''}
       ${dr.payment === '轉帳' ? `<div class="grid2">
         ${pickField('收款銀行 *', 'data-k="bank"', dr.bank, IN_BANKS, dr._mbank, '例：700 中華郵政')}
         ${fld('收款帳號 *', 'account', dr.account, 'inputmode="numeric" autocomplete="off"')}
