@@ -567,10 +567,9 @@ function renderBook() {
       <p class="card-sub">同意報價後款項會匯入此帳戶。現在不想填也可以，確認報價時再填。</p>
       <label class="field"><span>銀行</span><input class="input" name="bankName" value="${esc(b.bankName)}" list="banks" placeholder="例：822 中國信託"><datalist id="banks">${BANKS.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
       <div class="grid2">
-        <label class="field"><span>分行</span><input class="input" name="bankBranch" value="${esc(b.bankBranch)}" placeholder="例：永和分行"></label>
         <label class="field"><span>戶名</span><input class="input" name="bankHolder" value="${esc(b.bankHolder)}" placeholder="需與回收者同名"></label>
+        <label class="field"><span>帳號</span><input class="input" name="bankAccount" value="${esc(b.bankAccount)}" inputmode="numeric" maxlength="30"></label>
       </div>
-      <label class="field" style="margin-bottom:0"><span>帳號</span><input class="input" name="bankAccount" value="${esc(b.bankAccount)}" inputmode="numeric" maxlength="30"></label>
     </div>`;
   } else {
     const c = draft.contact, b = draft.bank;
@@ -820,8 +819,7 @@ async function renderDetail(id) {
 function drawDetail(o) {
   const c = statusColor(o.status);
   const bankForm = `<label class="field"><span>銀行<em>*</em></span><input class="input" id="bName" list="banks2" placeholder="例：822 中國信託"><datalist id="banks2">${BANKS.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
-    <div class="grid2"><label class="field"><span>分行</span><input class="input" id="bBranch"></label><label class="field"><span>戶名<em>*</em></span><input class="input" id="bHolder" placeholder="需與回收者同名"></label></div>
-    <label class="field"><span>帳號<em>*</em></span><input class="input" id="bAcc" inputmode="numeric"></label>`;
+    <div class="grid2"><label class="field"><span>戶名<em>*</em></span><input class="input" id="bHolder" placeholder="需與回收者同名"></label><label class="field"><span>帳號<em>*</em></span><input class="input" id="bAcc" inputmode="numeric"></label></div>`;
   app.innerHTML = `<div class="narrow rise" style="padding-top:20px">
     <button class="link" onclick="go('orders')">‹ 我的訂單</button>
     <div class="status-hero" style="--c:${c};margin-top:10px">
@@ -907,7 +905,7 @@ function drawDetail(o) {
     $('#accept').onclick = async () => {
       let bank = null;
       if (!o.hasBank) {
-        bank = { bankName: $('#bName').value.trim(), bankBranch: $('#bBranch').value.trim(), bankHolder: $('#bHolder').value.trim(), bankAccount: $('#bAcc').value.trim() };
+        bank = { bankName: $('#bName').value.trim(), bankHolder: $('#bHolder').value.trim(), bankAccount: $('#bAcc').value.trim() };
         if (!bank.bankName || !bank.bankHolder || !/^\d[\d-]{5,}$/.test(bank.bankAccount)) { $('#qerr').textContent = '請完整填寫銀行、戶名、帳號'; return; }
       }
       const idNo = $('#idNo').value.trim().toUpperCase();
