@@ -126,20 +126,20 @@ async function intakePage(refresh) {
 /* ---------- 門市收購現金：剩餘現金（現金收購自動扣）；有「門市收購現金」權限的人可補入／取出 ---------- */
 let cashData = null;
 const canCash = () => P('create_intake') || P('edit_cash');
-/** 門市工作台：每一頁上方都顯示剩餘現金（點了到收購單列表看明細） */
+/** 門市工作台：每一頁上方都顯示剩餘現金（只顯示，不能補入／取出） */
 const cashStripInner = () => cashData && cashData.started && cashData.balance != null
   ? `💵 門市收購現金剩餘 <b class="num" style="color:${cashData.balance < 0 ? 'var(--red,#e5484d)' : cashData.balance < 10000 ? '#b25e00' : 'inherit'}">${nt(cashData.balance)}</b>` : '';
 function cashStripHTML() {
   if (!SHOP || !canCash()) return '';
   if (!cashData) setTimeout(() => loadCash().then(updateCashStrip).catch(() => {}), 0);
   const inner = cashStripInner();
-  return `<a class="card" id="cashStrip" href="#intake" style="display:${inner ? 'flex' : 'none'};align-items:center;gap:8px;padding:10px 16px;margin:0 0 12px;text-decoration:none;color:inherit;font-size:15px">${inner}<span class="sub" style="margin-left:auto">明細 ›</span></a>`;
+  return `<div class="card" id="cashStrip" style="display:${inner ? 'flex' : 'none'};align-items:center;gap:8px;padding:10px 16px;margin:0 0 12px;font-size:15px">${inner}</div>`;
 }
 function updateCashStrip() {
   const el = $('#cashStrip'); if (!el) return;
   const inner = cashStripInner();
   el.style.display = inner ? 'flex' : 'none';
-  if (inner) el.innerHTML = inner + '<span class="sub" style="margin-left:auto">明細 ›</span>';
+  if (inner) el.innerHTML = inner;
 }
 async function loadCash(force) {
   if (!cashData || force) cashData = await api('cashInfo');
@@ -154,9 +154,9 @@ async function cashCard(force) {
   $('#cashBox').style.setProperty('--c', !c.started ? '#8e8e93' : c.balance < 0 ? '#e5484d' : low ? '#FF9F0A' : '#34C759');
   $('#cashBox').innerHTML = `<div class="n num" style="color:${col}${c.started ? '' : ';font-size:18px'}">${c.started ? nt(c.balance) : '尚未設定'}</div>
     <div class="l">💵 門市收購現金（剩餘）${c.started && c.balance < 0 ? '・請補入現金' : ''}</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+    ${SHOP ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
       ${c.canEdit ? '<button class="btn btn-dark btn-sm" data-cash="補入">＋ 補入</button><button class="btn btn-ghost btn-sm" data-cash="取出">－ 取出</button>' : ''}
-      ${c.started ? '<button class="btn btn-ghost btn-sm" id="cashLog">明細</button>' : ''}</div>`;
+      ${c.started ? '<button class="btn btn-ghost btn-sm" id="cashLog">明細</button>' : ''}</div>`}`;
   updateCashStrip();
   $$('[data-cash]').forEach(b => b.onclick = () => cashAdjustDialog(b.dataset.cash));
   if ($('#cashLog')) $('#cashLog').onclick = cashLogDrawer;
