@@ -1045,7 +1045,7 @@ async function mockApiInner(action, d) {
       const day = now().slice(2, 10).replace(/-/g, ''), id = 'RP' + day + String(mockRepairs.length + 1).padStart(3, '0');
       const items = (d.items || []).map(x => ({ name: x.name, amount: Number(x.amount) || 0, warranty: Number(x.warranty) || 0 }));
       const o = { id, createdAt: now(), staff: s.name, status: '待維修', customer: d.customer, phone: d.phone, email: d.email || '', category: d.category, model: d.model, capacity: d.capacity || '', color: d.color || '',
-        serial: d.serial || '', issue: d.issue, condition: d.condition || '', items, quote: items.reduce((t, x) => t + x.amount, 0), inspect: !!d.inspect, inspectFee: Number(d.inspectFee) || 0, parts: [], partsCost: 0, fee: null, payment: '', promise: d.promise || '',
+        serial: d.serial || '', issue: d.issue, condition: d.condition || '', items, quote: items.reduce((t, x) => t + x.amount, 0), inspect: !!d.inspect, inspectFee: Number(d.inspectFee) || 0, parts: [], partsCost: 0, fee: null, payment: '', paid: d.paid === '已付款' ? '已付款' : '未付款', promise: d.promise || '',
         doneAt: '', pickupAt: '', pickupBy: '', warrantyEnd: '', note: d.note || '', history: [`${now()}｜待維修（收件）｜${s.name}`], photos: (d.photos || []).map(save), dropSign: save(d.dropSign), pickSign: '',
         mailLog: d.email ? `${now()} 已寄送（收件）→ ${d.email}（模擬）` : '', masked: {} };
       mockRepairs.push(o);
@@ -1061,6 +1061,7 @@ async function mockApiInner(action, d) {
       if (d.parts) { o.parts = d.parts; o.partsCost = d.parts.reduce((t, p) => t + (Number(p.cost) || 0), 0); }
       if (d.note != null) o.note = d.note;
       if (d.inspectResult != null) o.inspectResult = d.inspectResult;
+      if (['已付款', '未付款'].includes(d.paid)) { const was = o.paid || (o.status === '已取件' ? '已付款' : '未付款'); if (was !== d.paid) { addAudit(s, '維修單', o.id, '修改', [{ f: '客戶付款', a: was, b: d.paid }], ''); o.history.unshift(`${now()}｜客戶${d.paid}｜${s.name}`); } o.paid = d.paid; }
       if (d.status === '報價待確認') { if (!(o.inspectResult || '').trim()) throw new Error('請填寫檢測結果'); if (!(o.items || []).length) throw new Error('請填寫報價項目與金額'); o.quoteAt = now(); o.quoteReply = ''; if (d.mailQuote && o.email) o.mailLog = `${now()} 已寄送（檢測報價）→ ${o.email}（模擬）\n` + (o.mailLog || ''); }
       if (d.status && d.status !== o.status && o.status === '報價待確認') o.quoteReply = (d.status === '維修中' ? '同意維修' : '不維修') + '（' + now() + '）';
       if (d.status && d.status !== o.status) { if (d.status === '待取件' || d.status === '無法維修') { o.doneAt = now(); if (o.email) o.mailLog = `${now()} 已寄送（${d.status === '待取件' ? '完修通知' : '無法維修通知'}）→ ${o.email}（模擬）\n` + o.mailLog; } o.status = d.status; o.history.unshift(`${now()}｜${d.status}｜${s.name}`); }
@@ -1073,7 +1074,7 @@ async function mockApiInner(action, d) {
       const max = Math.max(0, ...o.items.map(x => Number(x.warranty) || 0));
       const t = new Date(); t.setDate(t.getDate() + max);
       o.warrantyEnd = max ? t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0') : '';
-      o.fee = Number(d.fee) || 0; o.payment = o.fee ? d.payment : ''; o.pickupAt = now(); o.pickupBy = s.name; o.doneAt = o.doneAt || o.pickupAt; o.status = '已取件';
+      o.fee = Number(d.fee) || 0; o.payment = o.fee ? d.payment : ''; o.paid = d.paid === '未付款' ? '未付款' : '已付款'; o.pickupAt = now(); o.pickupBy = s.name; o.doneAt = o.doneAt || o.pickupAt; o.status = '已取件';
       const k = 'rk' + Date.now(); mockPhotos[k] = d.pickSign; o.pickSign = k; o.history.unshift(`${now()}｜已取件｜${s.name}`);
       if (o.email) o.mailLog = `${now()} 已寄送（取件保固）→ ${o.email}（模擬）\n` + o.mailLog;
       return { ok: true, repair: rpOut(o, need()) };
