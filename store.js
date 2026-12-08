@@ -1164,6 +1164,14 @@ let stSaleTbl = null; // 建議售價表（全型號）快取
 const stSel = new Set(); // 勾選的庫存（批次作業）
 window.addEventListener('hashchange', () => { const b = document.getElementById('stBar'); if (b && !/^#stock/.test(location.hash)) { b.remove(); document.body.style.paddingBottom = ''; } }); // 離開庫存頁就收起操作列
 const byName = (a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true });
+/** 販售保固：iPhone 13 系列（含）以前 90 天，14 系列以後 365 天；其他商品不顯示 */
+function warrantyDays(r) {
+  const m = String(r.model || '');
+  if (!/^iPhone/i.test(m)) return 0;
+  const n = (m.match(/^iPhone\s+(\d+)/i) || [])[1];
+  if (n) return Number(n) <= 13 ? 90 : 365;
+  return /Air|Duo|Fold/i.test(m) ? 365 : 90; // 沒有數字：iPhone Air／Duo 是新機；SE、X、XR、XS 是舊機
+}
 /* ---------- 型號排序：類別（手機→平板→筆電→其他），同類別由低型號到高型號 ---------- */
 const ST_CAT_ORDER = ['手機', '平板', '筆電', '其他 3C', '其他商品'];
 const IPAD_ORDER = (() => { // 一般 iPad → mini → Air → Pro，各系列由舊到新
@@ -1292,13 +1300,14 @@ function drawStock() {
   const sold = list.some(r => r.status === '已售出'), prof = sold && showProfit(); // 有已售出的：多「銷售價格」「銷售毛利」兩欄
   const sgT = sold ? ' class="hide-t"' : ''; // 有已售出（多兩欄）：平板省掉建議售價欄，在庫篩選時照常顯示
   const saleP = r => r.salePrice != null && r.salePrice !== '' ? Number(r.salePrice) : null;
-  $('#stTbl').innerHTML = list.length ? `<table class="table ${sold ? 'st-sold' : ''}"><thead><tr>${bat ? `<th class="st-ck"><input type="checkbox" id="stAll" ${allOn ? 'checked' : ''} aria-label="全選"></th>` : ''}<th>商品</th><th class="c">電池健康度</th><th class="hide-m hide-t">IMEI／序號</th><th class="hide-m hide-t">狀況／備註</th><th class="c">原盒</th>${stockCost() ? '<th class="hide-m">成本</th>' : ''}<th${sgT}>建議售價</th>${sold ? '<th>銷售價格</th>' : ''}${prof ? '<th>銷售毛利</th>' : ''}<th>狀態</th></tr></thead><tbody>
+  $('#stTbl').innerHTML = list.length ? `<table class="table ${sold ? 'st-sold' : ''}"><thead><tr>${bat ? `<th class="st-ck"><input type="checkbox" id="stAll" ${allOn ? 'checked' : ''} aria-label="全選"></th>` : ''}<th>商品</th><th class="c">電池健康度</th><th class="hide-m hide-t">IMEI／序號</th><th class="hide-m hide-t">狀況／備註</th><th class="c">原盒</th>${stockCost() ? '<th class="hide-m">成本</th>' : ''}<th class="c${sold ? ' hide-t' : ''}">保固</th><th${sgT}>建議售價</th>${sold ? '<th>銷售價格</th>' : ''}${prof ? '<th>銷售毛利</th>' : ''}<th>狀態</th></tr></thead><tbody>
     ${list.map(r => `<tr data-sku="${esc(r.sku)}" class="${stSel.has(r.sku) ? 'sel' : ''}">${bat ? `<td class="st-ck"><input type="checkbox" data-ck="${esc(r.sku)}" ${stSel.has(r.sku) ? 'checked' : ''} aria-label="勾選"></td>` : ''}<td class="st-prod"><b>${esc(r.model)}</b>${r.capacity ? ` <b>${esc(r.capacity)}</b>` : ''}${r.color ? ' ' + colorTag(r.color) : ''}<div class="sub" style="white-space:nowrap">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}</div></td>
       <td class="c num"><span class="m-lbl sub">電池健康度 </span>${r.battery ? `<b>${esc(r.battery)}%</b>` : '<span class="sub">—</span>'}${r.cycles ? `<div class="sub">循環 ${esc(r.cycles)} 次</div>` : ''}</td>
       <td class="num sub hide-m hide-t">${esc(r.serial || '—')}</td>
       <td class="hide-m hide-t ${r.notes ? '' : 'sub'}" style="max-width:220px;white-space:normal">${r.notes ? `<b style="color:#1d1d1f">${esc(r.notes)}</b>` : '—'}</td>
       <td class="c"><span class="m-lbl sub">原盒 </span>${boxTag(r.box)}</td>
       ${stockCost() ? `<td class="num hide-m" style="white-space:nowrap">${nt(costOf(r))}${r.prepCost ? `<div class="sub">含整理 ${nt(r.prepCost)}</div>` : ''}</td>` : ''}
+      <td class="c ${sold ? 'hide-t' : ''}" style="white-space:nowrap">${(w => w ? `<span class="m-lbl sub">保固 </span><b>${w} 天</b>` : '<span class="sub">—</span>')(warrantyDays(r))}</td>
       <td class="${sold ? 'hide-t' : ''} ${r.status === '已售出' ? 'hide-m' : ''}">${r.status === '已售出' ? '<span class="sub">—</span>' : suggestHTML(r)}</td>
       ${sold ? `<td class="num ${r.status === '已售出' ? '' : 'hide-m'}" style="white-space:nowrap">${r.status === '已售出' && saleP(r) != null ? `<span class="m-lbl sub">銷售價格 </span><b>${nt(saleP(r))}</b>` : '<span class="sub">—</span>'}</td>` : ''}
       ${prof ? `<td class="num ${r.status === '已售出' ? '' : 'hide-m'}" style="white-space:nowrap">${r.status === '已售出' && saleP(r) != null ? (p => `<span class="m-lbl sub">銷售毛利 </span><b style="color:${p < 0 ? 'var(--red, #e5484d)' : '#2f7a46'}">${nt(p)}</b>`)(saleP(r) - costOf(r)) : '<span class="sub">—</span>'}</td>` : ''}
