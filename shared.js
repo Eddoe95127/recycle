@@ -661,8 +661,8 @@ mockDB.find(o => o.id === 'AR261115002').report = {
 
 { const r = mockDB.find(o => o.id === 'AR261115002').report; r.sent = { ...JSON.parse(JSON.stringify(r)), sentAt: r.updatedAt }; }
 // 預覽用員工帳號（密碼都是 password123）
-const MOCK_PERMS = { view_contact: '查看客戶電話、Email、地址', view_id: '查看身分證字號與照片', view_bank: '查看匯款帳戶', edit_shipping: '處理物流（安排取件、已取件、到店、寄回）', edit_report: '填寫檢測報告、上傳照片、送出報價', edit_payment: '匯款作業（宅配標記已付款、門市標記已匯款與上傳截圖）', edit_any: '任意修改宅配訂單狀態（含取消）', edit_order: '修改宅配訂單客戶資料（姓名、聯絡、地址、匯款帳戶，會留下操作紀錄）', delete_order: '刪除宅配訂單（需填原因，會留下紀錄）', manage_users: '管理員工帳號與權限', hr_manage: '人資管理（審核請假／加班／補打卡、出勤總表、補登打卡）', hr_roster: '排班表（排全員班表、設定班別選項）', hr_staff: '修改員工資料（到職日、固定班別、基本資料）', hr_settings: '打卡設定（門市打卡位置與範圍、上下班時間等規則）', payroll: '薪資（設定薪資、計算與確認每月薪資單，可看所有人薪資）', create_intake: '門市收購登記（建立收購單、列印收購聯）', edit_intake: '修改門市收購單（出售人、付款、商品資料，會留下修改紀錄）', delete_intake: '刪除門市收購單（需填原因，會留下紀錄）', view_cost: '查看收購金額與成本', view_profit: '查看毛利（庫存「本月毛利」、報表的銷售／維修毛利）', edit_stock: '管理庫存（改庫存狀態、登記銷售、匯出盤點）', edit_prices: '維護線上估價表（價格與扣款規則）', repair: '門市維修作業（建立維修單、更新進度、取件與保固查詢）', edit_repair: '修改維修單基本資料（客戶、裝置、故障，會留下修改紀錄）', delete_repair: '刪除維修單（需填原因，會留下紀錄）' };
-const MOCK_PRESETS = { '店長': Object.keys(MOCK_PERMS).filter(k => !['manage_users', 'view_profit', 'hr_roster', 'hr_staff', 'hr_settings'].includes(k)), '檢測人員': ['edit_report'], '物流客服': ['view_contact', 'edit_shipping'], '會計': ['view_id', 'view_bank', 'edit_payment', 'view_cost'], '門市店員': ['create_intake', 'repair'], '維修技師': ['repair'] };
+const MOCK_PERMS = { view_contact: '查看客戶電話、Email、地址', view_id: '查看身分證字號與照片', view_bank: '查看匯款帳戶', edit_shipping: '處理物流（安排取件、已取件、到店、寄回）', edit_report: '填寫檢測報告、上傳照片、送出報價', edit_payment: '匯款作業（宅配標記已付款、門市標記已匯款與上傳截圖）', edit_any: '任意修改宅配訂單狀態（含取消）', edit_order: '修改宅配訂單客戶資料（姓名、聯絡、地址、匯款帳戶，會留下操作紀錄）', delete_order: '刪除宅配訂單（需填原因，會留下紀錄）', manage_users: '管理員工帳號與權限', hr_manage: '人資管理（審核請假／加班／補打卡、出勤總表、補登打卡）', hr_roster: '排班表（排全員班表、設定班別選項）', hr_staff: '修改員工資料（到職日、固定班別、基本資料）', hr_settings: '打卡設定（門市打卡位置與範圍、上下班時間等規則）', payroll: '薪資（設定薪資、計算與確認每月薪資單，可看所有人薪資）', create_intake: '門市收購登記（建立收購單、列印收購聯）', edit_cash: '門市現金（補入、取出門市收購用的現金）', edit_intake: '修改門市收購單（出售人、付款、商品資料，會留下修改紀錄）', delete_intake: '刪除門市收購單（需填原因，會留下紀錄）', view_cost: '查看收購金額與成本', view_profit: '查看毛利（庫存「本月毛利」、報表的銷售／維修毛利）', edit_stock: '管理庫存（改庫存狀態、登記銷售、匯出盤點）', edit_prices: '維護線上估價表（價格與扣款規則）', repair: '門市維修作業（建立維修單、更新進度、取件與保固查詢）', edit_repair: '修改維修單基本資料（客戶、裝置、故障，會留下修改紀錄）', delete_repair: '刪除維修單（需填原因，會留下紀錄）' };
+const MOCK_PRESETS = { '店長': Object.keys(MOCK_PERMS).filter(k => !['manage_users', 'view_profit', 'hr_roster', 'hr_staff', 'hr_settings', 'edit_cash'].includes(k)), '檢測人員': ['edit_report'], '物流客服': ['view_contact', 'edit_shipping'], '會計': ['view_id', 'view_bank', 'edit_payment', 'view_cost'], '門市店員': ['create_intake', 'repair'], '維修技師': ['repair'] };
 const mockUsers = [
   { username: 'tech1', name: '阿傑', role: '檢測人員', perms: MOCK_PRESETS['檢測人員'], enabled: true, mustChange: false, createdAt: '2026-11-20 10:00', lastLogin: '2026-11-21 09:12', pw: 'password123' },
   { username: 'ship1', name: '小美', role: '物流客服', perms: MOCK_PRESETS['物流客服'], enabled: true, mustChange: false, createdAt: '2026-11-20 10:01', lastLogin: '', pw: 'password123' },
@@ -692,6 +692,7 @@ let mockOwnerLogin = null, mockOwnerName = '老闆', mockPriceLog = [], mockRepa
 const mkKey = (m, c) => (String(m || '') + '|' + String(c || '')).toLowerCase().replace(/\s+/g, '');
 const mkCard = c => c ? Math.ceil(c * (1 + mockFee / 100) / 10) * 10 : 0;
 const mkSaleFor = r => { const t = mockSale.find(x => mkKey(x.model, x.capacity) === mkKey(r.model, r.capacity)); return t ? { cash: t.cash, card: t.card || mkCard(t.cash) } : null; };
+const mockCash = [];
 const mockIntakes = [], mockStock = [
   { sku: 'AR261112001-1', source: '宅配', ref: 'AR261112001', inAt: '2026-11-15 11:00', category: '手機', model: 'iPhone 15 Pro', capacity: '256GB', color: '原色鈦金屬', serial: '356789012345678', notes: '外觀 A', cost: 18800, status: '已售出', saleDate: '2026-11-18', channel: '蝦皮', salePrice: 21500, updatedAt: '2026-11-18 14:00', updatedBy: '老闆', photos: [] },
 ];
@@ -699,7 +700,8 @@ const mockIntakes = [], mockStock = [
 // 預覽模式：前台與後台共用同一份假資料（存在這台電腦的瀏覽器裡，網址加 &reset=1 可重置）
 if (MOCK) {
   try {
-    if (new URLSearchParams(location.search).has('reset')) { ['mockDB', 'mockPhotos', 'mockUsers', 'mockMe', 'mockIntakes', 'mockStock', 'mockRepairs'].forEach(k => localStorage.removeItem(k)); }
+    if (new URLSearchParams(location.search).has('reset')) { ['mockDB', 'mockPhotos', 'mockUsers', 'mockMe', 'mockIntakes', 'mockStock', 'mockRepairs', 'mockCash'].forEach(k => localStorage.removeItem(k)); }
+    const mc = JSON.parse(localStorage.getItem('mockCash') || 'null'); if (mc) mockCash.splice(0, mockCash.length, ...mc);
     const mr = JSON.parse(localStorage.getItem('mockRepairs') || 'null'); if (mr) mockRepairs.splice(0, mockRepairs.length, ...mr);
     const mi = JSON.parse(localStorage.getItem('mockIntakes') || 'null'); if (mi) mockIntakes.splice(0, mockIntakes.length, ...mi);
     const ms = JSON.parse(localStorage.getItem('mockStock') || 'null'); if (ms) mockStock.splice(0, mockStock.length, ...ms);
@@ -719,6 +721,7 @@ function mockPersist() {
     localStorage.setItem('mockIntakes', JSON.stringify(mockIntakes));
     localStorage.setItem('mockStock', JSON.stringify(mockStock));
     localStorage.setItem('mockRepairs', JSON.stringify(mockRepairs));
+    localStorage.setItem('mockCash', JSON.stringify(mockCash));
     localStorage.setItem('mockPhotos', JSON.stringify(Object.fromEntries(Object.entries(mockPhotos).filter(([k]) => !k.startsWith('demo')))));
   } catch (e) {}
 }
@@ -962,6 +965,21 @@ async function mockApiInner(action, d) {
     case 'adminSavePrices': { const s0 = need('edit_prices'); { const k = r => r.category + '｜' + (r.model + ' ' + r.capacity).trim(), om = {}; mockPrices.forEach(r => { om[k(r)] = r; }); let n = 0;
         d.rows.forEach(r => { const o = om[k(r)]; [['price', '最高收購價'], ['newPrice', '全新價']].forEach(([f, l]) => { const a = String(o ? o[f] || '' : ''), b = String(Number(String(r[f] || '').replace(/[^\d]/g, '')) || ''); if (a !== b) { n++; mockPriceLog.unshift({ at: now(), by: s0.name, type: '收購價', key: k(r), field: o ? l : '新增', before: a, after: b }); } }); }); d._n = n; }
       mockPrices = d.rows.filter(r => r.model).map(r => ({ ...r, price: Number(String(r.price).replace(/[^\d]/g, '')) || 0 })); if (d.rules) Object.assign(mockPriceRules, d.rules); return { ok: true, rows: mockPrices, rules: mockPriceRules, changed: d._n }; }
+    case 'cashInfo': case 'cashAdjust': {
+      const s = need(action === 'cashAdjust' ? 'edit_cash' : undefined);
+      if (!s.perms.includes('create_intake') && !s.perms.includes('edit_cash')) throw new Error('您沒有這項權限');
+      if (action === 'cashAdjust') {
+        if (!(Number(d.amount) > 0)) throw new Error('請填寫金額');
+        if (d.type === '取出' && !d.note) throw new Error('取出現金請填寫原因');
+        mockCash.push({ at: now() + ':00', by: s.name, type: d.type, amount: Number(d.amount), note: d.note || '' });
+      }
+      if (!mockCash.length) return { ok: true, started: false, balance: 0, entries: [], canEdit: s.perms.includes('edit_cash') };
+      const start = mockCash.reduce((m, x) => x.at < m ? x.at : m, mockCash[0].at);
+      const entries = mockCash.map(x => ({ ...x, amount: (x.type === '取出' ? -1 : 1) * x.amount }))
+        .concat(mockIntakes.filter(o => !o.deletedAt && o.payment === '現金' && o.createdAt >= start.slice(0, 16)).map(o => ({ at: o.createdAt, by: o.staff, type: '收購支出', amount: -(Number(o.total) || 0), note: o.id + '・' + o.seller })))
+        .sort((a, b) => a.at < b.at ? 1 : -1);
+      return { ok: true, started: start, balance: entries.reduce((t, x) => t + x.amount, 0), entries, canEdit: s.perms.includes('edit_cash') };
+    }
     case 'intakeList': { const s = need(); if (!storeOk(s)) throw new Error('您沒有這項權限'); return { ok: true, intakes: mockIntakes.filter(o => !o.deletedAt).reverse().map(o => inOut(o, s)) }; }
     case 'intakeEdit': {
       const s = need('edit_intake'), o = mockIntakes.find(x => x.id === d.id && !x.deletedAt), f = d.fields || {};

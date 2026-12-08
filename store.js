@@ -116,9 +116,70 @@ async function intakePage(refresh) {
       ${P('view_cost') ? `<div class="stat" style="--c:#30D158"><div class="n num">${nt(todays.reduce((t, o) => t + (o.total || 0), 0))}</div><div class="l">今日收購金額</div></div>` : ''}
       <div class="stat" style="--c:#FF9F0A"><div class="n num">${intakes.filter(o => o.remit === '待匯款').length}</div><div class="l">待匯款</div></div>
     </div>
+    ${canCash() ? '<div id="cashBox"></div>' : ''}
     <div id="inTbl"></div>`;
   $('#inQ').oninput = e => { inQuery = e.target.value; drawIntakeTable(); };
   drawIntakeTable();
+  if (canCash()) cashCard(refresh);
+}
+
+/* ---------- 門市現金：剩餘現金（現金收購自動扣）；有「門市現金」權限的人可補入／取出 ---------- */
+let cashData = null;
+const canCash = () => P('create_intake') || P('edit_cash');
+async function loadCash(force) {
+  if (!cashData || force) cashData = await api('cashInfo');
+  return cashData;
+}
+async function cashCard(force) {
+  const box = $('#cashBox'); if (!box) return;
+  if (!cashData || force) box.innerHTML = '<div class="card cash-card"><span class="muted small">門市現金載入中…</span></div>';
+  try { await loadCash(force); } catch (e) { if (e.auth) return start(); box.innerHTML = `<div class="card cash-card"><span class="err">${esc(e.message)}</span></div>`; return; }
+  if (!$('#cashBox')) return;
+  const c = cashData, low = c.started && c.balance != null && c.balance < 10000;
+  $('#cashBox').innerHTML = `<div class="card cash-card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <div style="flex:1;min-width:180px"><div class="small muted">💵 門市現金（剩餘）</div>
+      ${c.started ? `<div class="num" style="font-size:28px;font-weight:700;color:${c.balance < 0 ? 'var(--red,#e5484d)' : low ? '#b25e00' : 'inherit'}">${nt(c.balance)}</div>
+        <div class="small muted">現金收購會自動從這裡扣除${c.balance < 0 ? '・<b style="color:var(--red,#e5484d)">已經是負數，請補入現金</b>' : low ? '・剩不多了' : ''}</div>`
+        : `<div class="small" style="margin-top:4px">${c.canEdit ? '還沒開始記錄：先按「補入現金」輸入目前門市放的現金' : '管理員還沒設定門市現金'}</div>`}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${c.canEdit ? '<button class="btn btn-dark btn-sm" data-cash="補入">＋ 補入現金</button><button class="btn btn-ghost btn-sm" data-cash="取出">－ 取出現金</button>' : ''}
+      ${c.started ? '<button class="btn btn-ghost btn-sm" id="cashLog">明細</button>' : ''}</div></div>`;
+  $$('[data-cash]').forEach(b => b.onclick = () => cashAdjustDialog(b.dataset.cash));
+  if ($('#cashLog')) $('#cashLog').onclick = cashLogDrawer;
+}
+function cashAdjustDialog(type) {
+  const d = $('#drawer'); d.classList.remove('wide');
+  d.innerHTML = `<div class="d-head"><b>${type === '補入' ? '＋ 補入現金' : '－ 取出現金'}</b><button class="d-close" aria-label="關閉">✕</button></div>
+    <div class="d-body"><div class="card">
+      ${cashData && cashData.started ? `<p class="small muted" style="margin:0 0 10px">目前剩餘 <b>${nt(cashData.balance)}</b></p>` : ''}
+      <label class="field"><span>金額（NT$）*</span><input class="input num" id="cashAmt" inputmode="numeric" placeholder="例：50000"></label>
+      <label class="field"><span>${type === '取出' ? '原因 *' : '備註'}</span><input class="input" id="cashNote" placeholder="${type === '取出' ? '例：繳回公司、找零' : '例：今日備用金'}"></label>
+      <p class="err" id="cashErr"></p>
+      <button class="btn btn-dark btn-block" id="cashDo">確認${type}</button></div></div>`;
+  d.classList.add('show'); $('#scrim').classList.add('show');
+  $('.d-close', d).onclick = closeDrawer;
+  setTimeout(() => $('#cashAmt').focus(), 50);
+  $('#cashDo').onclick = async () => {
+    const btn = $('#cashDo'), amount = numv($('#cashAmt').value), note = $('#cashNote').value.trim(), perr = m => { $('#cashErr').textContent = m; };
+    if (!(amount > 0)) return perr('請填寫金額');
+    if (type === '取出' && !note) return perr('取出現金請填寫原因');
+    if (!(await ask(`${type}現金 NT$ ${money(amount)}？${note ? '\n' + note : ''}`, '確定' + type))) return;
+    btn.disabled = true;
+    try { cashData = await api('cashAdjust', { type, amount, note }); closeDrawer(); toast(`已${type}現金 NT$ ${money(amount)}，剩餘 ${nt(cashData.balance)}`); cashCard(); }
+    catch (x) { if (x.auth) return start(); perr(x.message); btn.disabled = false; }
+  };
+}
+function cashLogDrawer() {
+  const d = $('#drawer'), c = cashData; d.classList.remove('wide');
+  d.innerHTML = `<div class="d-head"><b>門市現金明細</b><button class="d-close" aria-label="關閉">✕</button></div>
+    <div class="d-body"><div class="card"><div class="price-row"><span>目前剩餘</span><b class="num">${nt(c.balance)}</b></div>
+      <p class="small muted" style="margin:6px 0 0">從 ${esc(String(c.started).slice(0, 16))} 開始記錄</p></div>
+      <div class="card"><table class="table"><thead><tr><th>時間</th><th>項目</th><th style="text-align:right">金額</th></tr></thead><tbody>
+      ${c.entries.map(x => `<tr><td class="sub" style="white-space:nowrap">${esc(x.at.slice(5, 16))}</td><td><b>${esc(x.type)}</b>${x.note ? ` <span class="sub">${esc(x.note)}</span>` : ''}<div class="sub">${esc(x.by)}</div></td>
+        <td class="num" style="text-align:right;white-space:nowrap;color:${x.amount < 0 ? 'var(--red,#e5484d)' : '#2f7a46'}">${x.amount < 0 ? '－' : '＋'}${money(Math.abs(x.amount))}</td></tr>`).join('')}
+      </tbody></table></div></div>`;
+  d.classList.add('show'); $('#scrim').classList.add('show');
+  $('.d-close', d).onclick = closeDrawer;
 }
 function drawIntakeTable() {
   const q = inQuery.trim().toLowerCase(), qp = q.replace(/\D/g, '');
@@ -183,7 +244,7 @@ function intakeDrawer(o) {
     const reason = await askReason(`刪除收購單 ${o.id}（${o.seller}）？\n\n庫存中的商品會一併移除，並留下刪除紀錄。`, '確定刪除');
     if (!reason) return;
     try {
-      await api('intakeDelete', { id: o.id, reason });
+      await api('intakeDelete', { id: o.id, reason }); cashData = null;
       intakes = intakes.filter(x => x.id !== o.id); stockCache = null; rpData = null; // 統計、報表、庫存都重新計算
       closeDrawer(); toast('已刪除收購單 ' + o.id);
       if (location.hash === '#intake') intakePage(); else if (location.hash === '#remit' && $('#rmTbl')) drawRemitTable();
@@ -262,7 +323,7 @@ function intakeEdit(o) {
     $$('[data-ei]', d).forEach(el => { items[+el.dataset.ei][el.dataset.k] = el.value.trim(); });
     btn.disabled = true; btn.textContent = '儲存中…';
     try {
-      const r = await api('intakeEdit', { id: o.id, fields, items, reason: $('#efReason', d).value.trim() });
+      const r = await api('intakeEdit', { id: o.id, fields, items, reason: $('#efReason', d).value.trim() }); cashData = null;
       pdfCacheClear(o.id);
       const i = intakes.findIndex(x => x.id === o.id); if (i >= 0) intakes[i] = r.intake;
       stockCache = null; rpData = null; toast('已儲存修改');
@@ -507,6 +568,7 @@ function stepItems() {
       <div class="grid2">${fld(dr.trade ? '同行店家／聯絡人 *' : '出售人姓名 *', 'seller', dr.seller, `autocomplete="off" ${dr.trade ? 'placeholder="例：○○通訊 王先生"' : ''}`)}${fld('聯絡電話', 'phone', dr.phone, 'type="tel" inputmode="tel" placeholder="選填"')}</div>
       ${fld('電子信箱', 'email', dr.email, 'type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="選填，填寫後收購單完成會自動寄給客人"')}
       <div class="field"><span>付款方式 *</span><div class="chips">${['現金', '轉帳'].map(p => `<label class="chip"><input type="radio" name="pay" value="${p}" ${dr.payment === p ? 'checked' : ''}><span>${p}</span></label>`).join('')}</div></div>
+      ${dr.payment === '現金' && cashData && cashData.started && cashData.balance != null ? `<p class="small" style="margin:-6px 0 12px;${cashData.balance < sumDraft() ? 'color:var(--red,#e5484d)' : ''}">💵 門市現金剩餘 <b>${nt(cashData.balance)}</b>${cashData.balance < sumDraft() ? `，不夠支付這張的 ${nt(sumDraft())}` : ''}</p>` : ''}
       ${dr.payment === '轉帳' ? `<div class="grid2">
         ${pickField('收款銀行 *', 'data-k="bank"', dr.bank, IN_BANKS, dr._mbank, '例：700 中華郵政')}
         ${fld('收款帳號 *', 'account', dr.account, 'inputmode="numeric" autocomplete="off"')}
@@ -589,7 +651,7 @@ function bindForm() {
     dr['_m' + k] = other; dr[k] = other ? '' : el.value; drawForm();
     if (other) $(`input[data-k="${k}"][data-manual]`)?.focus();
   });
-  $$('input[name=pay]', body).forEach(r => r.onchange = () => { dr.payment = r.value; drawForm(); });
+  $$('input[name=pay]', body).forEach(r => r.onchange = () => { dr.payment = r.value; drawForm(); if (r.value === '現金' && canCash() && !cashData) loadCash().then(() => { if (dr && dr.payment === '現金') drawForm(); }).catch(() => {}); });
   $$('input[name=inWh]', body).forEach(r => r.onchange = () => { dr.warehouse = r.value; saveWh(r.value); err(); });
   $$('[data-i]', body).forEach(card => {
     const it = dr.items[+card.dataset.i];
@@ -722,7 +784,7 @@ async function submitIntake(err) {
     drDone = r.intake;
     drDone._local = { items: dr.items.map(it => it.photos), ids, sellerSign: dr.sellerSign, staffSign: dr.staffSign };
     intakes.unshift(r.intake);
-    stockCache = null;
+    stockCache = null; cashData = null;
     drawForm();
   } catch (e) {
     if (e.auth) return start();
