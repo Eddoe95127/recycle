@@ -525,6 +525,17 @@ let GUEST_TOKEN = null;
 /** 檢閱視角（後台）：{ label, role, perms }；只能看，修改資料的動作一律擋下 */
 const VIEW_READS = ['adminWhoami', 'adminList', 'getOrder', 'listOrders', 'photo', 'adminUsers', 'intakeList', 'stockList', 'repairList', 'auditList', 'adminPrices', 'repairPrices', 'priceLog', 'saleTable', 'hrMe', 'hrMyPayslip', 'hrRequests', 'hrAttendance', 'hrStaff', 'hrSettings', 'hrRoster', 'payrollList'];
 let VIEW_AS = null;
+/* ---------- 照片先在背景上傳：拍完就傳，送出單據時只送檔案代號，按儲存不用等照片 ---------- */
+const stageMap = new Map();
+function stagePhoto(dataUrl) {
+  if (!dataUrl || !String(dataUrl).startsWith('data:image') || stageMap.has(dataUrl)) return;
+  stageMap.set(dataUrl, api('stagePhoto', { dataUrl }).then(r => r.fileId || '').catch(() => ''));
+}
+/** 送出前：已上傳好的照片換成代號（還在傳的最多等 25 秒），沒傳成功的照舊整張送 */
+function stagedList(list) {
+  const wait = p => Promise.race([p, new Promise(r => setTimeout(() => r(''), 25000))]);
+  return Promise.all((list || []).map(async u => { const p = stageMap.get(u); const id = p ? await wait(p) : ''; return id ? 'stg:' + id : u; }));
+}
 async function api(action, data = {}) {
   if (VIEW_AS && action !== 'adminWhoami' && !NO_AUTH.includes(action)) {
     if (!VIEW_READS.includes(action)) throw new Error('檢閱視角只能看，不能修改資料；請先按上方「結束檢閱」');
@@ -1032,6 +1043,7 @@ async function mockApiInner(action, d) {
       if (!['manage_users', 'edit_intake', 'delete_intake', 'edit_repair', 'delete_repair', 'edit_order', 'delete_order'].some(p => s.perms.includes(p))) throw new Error('您沒有這項權限');
       return { ok: true, logs: [...mockAudit].reverse().map(r => auditOut(r, s)) };
     }
+    case 'stagePhoto': { need(); const k = 'sk' + Date.now() + Math.random().toString(36).slice(2, 6); mockPhotos[k] = d.dataUrl; return { ok: true, fileId: k }; }
     case 'intakeCreate': {
       const s = need('create_intake');
       if (!d.seller) throw new Error('請填寫出售人姓名');
@@ -1039,7 +1051,7 @@ async function mockApiInner(action, d) {
       if (!d.trade && !d.sellerSign) throw new Error('請出售人完成簽名');
       if (!WAREHOUSES.includes(d.warehouse)) throw new Error('請選擇入庫倉庫（總倉或永和門市）');
       const day = now().slice(2, 10).replace(/-/g, ''), id = 'IN' + day + String(mockIntakes.length + 1).padStart(3, '0');
-      const save = (u) => { const k = 'mk' + Date.now() + Math.random().toString(36).slice(2, 6); mockPhotos[k] = u; return k; };
+      const save = (u) => { if (/^stg:/.test(u)) return u.slice(4); const k = 'mk' + Date.now() + Math.random().toString(36).slice(2, 6); mockPhotos[k] = u; return k; };
       const items = d.items.map(it => { const base = Number(it.base) || Number(it.price) || 0, deductions = (it.deductions || []).filter(x => x.reason || x.amount).map(x => ({ reason: x.reason, amount: Number(x.amount) || 0 }));
         return { ...it, _m: undefined, _open: undefined, base, deductions, price: Math.max(0, base - deductions.reduce((s, x) => s + x.amount, 0)), photos: it.photos.map(save) }; });
       const o = { id, createdAt: now(), staff: s.name, seller: d.seller, phone: d.phone, payment: d.payment, bank: d.bank || '', account: d.account || '', period: d.payment === '轉帳' ? d.period : '', payDate: d.payDate || '',
@@ -1059,7 +1071,7 @@ async function mockApiInner(action, d) {
       const s = need('repair');
       if (!d.customer) throw new Error('請填寫客戶姓名');
       if (!d.dropSign) throw new Error('請客人完成送修簽名');
-      const save = (u) => { const k = 'rk' + Date.now() + Math.random().toString(36).slice(2, 6); mockPhotos[k] = u; return k; };
+      const save = (u) => { if (/^stg:/.test(u)) return u.slice(4); const k = 'rk' + Date.now() + Math.random().toString(36).slice(2, 6); mockPhotos[k] = u; return k; };
       const day = now().slice(2, 10).replace(/-/g, ''), id = 'RP' + day + String(mockRepairs.length + 1).padStart(3, '0');
       const items = (d.items || []).map(x => ({ name: x.name, amount: Number(x.amount) || 0, warranty: Number(x.warranty) || 0 }));
       const o = { id, createdAt: now(), staff: s.name, status: '待維修', customer: d.customer, phone: d.phone, email: d.email || '', category: d.category, model: d.model, capacity: d.capacity || '', color: d.color || '',

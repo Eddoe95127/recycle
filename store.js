@@ -731,7 +731,7 @@ function bindForm() {
     $$('[data-photo-add]', card).forEach(inp => inp.onchange = async () => {
       const files = [...inp.files].slice(0, 8 - it.photos.length);
       err('處理照片中…', false);
-      for (const f of files) { try { it.photos.push(await resizeImage(f, 1280, 0.8)); } catch (e) { toast(e.message); } }
+      for (const f of files) { try { const u = await resizeImage(f, 1280, 0.8); it.photos.push(u); stagePhoto(u); } catch (e) { toast(e.message); } }
       err(); drawForm();
     });
     const scan = $('[data-scan]', card);
@@ -744,7 +744,7 @@ function bindForm() {
   if ($('#verifiedOk')) $('#verifiedOk').onchange = e => { dr.verified = e.target.checked; };
   $$('[data-delid]', body).forEach(b => b.onclick = () => { dr.idPhotos[+b.dataset.delid] = ''; drawForm(); });
   $$('[data-id-slot]', body).forEach(inp => inp.onchange = async () => { // 正面＝第 1 張、反面＝第 2 張
-    try { dr.idPhotos[+inp.dataset.idSlot] = await watermarkImage(inp.files[0], 1400); } catch (e) { toast(e.message); } drawForm();
+    try { const u = await watermarkImage(inp.files[0], 1400); dr.idPhotos[+inp.dataset.idSlot] = u; stagePhoto(u); } catch (e) { toast(e.message); } drawForm();
   });
   if ($('#agreeOk')) $('#agreeOk').onchange = e => { dr.agreed = e.target.checked; };
   $$('[data-sig]', body).forEach(c => sigPad(c, dr[c.dataset.sig], url => { dr[c.dataset.sig] = url; }));
@@ -793,8 +793,9 @@ async function submitIntake(err) {
   const btn = $('#inNext'); btn.disabled = true; btn.textContent = '上傳中，請勿關閉…';
   try {
     const items = dr.items.map(({ _m, _est, _estSel, _open, ...it }) => ({ ...it, deductions: (it.deductions || []).map(({ _other, _auto, ...d }) => d) }));
+    for (const it of items) it.photos = await stagedList(it.photos); // 已在背景上傳的照片只送代號
     const ids = dr.trade ? [] : [dr.idPhotos[0], dr.idPhotos[1]].filter(Boolean);
-    const r = await api('intakeCreate', { ...dr, items, idPhotos: ids, account: dr.account.replace(/[\s-]/g, '') });
+    const r = await api('intakeCreate', { ...dr, items, idPhotos: await stagedList(ids), account: dr.account.replace(/[\s-]/g, '') });
     drDone = r.intake;
     drDone._local = { items: dr.items.map(it => it.photos), ids, sellerSign: dr.sellerSign, staffSign: dr.staffSign };
     intakes.unshift(r.intake);

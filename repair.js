@@ -256,7 +256,7 @@ function bindRepairForm() {
   $$('[data-rph]').forEach(inp => inp.onchange = async () => {
     const files = [...inp.files].slice(0, 8 - rp.photos.length);
     err('處理照片中…', false);
-    for (const f of files) { try { rp.photos.push(await resizeImage(f, 1280, 0.8)); } catch (e) { toast(e.message); } }
+    for (const f of files) { try { const u = await resizeImage(f, 1280, 0.8); rp.photos.push(u); stagePhoto(u); } catch (e) { toast(e.message); } }
     err(); drawRepairForm();
   });
   bindItemsEditor($('[data-items="f"]'), rp.items, drawRepairForm);
@@ -284,7 +284,7 @@ async function submitRepair(err) {
   try {
     const { _m, items, ...data } = rp;
     data.inspectFee = rp.inspect ? numv(rp.inspectFee) : 0;
-    const r = await api('repairCreate', { ...data, phone: normPhone(rp.phone), email: rp.email.trim(), items: cleanItems(items) });
+    const r = await api('repairCreate', { ...data, photos: await stagedList(rp.photos), phone: normPhone(rp.phone), email: rp.email.trim(), items: cleanItems(items) });
     photoCache[r.repair.dropSign] = rp.dropSign;
     r.repair.photos.forEach((id, j) => { if (rp.photos[j]) photoCache[id] = rp.photos[j]; });
     repairs.unshift(r.repair); rpDone = r.repair; rp = null;
