@@ -525,7 +525,7 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261208h"></script>
+<script src="shared.js?v=20261209a"></script>
 <script src="store.js?v=20261208m"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
@@ -868,7 +868,7 @@ function accountPage() {
       <p class="small muted" style="margin:-4px 0 12px">設定後，除了 LINE，也可以在登入畫面輸入帳號密碼登入（一樣是老闆、全部權限）。${me.ownerLogin ? `<br>目前帳號：<b class="num">${esc(me.ownerLogin)}</b>` : '<br>目前<b>尚未設定</b>。'}</p>
       <form id="ownForm" autocomplete="off" onsubmit="return false">
         <label class="field"><span>登入帳號</span><input class="input num" name="username" value="${esc(me.ownerLogin || '')}" placeholder="例：boss" autocapitalize="off" spellcheck="false" autocomplete="username"></label>
-        <label class="field"><span>${me.ownerLogin ? '新密碼（只改帳號可留空）' : '密碼（至少 6 個字）'}</span><input class="input" type="password" name="password" autocomplete="new-password"></label>
+        <label class="field"><span>${me.ownerLogin ? '新密碼（只改帳號可留空）' : '密碼（至少 8 個字）'}</span><input class="input" type="password" name="password" autocomplete="new-password"></label>
         <label class="field"><span>再輸入一次密碼</span><input class="input" type="password" name="password2" autocomplete="new-password"></label>
         <p class="err" id="ownErr" style="margin:0 0 8px"></p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-dark" id="ownSave">${me.ownerLogin ? '儲存變更' : '設定帳號密碼'}</button>${me.ownerLogin ? '<button type="button" class="btn btn-ghost" id="ownOff">停用帳密登入</button>' : ''}</div>
@@ -926,7 +926,7 @@ function mountPassword(box, forced) {
     ${forced ? '<p class="muted small" style="margin:4px 0 16px">老闆給的是暫時密碼，改成只有您知道的密碼後才能開始使用。</p>' : ''}
     <form id="pwForm">
       <label class="field"><span>目前的密碼</span><input class="input" name="old" type="password" autocomplete="current-password" required></label>
-      <label class="field"><span>新密碼</span><input class="input" name="np" type="password" autocomplete="new-password" required></label>
+      <label class="field"><span>新密碼（至少 8 個字）</span><input class="input" name="np" type="password" autocomplete="new-password" required></label>
       <label class="field"><span>再輸入一次新密碼</span><input class="input" name="np2" type="password" autocomplete="new-password" required></label>
       <div class="err" id="pwErr"></div>
       <button class="btn btn-dark ${forced ? 'btn-block' : ''}" id="pwBtn">更新密碼</button>
@@ -985,7 +985,7 @@ function userDrawer(u, after) {
           <label class="field"><span>登入帳號</span><input class="input num" name="username" value="${esc(u.username)}" ${isNew ? '' : 'readonly'} placeholder="例：tech1" autocapitalize="off" spellcheck="false"></label>
           <label class="field"><span>顯示名稱</span><input class="input" name="name" value="${esc(u.name)}" placeholder="例：阿傑"></label>
         </div>
-        <label class="field"><span>${isNew ? '初始密碼' : '重設密碼（不改請留空）'}</span>
+        <label class="field"><span>${isNew ? '初始密碼（至少 8 個字）' : '重設密碼（不改請留空，至少 8 個字）'}</span>
           <div style="display:flex;gap:8px"><input class="input num" name="password" value="${isNew ? genPw() : ''}" placeholder="${isNew ? '' : '輸入新密碼才會重設'}" style="flex:1"><button type="button" class="btn btn-ghost btn-sm" id="gen">隨機產生</button></div>
           <small class="muted">員工第一次登入（或被重設後）會被要求改成自己的密碼</small></label>
         <label class="check"><input type="checkbox" name="enabled" ${u.enabled ? 'checked' : ''}> 啟用帳號 <span class="small muted">（取消勾選＝立刻無法使用）</span></label>

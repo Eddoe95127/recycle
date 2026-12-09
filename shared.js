@@ -815,7 +815,7 @@ async function mockApiInner(action, d) {
       if (!/^[a-z0-9_.-]{3,30}$/.test(username)) throw new Error('帳號只能用英文小寫、數字、. _ -，長度 3–30');
       if (mockUsers.some(x => x.username === username)) throw new Error('這個帳號已經有員工在用，請換一個');
       if (!mockOwnerLogin && !d.password) throw new Error('請設定密碼');
-      if (d.password && d.password.length < 6) throw new Error('密碼至少 6 個字');
+      if (d.password && d.password.length < 8) throw new Error('密碼至少 8 個字');
       mockOwnerLogin = { username, pw: d.password || mockOwnerLogin.pw }; return { ok: true, username };
     }
     case 'staffChangePassword': {
@@ -823,6 +823,7 @@ async function mockApiInner(action, d) {
       if (!u) throw new Error('老闆帳號使用 LINE／Google 登入，不需要密碼');
       if (u.pw !== d.oldPassword) throw new Error('目前的密碼不正確');
       if (!String(d.newPassword || '')) throw new Error('請輸入新密碼');
+      if (String(d.newPassword).length < 8) throw new Error('密碼至少 8 個字');
       if (d.newPassword === d.oldPassword) throw new Error('新密碼不能和舊密碼相同');
       u.pw = d.newPassword; u.mustChange = false;
       return { ok: true, session: 'mock', user: { name: u.name, via: 'Staff' } };
