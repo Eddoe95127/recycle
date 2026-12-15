@@ -1370,10 +1370,13 @@ async function drawSalePrices() {
     </tbody></table><p class="small muted" style="margin:8px 4px">共 ${models.length} 個型號、${rows.length} 個規格・刷卡價＝現金價＋${esc(fee)}% 手續費（有另外設定的照設定）${P('edit_stock') ? '・要修改請到 <a href="#prices">價格管理</a>' : ''}</p>`
     : `<div class="card empty">${q ? '找不到符合的型號' : '建議售價表還沒有資料'}</div>`;
 }
+/** 明細排序：最新的在最上面。已售出看銷售日期，其他（在庫、整理中）看入庫時間 */
+const stTimeOf = r => r.status === '已售出' ? [String(r.saleDate || '').slice(0, 10), String(r.updatedAt || '')] : [String(r.inAt || '').slice(0, 10), String(r.inAt || '')];
+const stByTime = (a, b) => { const x = stTimeOf(a), y = stTimeOf(b); return y[0].localeCompare(x[0]) || y[1].localeCompare(x[1]) || String(b.sku).localeCompare(String(a.sku)); };
 function drawStock() {
   if (stView === 'model') return drawModelSummary();
   if (stView === 'price') return drawSalePrices();
-  const list = stockVisible(), bat = P('edit_stock');
+  const list = stockVisible().sort(stByTime), bat = P('edit_stock');
   [...stSel].forEach(k => { if (!list.some(r => r.sku === k)) stSel.delete(k); }); // 篩選後看不到的就不算勾選
   const allOn = bat && list.length && list.every(r => stSel.has(r.sku));
   const sold = list.some(r => r.status === '已售出'), prof = sold && showProfit(); // 有已售出的：多「銷售價格」「銷售毛利」兩欄
