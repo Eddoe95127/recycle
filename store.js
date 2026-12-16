@@ -838,14 +838,20 @@ function sigPad(canvas, existing, onChange) {
   if (existing) { const img = new Image(); img.onload = () => g.drawImage(img, 0, 0); img.src = existing; }
   let drawing = false, last = null, inked = !!existing;
   const pos = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height]; };
-  canvas.onpointerdown = e => { drawing = true; last = pos(e); canvas.setPointerCapture(e.pointerId); e.preventDefault(); };
+  const unselect = () => { try { window.getSelection().removeAllRanges(); } catch (x) {} };
+  const stop = e => { if (e.cancelable) e.preventDefault(); };
+  // iPad／手機：按住或手指滑動時不要選取文字、不要跳出放大鏡或選單
+  canvas.addEventListener('touchstart', stop, { passive: false });
+  canvas.addEventListener('touchmove', stop, { passive: false });
+  canvas.oncontextmenu = canvas.onselectstart = stop;
+  canvas.onpointerdown = e => { drawing = true; last = pos(e); canvas.setPointerCapture(e.pointerId); e.preventDefault(); document.body.classList.add('signing'); unselect(); };
   canvas.onpointermove = e => {
     if (!drawing) return;
     const p = pos(e);
     g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(p[0], p[1]); g.stroke();
     last = p; inked = true;
   };
-  canvas.onpointerup = canvas.onpointercancel = () => { if (drawing && inked) onChange(canvas.toDataURL('image/png')); drawing = false; };
+  canvas.onpointerup = canvas.onpointercancel = () => { if (drawing && inked) onChange(canvas.toDataURL('image/png')); drawing = false; document.body.classList.remove('signing'); unselect(); };
 }
 
 /* ---------- 拍照辨識 IMEI／型號 ---------- */
