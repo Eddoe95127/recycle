@@ -515,6 +515,7 @@ function login(params) {
 }
 function logout() {
   auth.clear();
+  try { indexedDB.deleteDatabase('ffLists'); } catch (e) {} // 這台裝置記住的收購／維修／庫存清單也清掉
   if (MOCK) { try { localStorage.removeItem('mockMe'); } catch (e) {} const u = new URL(location.href); u.searchParams.set('login', '1'); u.searchParams.delete('reset'); location.href = u; return; }
   if (liffReady && liff.isLoggedIn() && !liff.isInClient()) liff.logout();
   location.reload();

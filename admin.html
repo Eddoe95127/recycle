@@ -528,13 +528,13 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261209a"></script>
-<script src="store.js?v=20261216a"></script>
+<script src="shared.js?v=20261218a"></script>
+<script src="store.js?v=20261218a"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
 <script src="hr.js?v=20261207d"></script>
-<script src="repair.js?v=20261208c"></script>
+<script src="repair.js?v=20261218a"></script>
 <script>
 const app = $('#app');
 let orders = [];
@@ -628,6 +628,7 @@ $('#reloadApp').onclick = async () => {
   const repairDraft = location.hash === '#repair/new' && typeof rp !== 'undefined' && rp && !rpDone && (rp.customer || rp.model);
   if ((intakeDraft || repairDraft) && !(await ask('正在填寫的單據還沒送出，重新整理後會清空。\n確定要重新整理嗎？', '重新整理'))) return;
   if (intakeDraft) dr = null; // 已經確認過，不要再跳瀏覽器的離開提醒
+  try { sessionStorage.setItem('ffFresh', '1'); } catch (e) {} // 重新整理：清單直接讀最新（不用後台暫存）
   location.reload();
 };
 let lineNotBound = '';
@@ -729,7 +730,7 @@ async function start() {
   lineClick = false;
   const cached = meCached();
   if (cached) { // 先用上次的權限進畫面，背景確認；權限有變再重新整理畫面
-    me = cached; applyView(); showWho(); route(); prefetch();
+    me = cached; applyView(); showWho(); await listHydrate(); route(); prefetch();
     api('adminWhoami').then(r => {
       meSave(r.isAdmin && !r.mustChange ? r : null);
       if (meSig(r) !== meSig(cached)) { me = null; start(); }
@@ -743,7 +744,7 @@ async function start() {
     showWho();
     if (me.mustChange) return passwordPage(true);
     meSave(me); applyView(); showWho();
-    route(); prefetch();
+    await listHydrate(); route(); prefetch();
   } catch (e) {
     if (e.auth) return start();
     app.innerHTML = `<div class="card gate empty">${esc(e.message)}<br><br><button class="btn btn-ghost btn-sm" onclick="logout()">重新登入</button></div>`;

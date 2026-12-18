@@ -35,7 +35,7 @@ let repairs = [], rpQuery = '', rpStatus = 'open', rp = null, rpBusy = false, rp
 let repairsP = null;
 function loadRepairs() {
   ensureRepairPrices();
-  return repairsP || (repairsP = api('repairList').then(r => { repairs = r.repairs; }).finally(() => { repairsP = null; }));
+  return repairsP || (repairsP = api('repairList', typeof listFreshArg === 'function' ? listFreshArg('repairList') : {}).then(r => { repairs = r.repairs; if (typeof listStale !== 'undefined') { delete listStale.repairs; listSaveSoon(); } }).finally(() => { repairsP = null; }));
 }
 
 /** 保固狀態 */

@@ -83,19 +83,83 @@ const nt = v => v == null ? '🔒' : 'NT$ ' + Number(v || 0).toLocaleString('en-
 let intakes = [], inQuery = '';
 let intakesP = null;
 function loadIntakes() {
-  return intakesP || (intakesP = api('intakeList').then(r => { intakes = r.intakes; }).finally(() => { intakesP = null; }));
+  return intakesP || (intakesP = api('intakeList', listFreshArg('intakeList')).then(r => { intakes = r.intakes; delete listStale.intakes; listSaveSoon(); }).finally(() => { intakesP = null; }));
 }
 let stockP = null;
 function loadStock() {
-  return stockP || (stockP = api('stockList').then(res => { stockCache = res.items; if (res.cardFee != null) stFee = res.cardFee; return res; }).finally(() => { stockP = null; }));
+  return stockP || (stockP = api('stockList', listFreshArg('stockList')).then(res => { stockCache = res.items; if (res.cardFee != null) stFee = res.cardFee; delete listStale.stock; listSaveSoon(); return res; }).finally(() => { stockP = null; }));
 }
-/** 登入後在背景先把常用資料載好，切到收購單、維修、庫存時就不用等 */
+/* ---------- 記住上次的清單（存在這台裝置）：打開系統馬上顯示，背景再抓最新的 ---------- */
+const listStale = {}; // 目前畫面上是「上次存的」舊資料的清單：intakes／repairs／stock
+const LIST_DB = 'ffLists', LIST_MAX_AGE = 3 * 86400000;
+/** 按了右上角「🔄 重新整理」：這次開啟的第一輪清單要後台讀最新（不用後台暫存） */
+const listFresh = (() => { try { const v = sessionStorage.getItem('ffFresh') === '1'; sessionStorage.removeItem('ffFresh'); return v ? new Set(['intakeList', 'stockList', 'repairList']) : new Set(); } catch (e) { return new Set(); } })();
+const listFreshArg = a => listFresh.delete(a) ? { fresh: 1 } : {};
+const listUser = () => (me && !VIEW_AS && typeof meSig === 'function') ? (MOCK ? 'mock|' : 'u|') + (me.userId || '') + '|' + meSig(me) : '';
+function listDb() {
+  return listDb.p || (listDb.p = new Promise((ok, no) => {
+    const r = indexedDB.open(LIST_DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('k');
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  }));
+}
+function listIdb(mode, fn) {
+  return listDb().then(db => new Promise((ok, no) => {
+    const tx = db.transaction('k', mode), st = tx.objectStore('k'), r = fn(st);
+    tx.oncomplete = () => ok(r && r.result); tx.onerror = () => no(tx.error);
+  }));
+}
+/** 開啟時把上次的清單放回來（最多等 0.4 秒，讀不到就照舊從後台抓） */
+async function listHydrate() {
+  const k = listUser(); if (!k || !window.indexedDB) return;
+  try {
+    const v = await Promise.race([listIdb('readonly', st => st.get(k)), new Promise(r => setTimeout(r, 400))]);
+    if (!v || !(Date.now() - v.at < LIST_MAX_AGE)) return;
+    if (v.intakes && !intakes.length && canStoreView()) { intakes = v.intakes; listStale.intakes = 1; }
+    if (v.repairs && !repairs.length && (P('repair') || P('view_cost'))) { repairs = v.repairs; listStale.repairs = 1; }
+    if (v.stock && !stockCache && canStoreView()) { stockCache = v.stock; if (v.cardFee != null) stFee = v.cardFee; listStale.stock = 1; }
+  } catch (e) {}
+}
+let listSaveT = null;
+function listSaveSoon() {
+  clearTimeout(listSaveT);
+  listSaveT = setTimeout(() => {
+    const k = listUser(); if (!k || !window.indexedDB) return;
+    const v = { at: Date.now(), intakes: intakes.length ? intakes : null, repairs: repairs.length ? repairs : null, stock: stockCache || null, cardFee: stFee };
+    listIdb('readwrite', st => { st.clear(); return st.put(v, k); }).catch(() => {}); // 只留目前登入的人的資料
+  }, 800);
+}
+function listClear() { try { listDb.p = null; indexedDB.deleteDatabase(LIST_DB); } catch (e) {} }
+/** 背景抓到最新的：正在看那一頁、而且沒在操作，就重新顯示 */
+const LIST_PAGES = { intakes: ['intake', 'remit'], repairs: ['repair'], stock: ['stock', 'stock/price'] };
+function listRerender(k) {
+  const page = location.hash.slice(1);
+  if (!LIST_PAGES[k].includes(page) || !me) return;
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'button') return; // 正在打字：不打斷，下次進來就是新的
+  if ($('#drawer') && $('#drawer').classList.contains('show')) return;
+  if (document.querySelector('.ask-wrap, .ask-box')) return;
+  if (k === 'stock' && typeof stSel !== 'undefined' && stSel && stSel.size) return;
+  const y = scrollY; route(); scrollTo(0, y);
+}
+function listPill(on) {
+  let p = $('#listPill');
+  if (!on) { if (p) p.remove(); return; }
+  if (p) return;
+  p = document.createElement('div'); p.id = 'listPill'; p.textContent = '⟳ 更新資料中…';
+  p.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);z-index:60;background:rgba(28,28,30,.82);color:#fff;font-size:12px;padding:4px 12px;border-radius:999px;pointer-events:none';
+  document.body.appendChild(p);
+}
+/** 登入後在背景先把常用資料載好（上次存的舊資料也在這裡更新），切到收購單、維修、庫存時就不用等 */
 function prefetch() {
   const q = [];
-  if (canStoreView() && !intakes.length) q.push(loadIntakes);
-  if ((P('repair') || P('view_cost')) && !repairs.length) q.push(loadRepairs);
-  if (canStoreView() && !SHOP && !stockCache) q.push(loadStock);
-  setTimeout(() => q.forEach(f => f().catch(() => {})), 300);
+  if (canStoreView() && (!intakes.length || listStale.intakes)) q.push(['intakes', loadIntakes]);
+  if ((P('repair') || P('view_cost')) && (!repairs.length || listStale.repairs)) q.push(['repairs', loadRepairs]);
+  if (canStoreView() && (listStale.stock || (!SHOP && !stockCache))) q.push(['stock', loadStock]);
+  const stale = q.filter(([k]) => listStale[k]).map(([k]) => k);
+  if (stale.length) listPill(true);
+  setTimeout(() => Promise.all(q.map(([k, f]) => f().then(() => { if (stale.includes(k)) listRerender(k); }, () => {})))
+    .finally(() => listPill(false)), stale.length ? 0 : 300);
 }
 async function intakePage(refresh) {
   if (refresh || !intakes.length) {
