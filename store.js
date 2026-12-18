@@ -1365,9 +1365,10 @@ async function stockPage(refresh) {
         ${P('edit_stock') ? `${stView === 'price' ? '' : '<button id="csv">⬇ 匯出盤點 CSV</button>'}<button id="feeBtn">💳 刷卡手續費 ${esc(stFee)}%</button>` : ''}
 </div>
     </div><div id="stTbl"></div>`;
-  $('#stQ').oninput = e => { stQuery = e.target.value; drawStock(); };
+  stLimit = LIST_STEP;
+  $('#stQ').oninput = typeDelay(e => { stQuery = e.target.value; stLimit = LIST_STEP; drawStock(); });
   $$('[data-view]').forEach(b => b.onclick = () => { stView = b.dataset.view; stockPage(); });
-  if ($('#stModel')) $('#stModel').onchange = e => { stModel = e.target.value; drawStock(); };
+  if ($('#stModel')) $('#stModel').onchange = e => { stModel = e.target.value; stLimit = LIST_STEP; drawStock(); };
   $$('[data-st]').forEach(b => b.onclick = () => { stStatus = b.dataset.st; stockPage(); });
   $$('[data-src]').forEach(b => b.onclick = () => { stSource = b.dataset.src; stockPage(); });
   $$('[data-wh]').forEach(b => b.onclick = () => { stWh = b.dataset.wh; stockPage(); });
@@ -1440,6 +1441,12 @@ async function drawSalePrices() {
     </tbody></table><p class="small muted" style="margin:8px 4px">共 ${models.length} 個型號、${rows.length} 個規格・刷卡價＝現金價＋${esc(fee)}% 手續費（有另外設定的照設定）${P('edit_stock') ? '・要修改請到 <a href="#prices">價格管理</a>' : ''}</p>`
     : `<div class="card empty">${q ? '找不到符合的型號' : '建議售價表還沒有資料'}</div>`;
 }
+/* 清單太長時先畫前面幾筆（iPad 一次畫幾千列會卡），底下按「顯示更多」再補；搜尋、篩選、統計仍是全部資料 */
+const LIST_STEP = 100;
+const moreBtnHTML = (shown, total, id) => total > shown ? `<p style="margin:10px 4px;text-align:center"><button class="btn btn-ghost btn-sm" id="${id}">顯示更多（還有 ${total - shown} 筆）</button></p>` : '';
+/** 打字搜尋：停 0.15 秒再重畫，不要每個字都重畫整張表 */
+const typeDelay = (fn, ms = 150) => { let t = null; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+let stLimit = LIST_STEP;
 /** 明細排序：最新的在最上面。已售出看銷售日期，其他（在庫、整理中）看入庫時間 */
 const stTimeOf = r => r.status === '已售出' ? [String(r.saleDate || '').slice(0, 10), String(r.updatedAt || '')] : [String(r.inAt || '').slice(0, 10), String(r.inAt || '')];
 const stByTime = (a, b) => { const x = stTimeOf(a), y = stTimeOf(b); return y[0].localeCompare(x[0]) || y[1].localeCompare(x[1]) || String(b.sku).localeCompare(String(a.sku)); };
@@ -1453,7 +1460,7 @@ function drawStock() {
   const sgT = sold ? ' class="hide-t"' : ''; // 有已售出（多兩欄）：平板省掉建議售價欄，在庫篩選時照常顯示
   const saleP = r => r.salePrice != null && r.salePrice !== '' ? Number(r.salePrice) : null;
   $('#stTbl').innerHTML = list.length ? `<table class="table ${sold ? 'st-sold' : ''}"><thead><tr>${bat ? `<th class="st-ck"><input type="checkbox" id="stAll" ${allOn ? 'checked' : ''} aria-label="全選"></th>` : ''}<th>商品</th><th class="c">電池健康度</th><th class="hide-m hide-t">IMEI／序號</th><th class="hide-m hide-t">狀況／備註</th><th class="c">原盒</th>${stockCost() ? '<th class="hide-m">成本</th>' : ''}<th class="c${sold ? ' hide-t' : ''}">保固</th><th${sgT}>建議售價</th>${sold ? '<th>銷售價格</th>' : ''}${prof ? '<th>銷售毛利</th>' : ''}<th>狀態</th></tr></thead><tbody>
-    ${list.map(r => `<tr data-sku="${esc(r.sku)}" class="${stSel.has(r.sku) ? 'sel' : ''}">${bat ? `<td class="st-ck"><input type="checkbox" data-ck="${esc(r.sku)}" ${stSel.has(r.sku) ? 'checked' : ''} aria-label="勾選"></td>` : ''}<td class="st-prod"><b>${esc(r.model)}</b>${r.capacity ? ` <b>${esc(r.capacity)}</b>` : ''}${r.color ? ' ' + colorTag(r.color) : ''}<div class="sub" style="white-space:nowrap">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}</div></td>
+    ${list.slice(0, stLimit).map(r => `<tr data-sku="${esc(r.sku)}" class="${stSel.has(r.sku) ? 'sel' : ''}">${bat ? `<td class="st-ck"><input type="checkbox" data-ck="${esc(r.sku)}" ${stSel.has(r.sku) ? 'checked' : ''} aria-label="勾選"></td>` : ''}<td class="st-prod"><b>${esc(r.model)}</b>${r.capacity ? ` <b>${esc(r.capacity)}</b>` : ''}${r.color ? ' ' + colorTag(r.color) : ''}<div class="sub" style="white-space:nowrap">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}</div></td>
       <td class="c num"><span class="m-lbl sub">電池健康度 </span>${r.battery ? `<b>${esc(r.battery)}%</b>` : '<span class="sub">—</span>'}${r.cycles ? `<div class="sub">循環 ${esc(r.cycles)} 次</div>` : ''}</td>
       <td class="num sub hide-m hide-t">${esc(r.serial || '—')}</td>
       <td class="hide-m hide-t ${r.notes ? '' : 'sub'}" style="max-width:220px;white-space:normal">${r.notes ? `<b style="color:#1d1d1f">${esc(r.notes)}</b>` : '—'}</td>
@@ -1464,7 +1471,8 @@ function drawStock() {
       ${sold ? `<td class="num ${r.status === '已售出' ? '' : 'hide-m'}" style="white-space:nowrap">${r.status === '已售出' && saleP(r) != null ? `<span class="m-lbl sub">銷售價格 </span><b>${nt(saleP(r))}</b>` : '<span class="sub">—</span>'}</td>` : ''}
       ${prof ? `<td class="num ${r.status === '已售出' ? '' : 'hide-m'}" style="white-space:nowrap">${r.status === '已售出' && saleP(r) != null ? (p => `<span class="m-lbl sub">銷售毛利 </span><b style="color:${p < 0 ? 'var(--red, #e5484d)' : '#2f7a46'}">${nt(p)}</b>`)(saleP(r) - costOf(r)) : '<span class="sub">—</span>'}</td>` : ''}
       <td>${stockBadge(r)}${r.status === '已售出' ? `<div class="sub">${esc(r.saleDate)} ${esc(chBy(r))}</div>` : ''}</td></tr>`).join('')}
-    </tbody></table>` : '<div class="card empty">沒有符合的庫存</div>';
+    </tbody></table>${moreBtnHTML(stLimit, list.length, 'stMore')}` : '<div class="card empty">沒有符合的庫存</div>';
+  if ($('#stMore')) $('#stMore').onclick = () => { stLimit += LIST_STEP * 3; drawStock(); };
   $$('[data-sku]').forEach(tr => tr.onclick = e => { if (e.target.closest('.st-ck')) return; stockDrawer(stockCache.find(r => r.sku === tr.dataset.sku)); });
   $$('.st-ck').forEach(td => td.onclick = e => e.stopPropagation());
   $$('[data-ck]').forEach(c => c.onchange = () => { c.checked ? stSel.add(c.dataset.ck) : stSel.delete(c.dataset.ck); c.closest('tr').classList.toggle('sel', c.checked); batchBar(); const a = $('#stAll'); if (a) a.checked = list.every(r => stSel.has(r.sku)); });

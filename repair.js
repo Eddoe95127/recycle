@@ -75,10 +75,12 @@ async function repairPage(refresh) {
       <input class="input" id="rpQ" placeholder="搜尋 手機號碼／IMEI／序號／姓名／單號（保固查詢）" value="${esc(rpQuery)}">
       <div class="tabs">${[['open', '處理中'], ['待取件', '待取件'], ['已取件', '已取件'], ['all', '全部']].map(([k, l]) => `<button data-rs="${k}" class="${rpStatus === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     </div><div id="rpTbl"></div>`;
-  $('#rpQ').oninput = e => { rpQuery = e.target.value; drawRepairList(); };
+  rpLimit = LIST_STEP;
+  $('#rpQ').oninput = typeDelay(e => { rpQuery = e.target.value; rpLimit = LIST_STEP; drawRepairList(); });
   $$('[data-rs]').forEach(b => b.onclick = () => { rpStatus = b.dataset.rs; repairPage(); });
   drawRepairList();
 }
+let rpLimit = 100;
 function repairMatches(o, q) {
   if (!q) return true;
   const n = normSn(q), p = normPhone(q);
@@ -90,11 +92,12 @@ function drawRepairList() {
   const list = repairs.filter(o => repairMatches(o, q) && (q || rpStatus === 'all' || (rpStatus === 'open' ? ['待維修', '維修中', '報價待確認', '待取件', '無法維修'].includes(o.status) : rpStatus === '待取件' ? ['待取件', '無法維修'].includes(o.status) : o.status === rpStatus)));
   $('#rpTbl').innerHTML = (q ? `<p class="small muted" style="margin:0 4px 8px">搜尋「${esc(q)}」：找到 ${list.length} 筆維修紀錄（含所有狀態）</p>` : '')
     + (list.length ? `<table class="table"><thead><tr><th>維修單</th><th>客戶</th><th>機型／項目</th><th>狀態</th></tr></thead><tbody>
-    ${list.map(o => `<tr data-rid="${esc(o.id)}"><td><b class="num">${esc(o.id)}</b><div class="sub">${esc(o.createdAt.slice(0, 16))}</div></td>
+    ${list.slice(0, rpLimit).map(o => `<tr data-rid="${esc(o.id)}"><td><b class="num">${esc(o.id)}</b><div class="sub">${esc(o.createdAt.slice(0, 16))}</div></td>
       <td>${esc(o.customer)}<div class="sub num">${esc(o.phone)}</div></td>
       <td><b>${esc(rpDev(o))}</b>${o.serial ? `<div class="sub num">${esc(o.serial)}</div>` : ''}<div class="sub">${esc(rpItemText(o))}</div></td>
       <td>${rpBadge(o)} ${paidBadge(o)}${wBadge(o) ? '<div style="margin-top:4px">' + wBadge(o) + '</div>' : ''}${o.promise && !['已取件', '已取消'].includes(o.status) ? `<div class="sub">預計：${esc(o.promise)}</div>` : ''}</td></tr>`).join('')}
-    </tbody></table>` : `<div class="card empty">${q ? '查無維修紀錄' : '目前沒有維修單'}</div>`);
+    </tbody></table>${moreBtnHTML(rpLimit, list.length, 'rpMore')}` : `<div class="card empty">${q ? '查無維修紀錄' : '目前沒有維修單'}</div>`);
+  if ($('#rpMore')) $('#rpMore').onclick = () => { rpLimit += LIST_STEP * 3; drawRepairList(); };
   const isPhone = /^0\d{3,9}$/.test(q.replace(/[\s-]/g, ''));
   if (isPhone && P('repair')) {
     $('#rpTbl').insertAdjacentHTML('beforeend', `<p style="margin:8px 4px;text-align:center"><button class="${list.length ? 'link' : 'btn btn-dark'}" id="rpNewPhone">＋ 用 ${esc(q)} ${list.length ? '再' : ''}新增維修單</button></p>`);
