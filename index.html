@@ -129,7 +129,7 @@
 </footer>
 
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261209a"></script>
+<script src="shared.js?v=20261218b"></script>
 <script>
 const app = $('#app');
 
@@ -545,7 +545,7 @@ function renderBook() {
     const c = draft.contact;
     body = `<div class="card" id="contact">
       <h2 class="card-title">聯絡與取件資訊</h2>
-      <p class="card-sub">選好收件日期，黑貓會在當天上門收件（週日不收件）</p>
+      <p class="card-sub">選好收件日期，黑貓會在當天上門收件（週六、週日及國定假日不收件）</p>
       <div class="grid2">
         <label class="field"><span>姓名<em>*</em></span><input class="input" name="name" value="${esc(c.name)}" autocomplete="name" maxlength="30"></label>
         <label class="field"><span>手機號碼<em>*</em></span><input class="input" name="phone" value="${esc(c.phone)}" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxx" maxlength="12"></label>
@@ -556,7 +556,7 @@ function renderBook() {
         <label class="field"><span>收件地址<em>*</em></span><input class="input" name="address" value="${esc(c.address)}" autocomplete="street-address" placeholder="區、路、門牌、樓層" maxlength="150"></label>
       </div>
       <div class="field"><span>收件日期<em>*</em></span><div class="chips">${pickDays().map(v => `<label class="chip"><input type="radio" name="pickDate" value="${v}" ${c.pickDate === v ? 'checked' : ''}><span>${pickLabel(v)}</span></label>`).join('')}</div>
-        <small class="muted">${new Date().getHours() >= PICK_CUTOFF_HOUR ? '下午 5 點後預約，最快後天收件。' : ''}黑貓週日不收件；遇國定假日或颱風天，黑貓會順延並與您聯繫</small></div>
+        <small class="muted">${new Date().getHours() >= PICK_CUTOFF_HOUR ? '下午 5 點後預約，最快後天收件。' : ''}週六、週日及國定假日不收件；遇颱風天，黑貓會順延並與您聯繫</small></div>
       <div class="field"><span>方便收件時段</span>${chips('slot', SLOTS, c.slot || '不指定')}</div>
       <label class="field" style="margin-bottom:0"><span>備註</span><textarea class="input" name="note" maxlength="300" placeholder="例：管理室代收、附原廠盒…">${esc(c.note)}</textarea></label>
     </div>`;

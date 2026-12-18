@@ -111,12 +111,15 @@ const qHit = (hay, q) => qNorm(hay).includes(qNorm(q));
 /** iPhone 15 Pro 以上：設定裡看得到電池循環次數，表單多一格可填 */
 const hasCycles = model => { const i = IPHONE_MODELS.indexOf(String(model || '').trim()); return i >= IPHONE_MODELS.indexOf('iPhone 15 Pro'); };
 const SLOTS = ['上午 09-12', '下午 13-18', '不指定'];
-/** 收件日期（比照黑貓預約收件）：明天起（下午 5 點後改後天起）、週日不收件；顯示 11/30（一） */
-const PICK_CUTOFF_HOUR = 17;
+/** 收件日期：明天起（下午 5 點後改後天起）、週六週日與國定假日不收件、最多 14 天內；顯示 11/30（一） */
+const PICK_CUTOFF_HOUR = 17, PICK_MAX_DAYS = 14;
+/** 國定假日（含補假，人事行政總處行事曆；只列平日的，週末本來就不收）。後台 Code.gs 有同一份，每年底要補下一年 */
+const PICK_HOLIDAYS = new Set(['2026-01-01','2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20','2026-02-27','2026-04-03','2026-04-06','2026-05-01','2026-06-19','2026-09-25','2026-09-28','2026-10-09','2026-10-26','2026-12-25','2027-01-01','2027-02-04','2027-02-05','2027-02-08','2027-02-09','2027-02-10','2027-03-01','2027-04-05','2027-04-06','2027-04-30','2027-06-09','2027-09-15','2027-09-28','2027-10-11','2027-10-25','2027-12-24','2027-12-31']);
 const pickYmd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const pickOk = d => d.getDay() !== 0 && d.getDay() !== 6 && !PICK_HOLIDAYS.has(pickYmd(d));
 function pickDays(n = 7, now = new Date()) {
   const out = [], d = new Date(now); d.setDate(d.getDate() + (now.getHours() >= PICK_CUTOFF_HOUR ? 1 : 0));
-  while (out.length < n) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0) out.push(pickYmd(d)); }
+  for (let i = 0; out.length < n && i < PICK_MAX_DAYS; i++) { d.setDate(d.getDate() + 1); if (pickOk(d)) out.push(pickYmd(d)); }
   return out;
 }
 const pickLabel = t => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t || ''); return m ? `${+m[2]}/${+m[3]}（${'日一二三四五六'[new Date(+m[1], m[2] - 1, +m[3]).getDay()]}）` : ''; };
