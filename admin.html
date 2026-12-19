@@ -528,7 +528,7 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261218b"></script>
+<script src="shared.js?v=20261219a"></script>
 <script src="store.js?v=20261218b"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
@@ -1098,6 +1098,7 @@ function renderBoard() {
   const active = orders.filter(o => !CLOSED.includes(o.status)).length;
   app.innerHTML = `${pagesNav('')}
     <div class="stats">${GROUPS.map(g => { const n = orders.filter(g.match).length; return `<button class="stat ${g.hot && n ? 'hot' : ''} ${filter === g.key ? 'on' : ''}" style="--c:${g.color}" data-f="${g.key}"><div class="n num">${n}</div><div class="l">${g.label}</div></button>`; }).join('')}</div>
+    ${P('edit_order') && P('view_contact') ? '<div style="display:flex;justify-content:flex-end;margin:0 0 10px"><button class="btn btn-dark btn-sm" id="moNew">＋ 手動新增宅配單</button></div>' : ''}
     <div class="toolbar">
       <input class="input" id="q" placeholder="搜尋 姓名／電話／訂單編號／單號／型號" value="${esc(query)}">
       <div class="tabs">
@@ -1109,6 +1110,7 @@ function renderBoard() {
     <div id="tbl"></div>`;
   $$('[data-f]').forEach(b => b.onclick = () => { filter = filter === b.dataset.f && b.dataset.f.startsWith('g-') ? 'active' : b.dataset.f; renderBoard(); });
   $('#q').oninput = e => { query = e.target.value; renderTable(); };
+  if ($('#moNew')) $('#moNew').onclick = manualOrderForm;
   renderTable();
 }
 
@@ -1252,6 +1254,58 @@ function openDrawer(id) {
 }
 
 /** 宅配訂單：修改客戶資料（在抽屜裡編輯） */
+/** 手動新增宅配單：客人打電話、LINE 私訊或到店口頭預約時，由員工代填 */
+function manualOrderForm() {
+  closeDrawer();
+  const d = $('#drawer');
+  const itemRow = () => `<div class="mo-item" style="display:flex;gap:8px;margin-bottom:8px"><select class="input" data-mc style="max-width:110px">${opts(['iPhone', 'iPad', 'Mac', '其他'], 'iPhone')}</select>
+    <input class="input" data-mt placeholder="型號／容量／狀況，例：iPhone 15 Pro 256GB 電池 88%" style="flex:1"><button type="button" class="link" data-mdel aria-label="刪除這項">✕</button></div>`;
+  d.innerHTML = `
+    <div class="d-head"><b>＋ 手動新增宅配單</b><button class="d-close" aria-label="關閉">✕</button></div>
+    <div class="d-body">
+      <div class="card"><h3>客戶資料</h3><p class="small muted" style="margin:-4px 0 12px">客人電話、LINE 私訊或到店預約時用。建好後跟線上預約的單一樣，在列表裡安排取件、檢測、報價。</p>
+        <label class="field"><span>姓名 *</span><input class="input" id="moName"></label>
+        <div class="grid2"><label class="field"><span>手機 *</span><input class="input" id="moPhone" inputmode="tel" placeholder="09xxxxxxxx"></label>
+          <label class="field"><span>Email（選填）</span><input class="input" id="moEmail" type="email" autocapitalize="off" placeholder="有填才能寄通知信"></label></div>
+        <div class="grid2"><label class="field"><span>縣市 *</span><select class="input" id="moCity">${opts(CITIES, '', '請選擇')}</select></label>
+          <label class="field"><span>地址 *</span><input class="input" id="moAddr" placeholder="黑貓到這裡收件"></label></div>
+        <div class="grid2"><label class="field"><span>收件日期</span><input class="input" type="date" id="moDate"></label>
+          <label class="field"><span>收件時段</span><select class="input" id="moSlot">${opts(SLOTS, '不指定')}</select></label></div>
+        <p class="small muted" style="margin:-4px 0 10px">後台建單不限日期，但黑貓週日不收件。</p></div>
+      <div class="card"><h3>回收商品 *</h3><div id="moItems">${itemRow()}</div>
+        <button type="button" class="link" id="moAdd">＋ 再加一項</button></div>
+      <div class="card"><h3>匯款帳戶（選填）</h3>
+        <div class="grid2"><label class="field"><span>銀行</span><input class="input" id="moBank" list="moBanks" placeholder="例：822 中國信託"><datalist id="moBanks">${(typeof BANKS !== 'undefined' ? BANKS : []).map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
+          <label class="field"><span>分行</span><input class="input" id="moBranch"></label></div>
+        <div class="grid2"><label class="field"><span>帳號</span><input class="input" id="moAcct" inputmode="numeric"></label>
+          <label class="field"><span>戶名</span><input class="input" id="moHolder"></label></div>
+        <p class="small muted" style="margin:0">可以留空，客人同意報價時再填。</p></div>
+      <div class="card"><label class="field"><span>客戶備註</span><textarea class="input" id="moNote" rows="2"></textarea></label>
+        <label class="field"><span>內部備註（客人看不到）</span><textarea class="input" id="moInternal" rows="2" placeholder="例：客人電話預約，明天下午聯絡確認"></textarea></label>
+        <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="moNotify" checked> 有填 Email 時，寄預約確認信給客人</label></div>
+    </div>
+    <div class="d-foot"><span class="err" id="moErr" style="flex:1;margin:0"></span><button class="btn btn-dark" id="moSave">建立宅配單</button></div>`;
+  d.classList.add('show'); $('#scrim').classList.add('show');
+  $('.d-close', d).onclick = closeDrawer;
+  const box = $('#moItems', d);
+  $('#moAdd', d).onclick = () => { if ($$('.mo-item', box).length < 10) box.insertAdjacentHTML('beforeend', itemRow()); };
+  box.onclick = e => { const x = e.target.closest('[data-mdel]'); if (x && $$('.mo-item', box).length > 1) x.closest('.mo-item').remove(); };
+  $('#moSave', d).onclick = async e => {
+    const btn = e.currentTarget, v = id => $(id, d).value.trim();
+    const body = { name: v('#moName'), phone: v('#moPhone').replace(/[\s-]/g, ''), email: v('#moEmail'), city: v('#moCity'), address: v('#moAddr'), pickDate: v('#moDate'), slot: v('#moSlot'),
+      items: $$('.mo-item', box).map(r => ({ category: $('[data-mc]', r).value, text: $('[data-mt]', r).value.trim() })).filter(x => x.text),
+      bank: { bankName: v('#moBank'), bankBranch: v('#moBranch'), bankAccount: v('#moAcct'), bankHolder: v('#moHolder') },
+      note: v('#moNote'), internal: v('#moInternal'), notify: $('#moNotify', d).checked };
+    const err = !body.name ? '請填寫姓名' : !/^09\d{8}$/.test(body.phone) ? '手機號碼格式不正確' : !body.city || body.address.length < 5 ? '請填寫完整收件地址' : !body.items.length ? '請至少填一項回收商品' : '';
+    if (err) { $('#moErr', d).textContent = err; return; }
+    btn.disabled = true; btn.textContent = '建立中…'; $('#moErr', d).textContent = '';
+    try {
+      const r = await api('orderCreate', body);
+      orders.unshift(r.order); filter = 'active'; query = '';
+      toast('已建立 ' + r.order.id); renderBoard(); openDrawer(r.order.id);
+    } catch (x) { if (x.auth) return start(); $('#moErr', d).textContent = x.message; btn.disabled = false; btn.textContent = '建立宅配單'; }
+  };
+}
 function orderEdit(o) {
   const d = $('#drawer'), m = o.masked || {};
   const inp = (label, k, extra = '') => `<label class="field"><span>${label}</span><input class="input" data-ef="${k}" value="${esc(o[k] == null ? '' : o[k])}" ${extra}></label>`;

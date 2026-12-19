@@ -853,6 +853,21 @@ async function mockApiInner(action, d) {
       const [{ pw, ...pub }] = mockUsers.splice(i, 1); return { ok: true, user: pub };
     }
     case 'adminList': need(); return { ok: true, orders: mockDB.filter(o => !o.deletedAt).reverse().map(adm), statuses: STATUS_LIST };
+    case 'orderCreate': {
+      const s = need('edit_order');
+      if (!s.perms.includes('view_contact')) throw new Error('新增宅配單需要「查看客戶電話、Email、地址」權限');
+      if (!d.name) throw new Error('請填寫姓名');
+      if (!/^09\d{8}$/.test(String(d.phone || '').replace(/[\s-]/g, ''))) throw new Error('手機號碼格式不正確');
+      if (!d.city || String(d.address || '').length < 5) throw new Error('請填寫完整收件地址');
+      const its = (d.items || []).map(x => x.category === '其他' ? { category: '其他', name: x.text } : { category: x.category, model: x.text });
+      if (!its.length || (d.items || []).some(x => !x.text)) throw new Error('請至少新增一項回收商品，並填寫型號／容量／狀況');
+      const o = { name: d.name, phone: d.phone, email: d.email || '', city: d.city, address: d.address, slot: d.slot || '不指定', pickDate: d.pickDate || '', note: d.note || '', items: its,
+        id: 'AR261119' + String(mockDB.length + 1).padStart(3, '0'), createdAt: now(), status: '已預約', history: [{ time: now(), status: '已預約' }], updatedAt: now(),
+        lineId: '', lineName: '後台建立（' + s.name + '）', qty: String(its.length), carrier: '', tracking: '', quote: '', quoteNote: '', internal: d.internal || '', bankName: '', bankBranch: '', bankAccount: '', bankHolder: '', ...(d.bank || {}),
+        itemsText: its.map((it, i) => `${i + 1}. 【${it.category}】${itemSummary(it)}`).join('\n') };
+      mockDB.push(o); addAudit(s, '宅配訂單', o.id, '建立', [], '', '後台手動新增宅配單');
+      return { ok: true, order: adm(o) };
+    }
     case 'orderEdit': {
       const s = need('edit_order'), o = mockDB.find(x => x.id === d.id && !x.deletedAt), f = d.fields || {};
       if (f.name !== undefined && !f.name) throw new Error('姓名不可空白');
