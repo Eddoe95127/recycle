@@ -135,6 +135,15 @@
   .nav-groups a { display: flex; align-items: center; justify-content: center; padding: 12px 10px; border-radius: 14px; font-size: 15px; font-weight: 700; color: var(--ink-2); text-decoration: none; background: #fff; box-shadow: var(--shadow); text-align: center; }
   .nav-groups a.on { background: var(--ink); color: #fff; }
   .nav-groups a.shop-link { font-size: 13px; font-weight: 600; background: transparent; box-shadow: none; border: 1.5px dashed var(--line-2, #d2d2d7); }
+  /* 庫存：機器（手機・平板・電腦）和維修零件分兩邊 */
+  .stock-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 10px; }
+  .stock-kinds a { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-radius: 16px; background: #fff; box-shadow: var(--shadow); text-decoration: none; color: var(--ink); border: 2px solid transparent; }
+  .stock-kinds a .ic { font-size: 28px; line-height: 1; }
+  .stock-kinds a b { display: block; font-size: 16px; }
+  .stock-kinds a small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .stock-kinds a.on { border-color: var(--ink); }
+  .stock-kinds a:not(.on) { opacity: .75; }
+  @media (max-width: 560px) { .stock-kinds a { padding: 10px 12px; gap: 8px; } .stock-kinds a .ic { font-size: 22px; } .stock-kinds a b { font-size: 14px; } .stock-kinds a small { display: none; } }
   .pages.sub { padding: 8px; background: #fff; border-radius: 14px; box-shadow: var(--shadow); }
   .pages.sub a { box-shadow: none; background: #f2f2f4; }
   .pages.sub a.on { background: var(--ink); color: #fff; }
@@ -689,7 +698,7 @@ window.addEventListener('hashchange', () => { if (me && me.isAdmin && !me.mustCh
    2. 上一頁還在載入就點了別頁，舊的那頁載完又把畫面蓋回去 → 發現畫面和網址對不上就重新顯示網址那一頁（每次換頁最多一次） */
 const navHash = h => (h || '#').replace(/^#?/, '#');
 document.addEventListener('click', e => {
-  const a = e.target.closest('.nav-groups a[href^="#"], .pages.sub a[href^="#"]');
+  const a = e.target.closest('.nav-groups a[href^="#"], .pages.sub a[href^="#"], .stock-kinds a[href^="#"]');
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   if (navHash(a.getAttribute('href')) === navHash(location.hash) && me && me.isAdmin && !me.mustChange) { e.preventDefault(); route(); }
 });
@@ -778,37 +787,51 @@ function route() {
   orders = [];
   load();
 }
+/** 庫存分兩邊：📱 手機・平板・電腦（收購來的機器）／🔩 維修零件 */
+function stockKinds(shop) {
+  return [
+    ['dev', '📱', '手機・平板・電腦', '收購來的機器：在庫、整理中、售出', [canStoreView() && ['stock', '機器庫存'], canStoreView() && ['stock/price', '建議售價'], !shop && !P('edit_prices') && P('edit_stock') && ['prices', '建議售價表']]],
+    ['part', '🔩', '維修零件', '螢幕、電池、尾插等維修用料', [canPartsView() && ['parts', '零件庫存'], canPartsView() && ['parts/low', '低於安全存量'], (shop ? P('edit_parts') : canPartsView()) && ['parts/docs', '進貨／調撥／盤點'], !shop && canPartsView() && ['parts/items', '零件主檔'], !shop && canPartsView() && ['parts/moves', '異動明細']]],
+  ].map(x => [x[0], x[1], x[2], x[3], x[4].filter(Boolean)]).filter(x => x[4].length);
+}
+function subNavHTML(cur, group) {
+  const kinds = group[3];
+  if (!kinds) return group[2].length > 1 ? `<nav class="pages sub">${group[2].map(([k, l]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${l}</a>`).join('')}</nav>` : '';
+  const kind = kinds.find(x => x[4].some(([k]) => k === cur)) || kinds[0];
+  return `${kinds.length > 1 ? `<nav class="stock-kinds">${kinds.map(x => `<a href="#${x[4][0][0]}" class="${x === kind ? 'on' : ''}"><span class="ic">${x[1]}</span><span><b>${x[2]}</b><small>${x[3]}</small></span></a>`).join('')}</nav>` : ''}
+    ${kind[4].length > 1 ? `<nav class="pages sub">${kind[4].map(([k, l]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${l}</a>`).join('')}</nav>` : ''}`;
+}
 function pagesNav(cur) {
   if (SHOP) { // 門市工作台：大分類 → 點進去顯示項目
     const full = isBoss() || ['manage_users', 'edit_payment', 'edit_report', 'edit_shipping', 'edit_any'].some(P);
     const groups = [
       ['buy', '🛒 收購作業', [(P('create_intake') || canStoreView()) && ['intake', '收購單列表'], P('create_intake') && ['intake/new', '＋ 新增收購單']]],
-      ['fix', '🔧 維修作業', [P('repair') && ['repair', '維修單／保固查詢'], P('repair') && ['repair/new', '＋ 新增維修單'], canPartsView() && ['parts', '零件庫存'], P('edit_parts') && ['parts/docs', '進貨／調撥／盤點']]],
-      ['stock', '📦 庫存', [canStoreView() && ['stock', '庫存'], canStoreView() && ['stock/price', '建議售價']]],
+      ['fix', '🔧 維修作業', [P('repair') && ['repair', '維修單／保固查詢'], P('repair') && ['repair/new', '＋ 新增維修單']]],
+      ['stock', '📦 庫存', [], stockKinds(true)],
       ['hr', '⏰ 打卡', [['hr/clock', '打卡'], ['hr/me', '我的出勤與請假']]],
       ['me', '⚙️ 我的帳號', [['account', '我的帳號']]],
-    ].map(([k, l, subs]) => [k, l, subs.filter(Boolean)]).filter(g => g[2].length);
+    ].map(([k, l, subs, kinds]) => [k, l, kinds ? [].concat(...kinds.map(x => x[4])) : subs.filter(Boolean), kinds]).filter(g => g[2].length);
     const curGroup = groups.find(g => g[2].some(([k]) => k === cur)) || groups[0];
     return `<nav class="nav-groups">${groups.map(([k, l, subs]) => `<a href="#${subs[0][0]}" class="${k === curGroup[0] ? 'on' : ''}">${l}</a>`).join('')}
         ${full ? '<a class="shop-link" href="admin.html">完整後台 ↗</a>' : ''}</nav>
-      ${curGroup[2].length > 1 ? `<nav class="pages sub">${curGroup[2].map(([k, l]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${l}</a>`).join('')}</nav>` : ''}
+      ${subNavHTML(cur, curGroup)}
       ${typeof cashStripHTML === 'function' && cur !== 'intake' ? cashStripHTML() : ''}`;
   }
   // 完整後台：大分類 → 點進去顯示可查詢的項目
   const groups = [
     ['buy', '🛒 收購作業', [['', '宅配收購'], (P('create_intake') || canStoreView()) && ['intake', '門市收購'], P('edit_payment') && ['remit', '匯款'], P('edit_prices') && ['prices', '價格管理']]],
     ['fix', '🔧 維修作業', [(P('repair') || P('view_cost')) && ['repair', '維修單／保固查詢'], P('repair') && ['repair/new', '＋ 新增維修單']]],
-    ['parts', '🔩 零件庫存', [canPartsView() && ['parts', '庫存'], canPartsView() && ['parts/low', '低於安全存量'], canPartsView() && ['parts/docs', '進貨／調撥／盤點'], canPartsView() && ['parts/items', '零件主檔'], canPartsView() && ['parts/moves', '異動明細']]],
+    ['stock', '📦 庫存', [], stockKinds(false)],
     ['web', '🛍 官網訂單', [P('web_order') && ['web', '官網訂單']]],
-    ['data', '📊 庫存與報表', [canStoreView() && ['stock', '庫存'], !P('edit_prices') && P('edit_stock') && ['prices', '建議售價表'], P('view_cost') && ['report', '報表'], canStoreView() && ['stock/price', '建議售價']]],
+    ['data', '📊 報表', [P('view_cost') && ['report', '報表']]],
     ['hr', '👥 人資', [['hr/clock', '打卡'], ['hr/me', '我的出勤'], P('hr_manage') && ['hr/approve', '審核'], P('hr_manage') && ['hr/attendance', '出勤總表'], P('hr_roster') && ['hr/roster', '班表'],
       P('hr_staff') && ['hr/staff', '員工資料'], P('manage_users') && ['users', '帳號與權限'], P('payroll') && ['hr/payroll', '薪資'], P('hr_settings') && ['hr/settings', '打卡設定']]],
     ['sys', '⚙️ 系統設定', [canAudit() && ['audit', '操作紀錄'], canViewAs() && ['viewas', '👁 檢閱視角'], ['account', '我的帳號']]],
-  ].map(([k, l, subs]) => [k, l, subs.filter(Boolean)]).filter(g => g[2].length);
+  ].map(([k, l, subs, kinds]) => [k, l, kinds ? [].concat(...kinds.map(x => x[4])) : subs.filter(Boolean), kinds]).filter(g => g[2].length);
   const curGroup = groups.find(g => g[2].some(([k]) => k === cur)) || groups[0];
   return `<nav class="nav-groups">${groups.map(([k, l, subs]) => `<a href="#${subs[0][0]}" class="${k === curGroup[0] ? 'on' : ''}">${l}</a>`).join('')}
       ${P('create_intake') || P('repair') ? '<a class="shop-link" href="admin.html?shop=1">門市工作台 ↗</a>' : ''}</nav>
-    <nav class="pages sub">${curGroup[2].map(([k, l]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${l}</a>`).join('')}</nav>`;
+    ${curGroup[3] ? subNavHTML(cur, curGroup) : `<nav class="pages sub">${curGroup[2].map(([k, l]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${l}</a>`).join('')}</nav>`}`;
 }
 
 /* ---------- 員工登入 ---------- */
