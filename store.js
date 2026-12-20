@@ -287,6 +287,7 @@ function intakeDrawer(o) {
       <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-dark btn-sm" data-rc="shop">列印門市存聯</button>
         <button class="btn btn-ghost btn-sm" data-rc="customer">列印客戶聯</button>
+        ${P('create_intake') && o.email ? '<button class="btn btn-ghost btn-sm" data-imail>✉️ 重寄收購單</button>' : ''}
         ${editBarHTML(P('edit_intake'), P('delete_intake'))}</div>
         ${o.masked.cost ? '<p class="small muted" style="margin:8px 0 0">您沒有查看金額的權限，收購聯上的金額會隱藏</p>' : ''}</div>
       <div class="card"><h3>交易</h3><dl class="kv">
@@ -327,6 +328,16 @@ function intakeDrawer(o) {
       closeDrawer(); toast('已刪除收購單 ' + o.id);
       if (location.hash === '#intake') intakePage(); else if (location.hash === '#remit' && $('#rmTbl')) drawRemitTable();
     } catch (e) { if (e.auth) return start(); toast(e.message); }
+  };
+  const im = $('[data-imail]', d);
+  if (im) im.onclick = async () => {
+    if (!confirm(`重寄收購單（客戶聯）${o.id} 給 ${o.email}？`)) return;
+    im.disabled = true; im.textContent = '寄送中…';
+    try {
+      const r = await api('intakeMail', { id: o.id, email: '' });
+      const i = intakes.findIndex(x => x.id === o.id); if (i >= 0) intakes[i] = r.intake;
+      toast('已重寄收購單'); intakeDrawer(r.intake);
+    } catch (e) { if (e.auth) return start(); toast(e.message); im.disabled = false; im.textContent = '✉️ 重寄收購單'; }
   };
   const ms = $('#mailSend', d);
   if (ms) ms.onclick = async () => {
