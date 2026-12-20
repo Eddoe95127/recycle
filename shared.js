@@ -1159,6 +1159,13 @@ async function mockApiInner(action, d) {
       const pdf = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
       return { ok: true, name: (d.title || '報表') + '.pdf', data: btoa(pdf) };
     }
+    case 'repairMail': {
+      const s = need('repair'), o = mockRepairs.find(x => x.id === d.id);
+      if (!o) throw new Error('找不到這張維修單');
+      if (!o.email) throw new Error('這張維修單沒有客人信箱');
+      o.mailLog = `${now()} 已寄送（收件）→ ${o.email}（模擬）` + (o.mailLog ? '\n' + o.mailLog : '');
+      return { ok: true, repair: rpOut(o, s) };
+    }
     case 'repairPdf': {
       need();
       const pdf = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';

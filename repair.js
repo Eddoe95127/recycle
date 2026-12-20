@@ -442,6 +442,7 @@ function repairDrawer(o) {
       <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-dark btn-sm" data-rpdf="drop">📄 送修單</button>
         ${o.status === '已取件' ? '<button class="btn btn-dark btn-sm" data-rpdf="pickup">📄 取件單／保固憑證</button>' : ''}
+        ${can && o.email ? '<button class="btn btn-ghost btn-sm" data-rmail>✉️ 重寄收件信</button>' : ''}
         ${editBarHTML(P('edit_repair'), P('delete_repair'))}</div></div>
       <div class="card"><h3>客戶與裝置</h3><dl class="kv">
         <dt>客戶</dt><dd>${esc(o.customer)}</dd><dt>電話</dt><dd class="num"><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd>
@@ -485,6 +486,15 @@ function repairDrawer(o) {
     loadPhotos(d);
     $$('[data-rpdf]', d).forEach(b => b.onclick = () => rpPreview(o, b.dataset.rpdf));
     if ($('[data-edit]', d)) $('[data-edit]', d).onclick = () => repairEdit(o);
+    if ($('[data-rmail]', d)) $('[data-rmail]', d).onclick = async e => {
+      if (!confirm(`重寄收件信（維修單 ${o.id}）給 ${o.email}？`)) return;
+      const b = e.currentTarget; b.disabled = true; b.textContent = '寄送中…';
+      try {
+        const r = await api('repairMail', { id: o.id });
+        Object.assign(o, r.repair); const i = repairs.findIndex(x => x.id === o.id); if (i >= 0) repairs[i] = o;
+        toast('已重寄收件信到 ' + o.email); draw();
+      } catch (x) { if (x.auth) return start(); toast(x.message); b.disabled = false; b.textContent = '✉️ 重寄收件信'; }
+    };
     if ($('[data-del]', d)) $('[data-del]', d).onclick = async () => {
       const reason = await askReason(`刪除維修單 ${o.id}（${o.customer}・${rpDev(o)}）？\n\n會留下刪除紀錄。`, '確定刪除');
       if (!reason) return;
