@@ -463,7 +463,7 @@ function repairDrawer(o) {
           <button type="button" class="link" data-padd>＋ 新增零件</button>
           <datalist id="rpPartList">${[...REPAIR_PARTS, ...ed.items.map(x => x.name).filter(Boolean)].map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>`
           : (o.parts.length ? o.parts.map(p => `<div>${esc(p.name)}${showCost() && p.cost != null ? `<span class="num" style="float:right">NT$ ${money(p.cost)}</span>` : ''}</div>`).join('') : '<p class="small muted">未登記</p>')}
-        ${showCost() ? `<div class="price-row sub" style="margin-top:10px"><span>零件成本 NT$ ${money(partsCost)}・預估毛利</span><b class="num">NT$ ${money((o.status === '已取件' ? o.fee || 0 : quote) - partsCost)}</b></div>` : ''}</div>
+</div>
       <div class="card"><h3>內部備註</h3>${can ? `<textarea class="input" data-note placeholder="只有店內看得到">${esc(ed.note)}</textarea>` : `<p>${esc(o.note || '—')}</p>`}
         ${can && o.status !== '已取件' ? '<button class="btn btn-ghost btn-block" id="rpSave" style="margin-top:10px">💾 儲存項目／零件／備註</button>' : ''}</div>
       ${can && pickable ? `<div class="card rp-pick"><h3>取件與收款</h3>
