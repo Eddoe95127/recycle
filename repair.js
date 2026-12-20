@@ -427,11 +427,15 @@ function rpProgressHTML(o, can) {
     <details class="rp-more"><summary>其他操作</summary><div class="rp-more-btns">
       ${others.map(([st, l]) => `<button class="btn btn-ghost btn-sm" data-st="${st}" ${st === '已取消' ? 'style="color:var(--red, #e5484d);border-color:#f3c2c2"' : ''}>${l}</button>`).join('')}</div></details></div>`;
 }
+/** 維修單零件送後端：主檔零件帶 pid、數量（後端扣永和門市庫存） */
+const rpPartsOut = parts => parts.filter(p => p.pid || p.name.trim()).map(p => p.pid ? { pid: p.pid, name: p.name, qty: Math.max(1, numv(p.qty) || 1), cost: numv(p.cost) } : { name: p.name.trim(), cost: numv(p.cost) });
 function repairDrawer(o) {
   if (!o) return;
   const can = P('repair'), d = $('#drawer');
   d.classList.add('wide'); // 維修單比較長、要簽名：抽屜加寬
-  const ed = { items: o.items.map(x => ({ ...x })), parts: o.parts.map(x => ({ ...x })), note: o.note || '' };
+  const ed = { items: o.items.map(x => ({ ...x })), parts: o.parts.map(x => ({ ...x, uc: x.pid && x.cost != null ? (Number(x.cost) || 0) / (Number(x.qty) || 1) : undefined })), note: o.note || '' };
+  const usePd = typeof partsForRepair === 'function' && can && o.status !== '已取件';
+  if (usePd && !pData) partsForRepair().then(r => { if (r && $('#drawer').classList.contains('show') && $('#drawer .d-head b')?.textContent === o.id) draw(); });
   const pickable = ['待取件', '無法維修', '維修中', '報價待確認', '待維修'].includes(o.status);
   const draw = () => {
     const keep = $('.d-body', d)?.scrollTop || 0;
@@ -458,11 +462,15 @@ function repairDrawer(o) {
         ${o.inspect ? `<div class="rp-inspect-box" style="margin-bottom:10px"><b>檢測後另行報價</b>・檢測費 NT$ ${money(o.inspectFee || 0)}<div class="small" style="color:#8a5300">※ ${INSPECT_NOTE}</div></div>` : ''}
         ${can && o.status !== '已取件' ? rpItemsEditor(ed.items, 'd', priceListOf(o.category, o.model)) : `${o.items.length ? `<table class="rep-price">${o.items.map(x => `<tr><td>${esc(x.name)}<div class="sub">${x.warranty ? '保固 ' + x.warranty + ' 天' : '無保固'}</div></td><td>NT$ ${money(x.amount)}</td></tr>`).join('')}<tr class="sub"><td>報價合計</td><td>NT$ ${money(o.quote)}</td></tr></table>` : '<p class="small muted">尚未填寫</p>'}`}</div>
       <div class="card"><h3>使用零件</h3>
-        ${can && o.status !== '已取件' ? `<div data-parts>${ed.parts.map((p, j) => `<div class="rp-item rp-part ${showCost() ? '' : 'no-cost'}"><input class="input" data-pname="${j}" list="rpPartList" value="${esc(p.name)}" placeholder="選擇或輸入零件名稱">
+        ${can && o.status !== '已取件' ? `<div data-parts>${ed.parts.map((p, j) => p.pid ? `<div class="rp-item rp-part rp-stock ${showCost() ? '' : 'no-cost'}"><div class="rp-pk"><b>📦 ${esc(p.name)}</b><div class="small muted"><span class="num">${esc(p.pid)}</span>${pData ? `・${esc(pData.repairWh)} 現有 ${pQty(p.pid, pData.repairWh)}` : ''}・扣庫存</div></div>
+            <label class="small rp-q">數量<input class="input num" data-pqty="${j}" inputmode="numeric" value="${esc(p.qty || 1)}"></label>
+            ${!showCost() ? '' : `<input class="input num" data-pcost="${j}" inputmode="numeric" value="${esc(p.cost ?? '')}" placeholder="成本">`}<button type="button" class="ph-del static" data-pdel="${j}" aria-label="刪除">✕</button></div>`
+          : `<div class="rp-item rp-part ${showCost() ? '' : 'no-cost'}"><input class="input" data-pname="${j}" list="rpPartList" value="${esc(p.name)}" placeholder="${pData ? '從零件庫存挑選（扣庫存），或直接輸入名稱' : '選擇或輸入零件名稱'}">
             ${!showCost() ? '' : `<input class="input num" data-pcost="${j}" inputmode="numeric" value="${esc(p.cost ?? '')}" placeholder="成本">`}<button type="button" class="ph-del static" data-pdel="${j}" aria-label="刪除">✕</button></div>`).join('')}
           <button type="button" class="link" data-padd>＋ 新增零件</button>
-          <datalist id="rpPartList">${[...REPAIR_PARTS, ...ed.items.map(x => x.name).filter(Boolean)].map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>`
-          : (o.parts.length ? o.parts.map(p => `<div>${esc(p.name)}${showCost() && p.cost != null ? `<span class="num" style="float:right">NT$ ${money(p.cost)}</span>` : ''}</div>`).join('') : '<p class="small muted">未登記</p>')}
+          ${pData ? `<p class="small muted" style="margin:4px 0 0">從清單選「編號　品名」的零件會扣 ${esc(pData.repairWh)} 庫存；直接打字的不扣庫存。</p>` : ''}
+          <datalist id="rpPartList">${[...(pData ? pData.parts.filter(p => !p.disabled).map(pLabel) : []), ...REPAIR_PARTS, ...ed.items.map(x => x.name).filter(Boolean)].map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>`
+          : (o.parts.length ? o.parts.map(p => `<div>${p.pid ? '📦 ' : ''}${esc(p.name)}${p.qty > 1 ? ' ×' + p.qty : ''}${showCost() && p.cost != null ? `<span class="num" style="float:right">NT$ ${money(p.cost)}</span>` : ''}</div>`).join('') : '<p class="small muted">未登記</p>')}
 </div>
       <div class="card"><h3>內部備註</h3>${can ? `<textarea class="input" data-note placeholder="只有店內看得到">${esc(ed.note)}</textarea>` : `<p>${esc(o.note || '—')}</p>`}
         ${can && o.status !== '已取件' ? '<button class="btn btn-ghost btn-block" id="rpSave" style="margin-top:10px">💾 儲存項目／零件／備註</button>' : ''}</div>
@@ -507,8 +515,13 @@ function repairDrawer(o) {
     if (!can) return;
     const itemsRoot = $('[data-items="d"]', d);
     if (itemsRoot) bindItemsEditor(itemsRoot, ed.items, draw);
-    $$('[data-pname]', d).forEach(el => el.oninput = () => { ed.parts[+el.dataset.pname].name = el.value; });
-    $$('[data-pcost]', d).forEach(el => el.oninput = () => { ed.parts[+el.dataset.pcost].cost = el.value; });
+    $$('[data-pname]', d).forEach(el => el.oninput = () => {
+      ed.parts[+el.dataset.pname].name = el.value;
+      const m = pData && el.value.includes('　') ? pResolve(el.value) : null; // 從清單選了主檔零件 → 變成扣庫存的零件
+      if (m) { ed.parts[+el.dataset.pname] = { pid: m.id, name: m.name, qty: 1, uc: m.cost, cost: m.cost ?? '' }; draw(); }
+    });
+    $$('[data-pqty]', d).forEach(el => el.oninput = () => { const p = ed.parts[+el.dataset.pqty]; p.qty = Math.max(1, numv(el.value) || 1); if (p.uc != null) { p.cost = Math.round(p.uc * p.qty); const c = $(`[data-pcost="${el.dataset.pqty}"]`, d); if (c) c.value = p.cost; } });
+    $$('[data-pcost]', d).forEach(el => el.oninput = () => { const p = ed.parts[+el.dataset.pcost]; p.cost = el.value; if (p.pid) p.uc = numv(el.value) / (p.qty || 1); });
     $$('[data-pdel]', d).forEach(b => b.onclick = () => { ed.parts.splice(+b.dataset.pdel, 1); draw(); });
     if ($('[data-padd]', d)) $('[data-padd]', d).onclick = () => { ed.parts.push({ name: '', cost: '' }); draw(); $$('[data-pname]', d).pop()?.focus({ preventScroll: true }); };
     if ($('[data-note]', d)) $('[data-note]', d).oninput = e => { ed.note = e.target.value; };
@@ -522,8 +535,7 @@ function repairDrawer(o) {
     });
     const save = async (extra = {}) => {
       if (ed.items.some(x => x.name && String(x.amount).trim() === '')) { toast('請填寫維修項目的金額（免費請填 0）'); return null; }
-      const r = await api('repairUpdate', { id: o.id, expected: o.status, items: cleanItems(ed.items),
-        parts: ed.parts.filter(p => p.name.trim()).map(p => ({ name: p.name.trim(), cost: numv(p.cost) })), note: ed.note, ...extra });
+      const r = await api('repairUpdate', { id: o.id, expected: o.status, items: cleanItems(ed.items), parts: rpPartsOut(ed.parts), note: ed.note, ...extra });
       const i = repairs.findIndex(x => x.id === o.id); if (i >= 0) repairs[i] = r.repair;
       return r.repair;
     };
@@ -558,7 +570,7 @@ function repairDrawer(o) {
         btn.disabled = true; btn.textContent = '處理中…';
         try {
           const r = await api('repairPickup', { id: o.id, items: cleanItems(ed.items), fee: numv($('#pkFee', d).value), payment: $('input[name=pkpay]:checked', d)?.value || '', paid: $('input[name=pkpaid]:checked', d)?.value || '已付款', pickSign: pkSign });
-          if (ed.parts.some(p => p.name.trim()) || ed.note !== (o.note || '')) await api('repairUpdate', { id: o.id, parts: ed.parts.filter(p => p.name.trim()).map(p => ({ name: p.name.trim(), cost: numv(p.cost) })), note: ed.note });
+          if (ed.parts.some(p => p.name.trim()) || ed.note !== (o.note || '')) await api('repairUpdate', { id: o.id, parts: rpPartsOut(ed.parts), note: ed.note });
           photoCache[r.repair.pickSign] = pkSign;
           const i = repairs.findIndex(x => x.id === o.id); if (i >= 0) repairs[i] = r.repair;
           toast('已完成取件' + (r.repair.email ? '，取件單已寄給客人' : ''));

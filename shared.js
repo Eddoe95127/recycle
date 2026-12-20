@@ -527,7 +527,7 @@ const NO_AUTH = ['loginGoogle', 'emailStart', 'emailVerify', 'staffLogin', 'line
 /** 免登入的客人：正在看的那筆訂單的憑證（只能看這一筆） */
 let GUEST_TOKEN = null;
 /** 檢閱視角（後台）：{ label, role, perms }；只能看，修改資料的動作一律擋下 */
-const VIEW_READS = ['adminWhoami', 'adminList', 'getOrder', 'listOrders', 'photo', 'adminUsers', 'intakeList', 'stockList', 'repairList', 'auditList', 'adminPrices', 'repairPrices', 'priceLog', 'saleTable', 'webOrderList', 'hrMe', 'hrMyPayslip', 'hrRequests', 'hrAttendance', 'hrStaff', 'hrSettings', 'hrRoster', 'payrollList'];
+const VIEW_READS = ['adminWhoami', 'adminList', 'getOrder', 'listOrders', 'photo', 'adminUsers', 'intakeList', 'stockList', 'repairList', 'auditList', 'adminPrices', 'repairPrices', 'priceLog', 'saleTable', 'webOrderList', 'hrMe', 'hrMyPayslip', 'hrRequests', 'hrAttendance', 'hrStaff', 'hrSettings', 'hrRoster', 'payrollList', 'partsData', 'partsMoves'];
 let VIEW_AS = null;
 /* ---------- 照片先在背景上傳：拍完就傳，送出單據時只送檔案代號，按儲存不用等照片 ---------- */
 const stageMap = new Map();
@@ -676,7 +676,7 @@ mockDB.find(o => o.id === 'AR261115002').report = {
 
 { const r = mockDB.find(o => o.id === 'AR261115002').report; r.sent = { ...JSON.parse(JSON.stringify(r)), sentAt: r.updatedAt }; }
 // 預覽用員工帳號（密碼都是 password123）
-const MOCK_PERMS = { view_contact: '查看客戶電話、Email、地址', view_id: '查看身分證字號與照片', view_bank: '查看匯款帳戶', edit_shipping: '處理物流（安排取件、已取件、到店、寄回）', edit_report: '填寫檢測報告、上傳照片、送出報價', edit_payment: '匯款作業（宅配標記已付款、門市標記已匯款與上傳截圖）', edit_any: '任意修改宅配訂單狀態（含取消）', edit_order: '修改宅配訂單客戶資料（姓名、聯絡、地址、匯款帳戶，會留下操作紀錄）', delete_order: '刪除宅配訂單（需填原因，會留下紀錄）', web_order: '官網訂單（查看官網購物訂單、改狀態、填物流單號）', manage_users: '管理員工帳號與權限', hr_manage: '人資管理（審核請假／加班／補打卡、出勤總表、補登打卡）', hr_roster: '排班表（排全員班表、設定班別選項）', hr_staff: '修改員工資料（到職日、固定班別、基本資料）', hr_settings: '打卡設定（門市打卡位置與範圍、上下班時間等規則）', payroll: '薪資（設定薪資、計算與確認每月薪資單，可看所有人薪資）', create_intake: '門市收購登記（建立收購單、列印收購聯）', edit_cash: '門市收購現金（補入、取出門市收購用的現金）', edit_intake: '修改門市收購單（出售人、付款、商品資料，會留下修改紀錄）', delete_intake: '刪除門市收購單（需填原因，會留下紀錄）', view_cost: '查看收購金額與成本', view_profit: '查看毛利（庫存「本月毛利」、報表的銷售／維修毛利）', edit_stock: '管理庫存（改庫存狀態、登記銷售、匯出盤點）', edit_prices: '維護線上估價表（價格與扣款規則）', repair: '門市維修作業（建立維修單、更新進度、取件與保固查詢）', edit_repair: '修改維修單基本資料（客戶、裝置、故障，會留下修改紀錄）', delete_repair: '刪除維修單（需填原因，會留下紀錄）' };
+const MOCK_PERMS = { view_contact: '查看客戶電話、Email、地址', view_id: '查看身分證字號與照片', view_bank: '查看匯款帳戶', edit_shipping: '處理物流（安排取件、已取件、到店、寄回）', edit_report: '填寫檢測報告、上傳照片、送出報價', edit_payment: '匯款作業（宅配標記已付款、門市標記已匯款與上傳截圖）', edit_any: '任意修改宅配訂單狀態（含取消）', edit_order: '修改宅配訂單客戶資料（姓名、聯絡、地址、匯款帳戶，會留下操作紀錄）', delete_order: '刪除宅配訂單（需填原因，會留下紀錄）', web_order: '官網訂單（查看官網購物訂單、改狀態、填物流單號）', manage_users: '管理員工帳號與權限', hr_manage: '人資管理（審核請假／加班／補打卡、出勤總表、補登打卡）', hr_roster: '排班表（排全員班表、設定班別選項）', hr_staff: '修改員工資料（到職日、固定班別、基本資料）', hr_settings: '打卡設定（門市打卡位置與範圍、上下班時間等規則）', payroll: '薪資（設定薪資、計算與確認每月薪資單，可看所有人薪資）', create_intake: '門市收購登記（建立收購單、列印收購聯）', edit_cash: '門市收購現金（補入、取出門市收購用的現金）', edit_intake: '修改門市收購單（出售人、付款、商品資料，會留下修改紀錄）', delete_intake: '刪除門市收購單（需填原因，會留下紀錄）', view_cost: '查看收購金額與成本', view_profit: '查看毛利（庫存「本月毛利」、報表的銷售／維修毛利）', edit_stock: '管理庫存（改庫存狀態、登記銷售、匯出盤點）', edit_prices: '維護線上估價表（價格與扣款規則）', repair: '門市維修作業（建立維修單、更新進度、取件與保固查詢）', edit_parts: '管理零件庫存（零件主檔、進貨、調撥驗收、盤點調整）', edit_repair: '修改維修單基本資料（客戶、裝置、故障，會留下修改紀錄）', delete_repair: '刪除維修單（需填原因，會留下紀錄）' };
 const MOCK_PRESETS = { '店長': Object.keys(MOCK_PERMS).filter(k => !['manage_users', 'view_profit', 'hr_roster', 'hr_staff', 'hr_settings'].includes(k)), '檢測人員': ['edit_report'], '物流客服': ['view_contact', 'edit_shipping'], '會計': ['view_id', 'view_bank', 'edit_payment', 'view_cost'], '門市店員': ['create_intake', 'repair'], '維修技師': ['repair'] };
 const mockUsers = [
   { username: 'tech1', name: '阿傑', role: '檢測人員', perms: MOCK_PRESETS['檢測人員'], enabled: true, mustChange: false, createdAt: '2026-11-20 10:00', lastLogin: '2026-11-21 09:12', pw: 'password123' },
@@ -1080,6 +1080,7 @@ async function mockApiInner(action, d) {
       const s = need('delete_repair'), o = mockRepairs.find(x => x.id === d.id && !x.deletedAt);
       if (!d.reason) throw new Error('請填寫刪除原因');
       Object.assign(o, { deletedAt: now(), deletedBy: s.name, deleteReason: d.reason });
+      if (typeof mockPartsRepair === 'function') mockPartsRepair(s, o);
       addAudit(s, '維修單', o.id, '刪除', [], d.reason, `刪除維修單：${o.customer}・${o.model}（${o.status}，${o.createdAt} 收件）`);
       return { ok: true };
     }
@@ -1133,7 +1134,7 @@ async function mockApiInner(action, d) {
       const after = { items: d.items ? txt(d.items) : undefined, parts: d.parts ? d.parts.map(p => p.name).join('、') : undefined, note: d.note != null ? d.note : undefined };
       const rdiff = diffOf(before, after, { items: '維修項目', parts: '使用零件', note: '內部備註' }); if (rdiff.length) addAudit(s, '維修單', o.id, '修改', rdiff, '');
       if (d.items) { o.items = d.items; o.quote = d.items.reduce((t, x) => t + (Number(x.amount) || 0), 0); }
-      if (d.parts) { o.parts = d.parts; o.partsCost = d.parts.reduce((t, p) => t + (Number(p.cost) || 0), 0); }
+      if (d.parts) { o.parts = d.parts; o.partsCost = d.parts.reduce((t, p) => t + (Number(p.cost) || 0), 0); if (typeof mockPartsRepair === 'function') mockPartsRepair(s, o); }
       if (d.note != null) o.note = d.note;
       if (d.inspectResult != null) o.inspectResult = d.inspectResult;
       if (['已付款', '未付款'].includes(d.paid)) { const was = o.paid || (o.status === '已取件' ? '已付款' : '未付款'); if (was !== d.paid) { addAudit(s, '維修單', o.id, '修改', [{ f: '客戶付款', a: was, b: d.paid }], ''); o.history.unshift(`${now()}｜客戶${d.paid}｜${s.name}`); } o.paid = d.paid; }
@@ -1193,6 +1194,7 @@ async function mockApiInner(action, d) {
     case 'hrMe': case 'hrClock': case 'hrRequest': case 'hrCancel': case 'hrMyPayslip': case 'hrRequests': case 'hrDecide': case 'hrAttendance':
     case 'hrClockAdd': case 'hrClockDelete': case 'hrStaff': case 'hrStaffSave': case 'hrSettings': case 'hrSettingsSave': case 'hrRoster': case 'hrRosterSave': case 'hrShiftsSave':
     case 'payrollList': case 'payrollCompute': case 'payrollSave': case 'payrollSaveAll': case 'payrollConfirm': return mockHrApi(action, d, need, me);
+    case 'partsData': case 'partsMoves': case 'partSave': case 'partsDocSave': case 'partsReceive': case 'partsDocVoid': return mockPartsApi(action, d, need);
     case 'stockList': { const s = need(); if (!storeOk(s)) throw new Error('您沒有這項權限'); return { ok: true, items: mockStock.filter(r => r.status !== '已刪除').reverse().map(r => stOut(r, s)), cardFee: mockFee }; }
     case 'stockPrep': {
       const s = need('edit_stock'), r = mockStock.find(x => x.sku === d.sku), list = (d.items || []).map(x => ({ ...x, at: x.at || now(), by: x.by || s.name }));
