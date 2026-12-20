@@ -527,7 +527,7 @@ const NO_AUTH = ['loginGoogle', 'emailStart', 'emailVerify', 'staffLogin', 'line
 /** 免登入的客人：正在看的那筆訂單的憑證（只能看這一筆） */
 let GUEST_TOKEN = null;
 /** 檢閱視角（後台）：{ label, role, perms }；只能看，修改資料的動作一律擋下 */
-const VIEW_READS = ['adminWhoami', 'adminList', 'getOrder', 'listOrders', 'photo', 'adminUsers', 'intakeList', 'stockList', 'repairList', 'auditList', 'adminPrices', 'repairPrices', 'priceLog', 'saleTable', 'hrMe', 'hrMyPayslip', 'hrRequests', 'hrAttendance', 'hrStaff', 'hrSettings', 'hrRoster', 'payrollList'];
+const VIEW_READS = ['adminWhoami', 'adminList', 'getOrder', 'listOrders', 'photo', 'adminUsers', 'intakeList', 'stockList', 'repairList', 'auditList', 'adminPrices', 'repairPrices', 'priceLog', 'saleTable', 'webOrderList', 'hrMe', 'hrMyPayslip', 'hrRequests', 'hrAttendance', 'hrStaff', 'hrSettings', 'hrRoster', 'payrollList'];
 let VIEW_AS = null;
 /* ---------- 照片先在背景上傳：拍完就傳，送出單據時只送檔案代號，按儲存不用等照片 ---------- */
 const stageMap = new Map();
@@ -676,7 +676,7 @@ mockDB.find(o => o.id === 'AR261115002').report = {
 
 { const r = mockDB.find(o => o.id === 'AR261115002').report; r.sent = { ...JSON.parse(JSON.stringify(r)), sentAt: r.updatedAt }; }
 // 預覽用員工帳號（密碼都是 password123）
-const MOCK_PERMS = { view_contact: '查看客戶電話、Email、地址', view_id: '查看身分證字號與照片', view_bank: '查看匯款帳戶', edit_shipping: '處理物流（安排取件、已取件、到店、寄回）', edit_report: '填寫檢測報告、上傳照片、送出報價', edit_payment: '匯款作業（宅配標記已付款、門市標記已匯款與上傳截圖）', edit_any: '任意修改宅配訂單狀態（含取消）', edit_order: '修改宅配訂單客戶資料（姓名、聯絡、地址、匯款帳戶，會留下操作紀錄）', delete_order: '刪除宅配訂單（需填原因，會留下紀錄）', manage_users: '管理員工帳號與權限', hr_manage: '人資管理（審核請假／加班／補打卡、出勤總表、補登打卡）', hr_roster: '排班表（排全員班表、設定班別選項）', hr_staff: '修改員工資料（到職日、固定班別、基本資料）', hr_settings: '打卡設定（門市打卡位置與範圍、上下班時間等規則）', payroll: '薪資（設定薪資、計算與確認每月薪資單，可看所有人薪資）', create_intake: '門市收購登記（建立收購單、列印收購聯）', edit_cash: '門市收購現金（補入、取出門市收購用的現金）', edit_intake: '修改門市收購單（出售人、付款、商品資料，會留下修改紀錄）', delete_intake: '刪除門市收購單（需填原因，會留下紀錄）', view_cost: '查看收購金額與成本', view_profit: '查看毛利（庫存「本月毛利」、報表的銷售／維修毛利）', edit_stock: '管理庫存（改庫存狀態、登記銷售、匯出盤點）', edit_prices: '維護線上估價表（價格與扣款規則）', repair: '門市維修作業（建立維修單、更新進度、取件與保固查詢）', edit_repair: '修改維修單基本資料（客戶、裝置、故障，會留下修改紀錄）', delete_repair: '刪除維修單（需填原因，會留下紀錄）' };
+const MOCK_PERMS = { view_contact: '查看客戶電話、Email、地址', view_id: '查看身分證字號與照片', view_bank: '查看匯款帳戶', edit_shipping: '處理物流（安排取件、已取件、到店、寄回）', edit_report: '填寫檢測報告、上傳照片、送出報價', edit_payment: '匯款作業（宅配標記已付款、門市標記已匯款與上傳截圖）', edit_any: '任意修改宅配訂單狀態（含取消）', edit_order: '修改宅配訂單客戶資料（姓名、聯絡、地址、匯款帳戶，會留下操作紀錄）', delete_order: '刪除宅配訂單（需填原因，會留下紀錄）', web_order: '官網訂單（查看官網購物訂單、改狀態、填物流單號）', manage_users: '管理員工帳號與權限', hr_manage: '人資管理（審核請假／加班／補打卡、出勤總表、補登打卡）', hr_roster: '排班表（排全員班表、設定班別選項）', hr_staff: '修改員工資料（到職日、固定班別、基本資料）', hr_settings: '打卡設定（門市打卡位置與範圍、上下班時間等規則）', payroll: '薪資（設定薪資、計算與確認每月薪資單，可看所有人薪資）', create_intake: '門市收購登記（建立收購單、列印收購聯）', edit_cash: '門市收購現金（補入、取出門市收購用的現金）', edit_intake: '修改門市收購單（出售人、付款、商品資料，會留下修改紀錄）', delete_intake: '刪除門市收購單（需填原因，會留下紀錄）', view_cost: '查看收購金額與成本', view_profit: '查看毛利（庫存「本月毛利」、報表的銷售／維修毛利）', edit_stock: '管理庫存（改庫存狀態、登記銷售、匯出盤點）', edit_prices: '維護線上估價表（價格與扣款規則）', repair: '門市維修作業（建立維修單、更新進度、取件與保固查詢）', edit_repair: '修改維修單基本資料（客戶、裝置、故障，會留下修改紀錄）', delete_repair: '刪除維修單（需填原因，會留下紀錄）' };
 const MOCK_PRESETS = { '店長': Object.keys(MOCK_PERMS).filter(k => !['manage_users', 'view_profit', 'hr_roster', 'hr_staff', 'hr_settings'].includes(k)), '檢測人員': ['edit_report'], '物流客服': ['view_contact', 'edit_shipping'], '會計': ['view_id', 'view_bank', 'edit_payment', 'view_cost'], '門市店員': ['create_intake', 'repair'], '維修技師': ['repair'] };
 const mockUsers = [
   { username: 'tech1', name: '阿傑', role: '檢測人員', perms: MOCK_PRESETS['檢測人員'], enabled: true, mustChange: false, createdAt: '2026-11-20 10:00', lastLogin: '2026-11-21 09:12', pw: 'password123' },
@@ -853,6 +853,31 @@ async function mockApiInner(action, d) {
       const [{ pw, ...pub }] = mockUsers.splice(i, 1); return { ok: true, user: pub };
     }
     case 'adminList': need(); return { ok: true, orders: mockDB.filter(o => !o.deletedAt).reverse().map(adm), statuses: STATUS_LIST };
+    case 'webOrderList': {
+      const s = need('web_order');
+      if (!window.mockWeb) window.mockWeb = [
+        { id: 'W20261220-002', createdAt: '2026-12-20 14:05', status: '待付款', name: '林小華', phone: '0922333444', email: 'hua@example.com', delivery: 'tcat', deliveryText: '黑貓宅配', address: '台北市大安區忠孝東路四段1號', payment: 'bank', paymentText: '銀行轉帳',
+          items: [{ productId: 'p1', variantKey: 'black', title: 'iPhone 15 128G 福利機', label: '黑色', price: 18900, qty: 1, amount: 18900, travel: false }], subtotal: 18900, shipping: 130, total: 19030, note: '請晚上送', tracking: '', internal: '', mailLog: ['2026-12-20 14:05 已寄送（訂單確認）→ hua@example.com'], history: [{ at: '2026-12-20 14:05', status: '待付款', by: '官網下單' }], edits: [] },
+        { id: 'W20261220-001', createdAt: '2026-12-20 10:12', status: '已付款', name: '陳大同', phone: '0911222333', email: 'tong@example.com', delivery: 'esim', deliveryText: 'eSIM（Email 寄送）', address: '', payment: 'travel_bank', paymentText: '銀行轉帳（旅遊商品）',
+          items: [{ productId: 'p2', variantKey: '5d', title: '日本 eSIM 5 天', label: '5 天吃到飽', price: 399, qty: 2, amount: 798, travel: true }], subtotal: 798, shipping: 0, total: 798, note: '', tracking: '', internal: '後五碼 54321', mailLog: [], history: [{ at: '2026-12-20 10:12', status: '待付款', by: '官網下單' }, { at: '2026-12-20 11:00', status: '已付款', by: '老闆' }], edits: [] },
+      ];
+      return { ok: true, orders: JSON.parse(JSON.stringify(window.mockWeb)), statuses: ['待付款', '已付款', '已出貨', '已完成', '已取消'] };
+    }
+    case 'webOrderUpdate': {
+      const s = need('web_order'), o = (window.mockWeb || []).find(x => x.id === d.id);
+      if (!o) throw new Error('找不到這張官網訂單');
+      const ch = [];
+      if (d.status !== o.status) ch.push(`狀態：${o.status} → ${d.status}`);
+      if ((d.tracking || '') !== o.tracking) ch.push(`物流單號：${o.tracking || '（空白）'} → ${d.tracking || '（空白）'}`);
+      if ((d.internal || '') !== o.internal) ch.push(`後台備註：${o.internal || '（空白）'} → ${d.internal || '（空白）'}`);
+      if (!ch.length) throw new Error('沒有任何修改');
+      if (d.status === '已出貨' && ['tcat', 'sf'].includes(o.delivery) && !d.tracking) throw new Error('宅配出貨請先填物流單號');
+      if (d.status !== o.status) o.history.push({ at: now(), status: d.status, by: s.name });
+      if (d.status === '已出貨' && d.status !== o.status && d.notify && o.email) o.mailLog.unshift(`${now()} 排程寄送（出貨通知）→ ${o.email}`);
+      Object.assign(o, { status: d.status, tracking: d.tracking || '', internal: d.internal || '' });
+      o.edits.unshift({ at: now(), by: s.name, action: '修改', reason: '', lines: ch });
+      return { ok: true, order: JSON.parse(JSON.stringify(o)) };
+    }
     case 'orderCreate': {
       const s = need('edit_order');
       if (!s.perms.includes('view_contact')) throw new Error('新增宅配單需要「查看客戶電話、Email、地址」權限');
