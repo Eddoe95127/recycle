@@ -6,6 +6,7 @@
 const REPAIR_ITEMS = ['更換螢幕', '更換電池', '更換尾插（充電孔）', '更換背蓋', '更換後鏡頭', '更換前鏡頭', '更換喇叭', '更換聽筒', '更換按鍵／排線',
   'Face ID 維修', '主機板維修', '進水處理', '軟體／刷機', '清潔保養', '檢測費'];
 const REPAIR_WARRANTY = [[0, '無保固'], [30, '30 天'], [90, '90 天'], [180, '180 天'], [365, '1 年']];
+const REPAIR_WARRANTY_DEFAULT = 180; // 新增維修項目時預設的保固天數
 const REPAIR_ISSUES = ['螢幕破裂', '螢幕顯示異常', '觸控失靈', '電池耗電快／膨脹', '無法充電', '無法開機', '相機異常', '喇叭／麥克風異常', 'Face ID 失效', '進水', '按鍵失靈', '訊號異常'];
 const REPAIR_COND = ['螢幕刮傷', '邊框磕碰', '背蓋破裂', '機身彎曲', '有貼保護貼', '附充電線', '附保護殼', '未附任何配件'];
 const REPAIR_PROMISE = ['今天', '明天', '3 天內', '待料（另行通知）'];
@@ -116,7 +117,7 @@ function drawRepairList() {
 /* ---------- 新增維修單 ---------- */
 const newRepair = () => ({ requestId: (crypto.randomUUID && crypto.randomUUID()) || String(Date.now()) + Math.random(), customer: '', phone: '', email: '',
   category: '手機', model: '', capacity: '', color: '', serial: '', issue: '', condition: '', photos: [],
-  items: [{ name: '', amount: '', warranty: 90 }], paid: '未付款', inspect: false, inspectFee: '', promise: '', note: '', agreed: false, dropSign: '', _m: {} });
+  items: [{ name: '', amount: '', warranty: REPAIR_WARRANTY_DEFAULT }], paid: '未付款', inspect: false, inspectFee: '', promise: '', note: '', agreed: false, dropSign: '', _m: {} });
 const INSPECT_NOTE = '如之後確認後維修報價，則不收取檢測費';
 /** 列表、紀錄上的項目文字 */
 const rpItemText = o => o.items.map(x => x.name).join('、') || (o.inspect ? '檢測後另行報價' : o.issue);
@@ -225,7 +226,7 @@ function bindItemsEditor(root, items, redraw) {
   $$('[data-iamt]', root).forEach(el => el.oninput = () => { items[+el.dataset.iamt].amount = el.value; total(); });
   $$('[data-iw]', root).forEach(el => el.onchange = () => { items[+el.dataset.iw].warranty = Number(el.value); });
   $$('[data-idel]', root).forEach(b => b.onclick = () => { items.splice(+b.dataset.idel, 1); redraw(); });
-  $('[data-iadd]', root).onclick = () => { items.push({ name: '', amount: '', warranty: 90 }); redraw(); $$('[data-iname]', root.isConnected ? root : document).pop()?.focus({ preventScroll: true }); };
+  $('[data-iadd]', root).onclick = () => { items.push({ name: '', amount: '', warranty: REPAIR_WARRANTY_DEFAULT }); redraw(); $$('[data-iname]', root.isConnected ? root : document).pop()?.focus({ preventScroll: true }); };
 }
 const cleanItems = items => items.filter(x => (x.name || '').trim()).map(x => ({ name: x.name.trim(), amount: numv(x.amount), warranty: Number(x.warranty) || 0 }));
 function bindRepairForm() {
@@ -358,7 +359,7 @@ function rpPreview(o, kind) {
 
 /* ---------- 檢測後報價：填檢測結果與報價項目 → 報價待確認（可寄信給客人） ---------- */
 function quoteDialog(o, ed, save) {
-  const items = ed.items.length ? ed.items : [{ name: '', amount: '', warranty: 90 }];
+  const items = ed.items.length ? ed.items : [{ name: '', amount: '', warranty: REPAIR_WARRANTY_DEFAULT }];
   let result = o.inspectResult || '', mail = !!o.email;
   const w = document.createElement('div');
   w.className = 'ask-wrap';
