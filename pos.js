@@ -363,7 +363,7 @@ function posSaleDrawer(o) {
   const canRet = o.type === '銷售' && (o.status === '已完成' || o.status === '部分退貨') && P('use_pos');
   const canVoid = o.status === '已完成' && (P('manage_pos') || P('use_pos'));
   d.innerHTML = `<div class="d-head"><b class="num">${esc(o.id)}</b>${pBadge(o.type === '退貨' && o.status === '已完成' ? '退貨單' : o.status, o.type === '退貨' ? '#FF2D55' : POS_STATUS_COLOR[o.status])}<button class="d-close" aria-label="關閉">✕</button></div>
-    <div class="d-body"><div class="card"><div class="kv">
+    <div class="d-body"><div class="card"><div class="pos-kv">
       <div><span>時間</span><b>${esc(o.at)}</b></div><div><span>門市</span><b>${esc(o.wh)}</b></div><div><span>收銀員</span><b>${esc(o.cashier)}</b></div><div><span>班別</span><b class="num">${esc(o.shift)}</b></div>
       ${o.ref ? `<div><span>原銷售單</span><b class="num">${esc(o.ref)}</b></div>` : ''}${o.member || o.phone ? `<div><span>會員</span><b>${esc(o.member || '')} <span class="num">${esc(o.phone)}</span></b></div>` : ''}
       ${o.taxId ? `<div><span>統一編號</span><b class="num">${esc(o.taxId)}</b></div>` : ''}${o.carrier ? `<div><span>載具</span><b>${esc(o.carrier)}</b></div>` : ''}${o.note ? `<div><span>${o.type === '退貨' ? '退貨原因' : '備註'}</span><b>${esc(o.note)}</b></div>` : ''}
@@ -489,7 +489,7 @@ function posRestockDrawer(x) {
   if (!x) return;
   const d = $('#drawer'); d.classList.add('wide');
   const canConv = x.status === '待處理' && P('edit_parts');
-  d.innerHTML = `<div class="d-head"><b class="num">${esc(x.id)}</b>${pBadge(x.status, RQ_STATUS_COLOR[x.status])}<button class="d-close">✕</button></div><div class="d-body"><div class="card"><div class="kv">
+  d.innerHTML = `<div class="d-head"><b class="num">${esc(x.id)}</b>${pBadge(x.status, RQ_STATUS_COLOR[x.status])}<button class="d-close">✕</button></div><div class="d-body"><div class="card"><div class="pos-kv">
     <div><span>補貨門市</span><b>${esc(x.wh)}</b></div><div><span>申請</span><b>${esc(x.createdAt)} ${esc(x.by)}</b></div>${x.transfer ? `<div><span>調撥單</span><b class="num">${esc(x.transfer)}</b></div>` : ''}${x.doneAt ? `<div><span>處理</span><b>${esc(x.doneAt)} ${esc(x.doneBy)}</b></div>` : ''}${x.recvAt ? `<div><span>驗收</span><b>${esc(x.recvAt)}</b></div>` : ''}${x.note ? `<div><span>備註</span><b style="white-space:pre-line">${esc(x.note)}</b></div>` : ''}</div></div>
     <div class="card"><h3>品項</h3>${x.items.map(it => `<div class="pos-line"><div class="pos-ln-name"><b>${esc(it.name)}</b><small class="num">${esc(it.pid)}</small></div><div class="pos-ln-ctl">申請 ${it.qty}${canConv ? `<span style="color:${(it.hq || 0) < it.qty ? '#e5484d' : ''}">・總倉 ${it.hq || 0}</span><label>撥出<input class="input num" data-cq="${esc(it.pid)}" inputmode="numeric" value="${Math.max(0, Math.min(it.qty, it.hq || 0))}"></label>` : ''}</div></div>`).join('')}
     ${canConv ? '<p class="small muted" style="margin:8px 0 0">撥出數量預設為申請數量和總倉庫存較少的那個；填 0 的不撥。</p><button class="btn btn-dark btn-block" id="rqConv" style="margin-top:12px">轉成調撥單（總倉 → 門市，總倉立即扣）</button>' : ''}

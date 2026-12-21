@@ -719,7 +719,7 @@ function stepSign() {
       <dt>合計</dt><dd class="num"><b style="font-size:18px">NT$ ${money(sumDraft())}</b></dd></dl></div>
     ${dr.trade ? `<div class="card"><h3>同行收購確認</h3><p class="small muted" style="margin:0 0 10px">同行收購免核對證件、免出售人簽名，收購單會標示「同行」。</p>
       <label class="check must ${dr.agreed ? 'done' : ''}"><input type="checkbox" id="agreeOk" ${dr.agreed ? 'checked' : ''}> 已與同行核對商品、金額與付款方式 *</label>
-      <p class="small muted" style="margin:10px 0 0">經手人：<b style="color:var(--ink)">${esc(me.name)}</b></p></div>` : `<div class="card"><h3>二手商品收購條款</h3><ol class="terms-ol">${IN_TERMS.map(([h, b]) => `<li><b>${esc(h)}</b>　${esc(b)}</li>`).join('')}</ol>
+      <p class="small muted" style="margin:10px 0 0">經手人：<b style="color:var(--ink)">${esc(me.name)}</b></p></div>` : `<div class="card"><h3>二手商品收購條款</h3><ol class="terms-ol">${IN_TERMS.map(([h, b]) => `<li><b>${esc(h)}</b>${esc(b)}</li>`).join('')}</ol>
       <label class="check must ${dr.agreed ? 'done' : ''}"><input type="checkbox" id="agreeOk" ${dr.agreed ? 'checked' : ''}> 雙方已核對商品、金額與付款方式，同意上述條款，並以電子方式簽署 *</label></div>
     <div class="card"><h3>簽名</h3><div>
       <div><div style="display:flex;justify-content:space-between;align-items:center"><b>出售人簽名（請出售人在框內簽名）</b><button type="button" class="link" data-clear="sellerSign" style="font-size:14px">清除重簽</button></div>

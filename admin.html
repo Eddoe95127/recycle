@@ -430,8 +430,8 @@
   .scan-use { background: #34c759 !important; color: #fff !important; } .scan-use:disabled { opacity: .45; }
   .sig-big { aspect-ratio: auto; height: clamp(420px, 68vh, 860px); border-width: 3px; margin-top: 10px; border-radius: 16px; }
   /* POS 收銀 */
-  .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; }
-  .kv > div { display: flex; flex-direction: column; } .kv span { font-size: 12px; color: var(--muted, #86868b); } .kv b { font-weight: 600; }
+  .pos-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; }
+  .pos-kv > div { display: flex; flex-direction: column; } .pos-kv span { font-size: 12px; color: var(--muted, #86868b); } .pos-kv b { font-weight: 600; }
   .chip-btn.on { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
   .pos-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 18px 0 12px; }
   .pos-shift { flex: 1; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #fff; border-radius: 14px; padding: 10px 14px; border: 1px solid var(--line-2, #e5e5ea); font-size: 14px; }
@@ -487,6 +487,18 @@
   .sig-img { display: block; width: 100%; max-width: 260px; aspect-ratio: 600/220; object-fit: contain; border-bottom: 1px solid var(--line-2); background: #fff; }
   .terms-ol { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; font-size: 14px; }
   .notice-kv dd { font-size: 13px; }
+  /* 收購單：告知與條款（平板閱讀版） */
+  .card .notice-kv { grid-template-columns: 9.5em 1fr; gap: 0; margin: 4px 0 16px; border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; }
+  .card .notice-kv dt, .card .notice-kv dd { padding: 11px 14px; border-top: 1px solid var(--line-2); }
+  .card .notice-kv dt:first-of-type, .card .notice-kv dt:first-of-type + dd { border-top: 0; }
+  .card .notice-kv dt { background: #f7f7f9; font-weight: 600; color: var(--ink); font-size: 14px; }
+  .card .notice-kv dd { font-size: 15px; line-height: 1.65; word-break: normal; }
+  .card .terms-ol { list-style: none; counter-reset: t; padding: 0; margin: 4px 0 16px; border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; }
+  .card .terms-ol li { counter-increment: t; position: relative; padding: 12px 14px 12px 50px; font-size: 15px; line-height: 1.65; border-top: 1px solid var(--line-2); }
+  .card .terms-ol li:first-child { border-top: 0; }
+  .card .terms-ol li::before { content: counter(t); position: absolute; left: 14px; top: 13px; width: 24px; height: 24px; border-radius: 50%; background: #1d1d1f; color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .card .terms-ol li b { display: block; font-size: 15px; margin-bottom: 2px; }
+  @media (max-width: 600px) { .card .notice-kv { grid-template-columns: 1fr; } .card .notice-kv dt { border-top: 1px solid var(--line-2); } .card .notice-kv dd { border-top: 0; } }
   .receipt { background: #fff; color: #111; padding: 28px; border-radius: 12px; font-size: 14px; }
   .receipt h2 { margin: 2px 0 0; font-size: 22px; }
   .rc-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 12px; }
@@ -591,7 +603,7 @@
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
 <script src="shared.js?v=20261221f"></script>
-<script src="store.js?v=20261221c"></script>
+<script src="store.js?v=20261221d"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
@@ -599,7 +611,7 @@
 <script src="repair.js?v=20261221c"></script>
 <script src="weborder.js?v=20261220a"></script>
 <script src="parts.js?v=20261221a"></script>
-<script src="pos.js?v=20261221a"></script>
+<script src="pos.js?v=20261221b"></script>
 <script>
 const app = $('#app');
 let orders = [];
