@@ -1302,3 +1302,24 @@ function mockHrApi(action, d, need, me) {
     case 'payrollConfirm': { const s = need('payroll'); const ids = []; H.slips.filter(x => d.ids.includes(x.id)).forEach(x => { x.status = d.reopen ? '草稿' : '已確認'; x.confirmedAt = d.reopen ? '' : today; x.confirmedBy = d.reopen ? '' : s.name; ids.push(x.id); }); return { ok: true, ids }; }
   }
 }
+
+/* 簽名框旁的小滑桿：簽名框會吃掉手指捲動，人員拖這根滑桿上下捲動畫面 */
+(() => {
+  let bar = null, y0 = 0, last = 0;
+  const thumb = () => bar.querySelector('.sig-thumb');
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest && e.target.closest('.sig-scroll');
+    if (!b) return;
+    bar = b; y0 = last = e.clientY; bar.classList.add('drag'); e.preventDefault();
+    try { bar.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  document.addEventListener('pointermove', e => {
+    if (!bar) return;
+    const dy = e.clientY - last; last = e.clientY;
+    window.scrollBy(0, dy * 2.5);
+    const h = bar.clientHeight / 2 - 40, off = Math.max(-h, Math.min(h, e.clientY - y0));
+    thumb().style.transform = `translateY(${off}px)`;
+  });
+  const end = () => { if (!bar) return; bar.classList.remove('drag'); thumb().style.transform = ''; bar = null; };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+})();

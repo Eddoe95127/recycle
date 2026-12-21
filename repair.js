@@ -190,7 +190,7 @@ function drawRepairForm() {
       <label class="check must ${rp.agreed ? 'done' : ''}"><input type="checkbox" id="rpAgree" ${rp.agreed ? 'checked' : ''}> 客人已確認故障描述、報價與上述條款，並以電子方式簽署 *</label></div>
     <div class="card"><h3>送修簽名</h3>
       <div style="display:flex;justify-content:space-between;align-items:center"><b>客人簽名（請客人在框內簽名）</b><button type="button" class="link" id="rpClear" style="font-size:14px">清除重簽</button></div>
-      <canvas class="sig-pad sig-big" id="rpSign" width="1200" height="480"></canvas>
+      <div class="sig-wrap"><canvas class="sig-pad sig-big" id="rpSign" width="1200" height="480"></canvas><div class="sig-scroll" title="上下拖曳捲動畫面"><i class="sig-thumb"></i></div></div>
       <p class="small muted" style="margin:10px 0 0">收件人員：<b style="color:var(--ink)">${esc(me.name)}</b></p></div>
     <div class="in-foot"><span class="err" id="rpErr" style="flex:1;margin:0"></span>
       <a class="btn btn-ghost" href="#repair">取消</a><button class="btn btn-dark" id="rpSubmit">建立維修單</button></div>
@@ -481,7 +481,7 @@ function repairDrawer(o) {
           <div class="field"><span>付款方式</span><div class="chips">${REPAIR_PAY.map(p => `<label class="chip"><input type="radio" name="pkpay" value="${p}" ${p === '現金' ? 'checked' : ''}><span>${p}</span></label>`).join('')}</div></div></div>
         <div class="field"><span>客戶付款</span>${paidChips('pkpaid', '已付款')}</div>
         <div style="display:flex;justify-content:space-between;align-items:center"><b>客人取件簽名</b><button type="button" class="link" id="pkClear" style="font-size:14px">清除重簽</button></div>
-        <canvas class="sig-pad sig-big" id="pkSign" width="1200" height="520"></canvas>
+        <div class="sig-wrap"><canvas class="sig-pad sig-big" id="pkSign" width="1200" height="520"></canvas><div class="sig-scroll" title="上下拖曳捲動畫面"><i class="sig-thumb"></i></div></div>
         <button class="btn btn-dark btn-block" id="pkDo" style="margin-top:12px">完成取件${o.email ? '（寄取件單與保固）' : ''}</button><p class="err" id="pkErr"></p></div>` : ''}
       <div class="card"><h3>紀錄</h3><ul class="small muted" style="margin:0;padding-left:18px">${o.history.map(h => `<li>${esc(h.replace(/｜/g, '・'))}</li>`).join('')}${o.mailLog ? o.mailLog.split('\n').map(l => `<li>✉️ ${esc(l)}</li>`).join('') : ''}</ul></div>
       <div class="card"><h3>簽名</h3><div class="grid2"><div><div class="small muted">送修簽名</div><img class="sig-img" data-photo="${esc(o.dropSign)}" alt="送修簽名"></div>
