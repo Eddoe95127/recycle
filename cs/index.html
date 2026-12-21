@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>客服工作台｜FirstFix</title>
+<style>
+:root{--bg:#f5f5f7;--card:#fff;--line:#e5e5ea;--text:#1d1d1f;--sub:#6e6e73;--blue:#0071e3;--green:#06c755;--fb:#1877f2;--ig:#d62976;--red:#ff3b30;--orange:#ff9500;--r:12px}
+*{box-sizing:border-box}html,body{margin:0;height:100%;font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;color:var(--text);background:var(--bg)}
+button{font:inherit;cursor:pointer;white-space:nowrap;border:0;border-radius:8px;padding:7px 12px;background:#e8e8ed;color:var(--text)}button:hover{filter:brightness(.96)}
+button.pri{background:var(--blue);color:#fff}button.line{background:var(--green);color:#fff}button.danger{background:var(--red);color:#fff}button.ghost{background:none;color:var(--blue);padding:4px 6px}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:#fff;color:var(--text);width:100%}
+textarea{resize:vertical}label{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px}
+.hide{display:none!important}.row{display:flex;gap:8px;align-items:center}.grow{flex:1}.sub{color:var(--sub);font-size:12px}
+.card{background:var(--card);border-radius:var(--r);padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;color:#fff;white-space:nowrap}
+.b-line{background:var(--green)}.b-fb{background:var(--fb)}.b-ig{background:var(--ig)}
+.dot{min-width:18px;height:18px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}
+/* 登入 */
+#login{display:flex;align-items:center;justify-content:center;height:100%}#login .card{width:320px}
+/* 版面 */
+#app{display:flex;flex-direction:column;height:100%}
+header{display:flex;align-items:center;gap:4px;padding:8px 14px;background:#fff;border-bottom:1px solid var(--line)}
+header h1{font-size:15px;margin:0 14px 0 0}header .tab{background:none;padding:6px 12px}header .tab.on{background:var(--bg);font-weight:600}
+main{flex:1;min-height:0;display:flex}
+.page{flex:1;min-height:0;display:flex}
+/* 訊息頁 */
+#side{width:330px;border-right:1px solid var(--line);background:#fff;display:flex;flex-direction:column}
+#chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px}
+.chip{background:var(--bg);border-radius:14px;padding:4px 10px;font-size:12px;display:inline-flex;gap:5px;align-items:center}
+.chip.on{background:var(--text);color:#fff}
+#list{flex:1;overflow:auto}
+.conv{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid #f2f2f2;cursor:pointer}.conv:hover{background:#fafafa}.conv.on{background:#e8f1fd}
+.av{width:38px;height:38px;border-radius:50%;background:#ddd center/cover;flex:none}
+.conv .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv .p{color:var(--sub);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{font-size:11px;padding:0 6px;border-radius:6px;border:1px solid var(--line)}.st-待回{color:var(--red);border-color:var(--red)}.st-已回{color:var(--blue)}.st-結案{color:var(--sub)}
+#chat{flex:1;display:flex;flex-direction:column;min-width:0}
+#chathead{padding:10px 16px;background:#fff;border-bottom:1px solid var(--line)}
+#msgs{flex:1;overflow:auto;padding:16px}
+.m{max-width:68%;margin:6px 0;padding:8px 12px;border-radius:16px;white-space:pre-wrap;word-break:break-word}
+.m.in{background:#fff;border-top-left-radius:4px}.m.out{background:#d7ebff;margin-left:auto;border-top-right-radius:4px}
+.m.sys{background:none;color:var(--sub);font-size:12px;margin:8px auto;text-align:center;max-width:90%}
+.m.sys.note{background:#fff7d6;color:var(--text);border-radius:8px}
+.m img{max-width:240px;border-radius:10px;display:block;cursor:zoom-in}.m .meta{font-size:11px;color:var(--sub);margin-top:2px}
+#composer{background:#fff;border-top:1px solid var(--line);padding:10px 14px;position:relative}
+#reply{min-height:80px;max-height:260px}
+#suggest{position:absolute;bottom:100%;left:14px;right:14px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.12);max-height:260px;overflow:auto}
+#suggest div{padding:8px 12px;cursor:pointer}#suggest div.on,#suggest div:hover{background:#e8f1fd}
+#info{width:260px;border-left:1px solid var(--line);background:#fff;padding:14px;overflow:auto}
+.empty{margin:auto;color:var(--sub);text-align:center}
+/* 其他頁 */
+.wrap{flex:1;overflow:auto;padding:20px}.wrap>.inner{max-width:980px;margin:0 auto}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:12px;color:var(--sub);font-weight:500}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.thumbs div{position:relative}.thumbs img{width:84px;height:84px;object-fit:cover;border-radius:8px}
+.thumbs b{position:absolute;top:-6px;right:-6px;background:#000;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;text-align:center;cursor:pointer}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:var(--bg);padding:6px 8px;border-radius:6px;word-break:break-all;display:flex;gap:6px;align-items:center}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d1d1f;color:#fff;padding:9px 16px;border-radius:10px;z-index:99;max-width:90%;white-space:pre-wrap}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;z-index:98}#zoom img{max-width:94%;max-height:94%}
+.kbd{font-size:11px;color:var(--sub)}
+.mobile-only{display:none}
+@media (max-width:860px){.mobile-only{display:inline-block}#info{display:none}#side{width:100%}.mobile-chat #side{display:none}body:not(.mobile-chat) #chat{display:none}.grid2{grid-template-columns:1fr}header h1{display:none}}
+</style>
+</head>
+<body>
+
+<div id="login" class="hide">
+  <div class="card">
+    <h2 style="margin:0 0 6px">客服工作台</h2>
+    <div class="sub">FirstFix 佛斯特先生</div>
+    <div id="loginForm">
+      <label>帳號</label><input id="lu" autocomplete="username">
+      <label>密碼</label><input id="lp" type="password" autocomplete="current-password">
+      <button class="pri" style="width:100%;margin-top:14px" onclick="doLogin()">登入</button>
+    </div>
+    <div id="pwForm" class="hide">
+      <p class="sub">第一次登入請設定新密碼（至少 8 碼）</p>
+      <label>新密碼</label><input id="np" type="password" autocomplete="new-password">
+      <button class="pri" style="width:100%;margin-top:14px" onclick="doChangePw(true)">儲存並進入</button>
+    </div>
+    <div id="loginErr" class="sub" style="color:var(--red);margin-top:8px"></div>
+  </div>
+</div>
+
+<div id="app" class="hide">
+  <header>
+    <h1>💬 客服工作台</h1>
+    <button class="tab on" data-p="inbox">訊息 <span id="totalUnread" class="dot hide"></span></button>
+    <button class="tab" data-p="posts">發文排程</button>
+    <button class="tab" data-p="tpls">範本</button>
+    <button class="tab" data-p="kb">知識庫</button>
+    <button class="tab boss" data-p="settings">設定</button>
+    <div class="grow"></div>
+    <span class="sub" id="meName"></span>
+    <button class="ghost" onclick="openPw()">改密碼</button>
+    <button class="ghost" onclick="logout()">登出</button>
+  </header>
+  <main>
+    <!-- 訊息 -->
+    <section class="page" id="p-inbox">
+      <aside id="side">
+        <div style="padding:10px 10px 0"><input id="q" placeholder="搜尋名字或內容…" oninput="renderList()"></div>
+        <div id="chips"></div>
+        <div style="padding:0 10px 8px" class="row">
+          <select id="fStatus" onchange="renderList()"><option value="open">待回＋已回</option><option value="待回">只看待回</option><option value="結案">已結案</option><option value="">全部</option></select>
+          <select id="fMine" onchange="renderList()"><option value="">所有人</option><option value="me">指派給我</option><option value="none">未指派</option></select>
+        </div>
+        <div id="list"></div>
+      </aside>
+      <section id="chat">
+        <div class="empty" id="noChat">選一個對話開始回覆<br><span class="kbd">快捷鍵：J／K 上下切換、/ 叫出範本、⌘／Ctrl+Enter 送出、Alt+A AI 擬稿</span></div>
+        <div id="chathead" class="hide">
+          <div class="row">
+            <button class="ghost mobile-only" onclick="document.body.classList.remove('mobile-chat')">‹</button>
+            <div class="av" id="hAv"></div>
+            <div class="grow"><div><b id="hName"></b> <span id="hCh"></span></div><div class="sub" id="hSub"></div></div>
+            <select id="hStatus" style="width:auto" onchange="setConv({status:this.value})"><option>待回</option><option>已回</option><option>結案</option></select>
+            <select id="hAssign" style="width:auto" onchange="setConv({assignee:this.value})"></select>
+          </div>
+        </div>
+        <div id="msgs" class="hide"></div>
+        <div id="composer" class="hide">
+          <div id="suggest" class="hide"></div>
+          <textarea id="reply" placeholder="輸入回覆…（打 / 叫出範本）"></textarea>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap">
+            <button onclick="aiDraft()" id="aiBtn">✨ AI 擬稿</button>
+            <input id="hint" placeholder="給 AI 的指示（選填），例：報 iPhone 13 換電池價格" style="flex:1;min-width:160px">
+            <button onclick="toggleTplMenu()">範本</button>
+            <button onclick="addNote()" title="內部備註，客人看不到">📝 備註</button>
+            <div class="grow"></div>
+            <span id="sendBtns"></span>
+          </div>
+          <div id="lineTip" class="sub hide" style="margin-top:6px">LINE 回覆：按下會複製文字並打開 LINE 官方帳號後台，到該客人的聊天室貼上送出（不扣訊息則數）。</div>
+        </div>
+      </section>
+      <aside id="info" class="hide">
+        <label>標籤（逗號分隔）</label><input id="iTags" onchange="setConv({tags:this.value})" placeholder="例：電池,iPhone 13">
+        <label>客人備忘</label><textarea id="iNote" rows="6" onchange="setConv({note:this.value})" placeholder="手機型號、報價、約的時間…"></textarea>
+        <label>對話 ID</label><div class="code" id="iId"></div>
+        <p class="sub" style="margin-top:16px">對話狀態：<br>・待回：客人有新訊息<br>・已回：回過了，等客人<br>・結案：處理完畢（客人再傳訊息會自動回到待回）</p>
+      </aside>
+    </section>
+
+    <!-- 發文 -->
+    <section class="page hide" id="p-posts"><div class="wrap"><div class="inner">
+      <div class="grid2">
+        <div class="card">
+          <h3 style="margin-top:0" id="postTitle">新貼文</h3>
+          <label>發佈到</label><div id="postTargets" class="row" style="flex-wrap:wrap"></div>
+          <label>AI 幫我寫（選填）</label>
+          <div class="row"><input id="postBrief" placeholder="例：週末 iPhone 換電池 85 折，強調 30 分鐘完成"><button onclick="aiPost()" id="aiPostBtn">✨ 產生</button></div>
+          <label>內容</label><textarea id="postText" rows="9"></textarea>
+          <label>圖片（IG 必須有圖；最多 10 張）</label>
+          <input type="file" id="postFiles" accept="image/*" multiple onchange="addPostImages(this.files)">
+          <div class="thumbs" id="postThumbs"></div>
+          <label>排程時間（空白＝立即或草稿）</label><input type="datetime-local" id="postAt">
+          <div class="row" style="margin-top:14px">
+            <button onclick="savePost('draft')">存草稿</button>
+            <button class="pri" onclick="savePost('schedule')">排程</button>
+            <button class="danger" onclick="savePost('now')">立即發佈</button>
+            <div class="grow"></div><button class="ghost" onclick="resetPost()">清空</button>
+          </div>
+          <p class="sub">排程每 5 分鐘檢查一次，最多晚 5 分鐘發出。</p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">貼文紀錄</h3>
+          <div id="postList" class="sub">載入中…</div>
+        </div>
+      </div>
+    </div></div></section>
+
+    <!-- 範本 -->
+    <section class="page hide" id="p-tpls"><div class="wrap"><div class="inner">
+      <div class="grid2">
+        <div class="card"><h3 style="margin-top:0">常用回覆範本</h3><div id="tplList"></div></div>
+        <div class="card">
+          <h3 style="margin-top:0" id="tplTitle">新增範本</h3>
+          <input type="hidden" id="tId">
+          <label>分類</label><input id="tCat" placeholder="維修／收購／基本資訊…">
+          <label>名稱</label><input id="tName">
+          <label>快捷字（打這個會跳出）</label><input id="tKey" placeholder="/電池">
+          <label>內容</label><textarea id="tText" rows="8"></textarea>
+          <div class="row" style="margin-top:12px"><button class="pri" onclick="saveTpl()">儲存</button><button onclick="editTpl()">清空</button><div class="grow"></div><button class="danger hide" id="tDel" onclick="delTpl()">刪除</button></div>
+        </div>
+      </div>
+    </div></div></section>
+
+    <!-- 知識庫 -->
+    <section class="page hide" id="p-kb"><div class="wrap"><div class="inner">
+      <div class="card">
+        <h3 style="margin-top:0">知識庫</h3>
+        <p class="sub">AI 擬稿只會引用這裡寫的價格、地址、流程。資料越完整，擬稿越準。只有老闆可以修改。</p>
+        <div id="kbList"></div>
+        <div class="row boss" style="margin-top:12px"><button onclick="kbAdd()">＋ 新增一段</button><div class="grow"></div><button class="pri" onclick="kbSave()">儲存知識庫</button></div>
+      </div>
+    </div></div></section>
+
+    <!-- 設定 -->
+    <section class="page hide" id="p-settings"><div class="wrap"><div class="inner">
+      <div class="card">
+        <h3 style="margin-top:0">串接的帳號</h3>
+        <div id="chList"></div>
+        <details style="margin-top:12px" id="chFormBox"><summary><b id="chFormTitle">＋ 新增帳號</b></summary>
+          <input type="hidden" id="cId">
+          <div class="grid2">
+            <div><label>類型</label><select id="cType" onchange="chFormType()"><option value="line">LINE 官方帳號</option><option value="fb">FB 粉專</option><option value="ig">Instagram</option></select></div>
+            <div><label>顯示名稱</label><input id="cName" placeholder="例：佛斯特 永和維修"></div>
+          </div>
+          <div class="f-line">
+            <label>Channel access token（長期）</label><input id="cToken">
+            <label>Channel secret（要轉送給其他系統時才需要）</label><input id="cSecret">
+            <label>同時轉送給（原本的 webhook 網址，例如 SHOPLINE；不需要就留空）</label><input id="cForward" placeholder="https://front-admin.shoplineapp.com/line/webhook/…">
+            <label>LINE 官方帳號後台聊天網址（按「複製並開啟」會打開這裡）</label><input id="cChat" placeholder="https://chat.line.biz/U.../">
+            <label><input type="checkbox" id="cPush" style="width:auto"> 允許從工作台直接送出（每則扣 1 則訊息額度）</label>
+          </div>
+          <div class="f-fb f-ig hide">
+            <label>粉專存取權杖（Page access token，長期）</label><input id="cPageToken">
+            <div class="f-fb"><label>粉專 ID</label><input id="cPageId"></div>
+            <div class="f-ig hide"><label>IG 商業帳號 ID</label><input id="cIgId"><p class="sub">權杖填 IG 連結的那個粉專的權杖。</p></div>
+          </div>
+          <div class="row" style="margin-top:12px"><button class="pri" onclick="saveCh()">儲存</button><button onclick="editCh()">清空</button></div>
+        </details>
+        <h4>Meta（FB／IG）Webhook</h4>
+        <div class="sub">回呼網址</div><div class="code" id="metaHook"></div>
+        <div class="sub" style="margin-top:6px">驗證權杖</div><div class="code" id="metaVerify"></div>
+        <p class="sub">AI 擬稿：<span id="aiState"></span>　資料試算表：<a id="sheetLink" target="_blank">開啟</a></p>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <h3 style="margin-top:0">新訊息通知</h3>
+        <div class="grid2">
+          <div><label>方式</label><select id="nMode"><option value="off">關閉</option><option value="line">推到員工 LINE 群組</option><option value="gchat">Google Chat 聊天室</option></select></div>
+          <div><label>最短間隔（分鐘，期間的訊息會合併成一則）</label><input id="nThrottle" type="number" min="1"></div>
+          <div><label>休息時間不推（幾點到幾點）</label><div class="row"><input id="nQf" type="number" min="0" max="23"> 到 <input id="nQt" type="number" min="0" max="23"></div></div>
+          <div><label>通知裡附的工作台網址</label><input id="nUrl"></div>
+        </div>
+        <div id="nLineBox"><label>LINE 群組</label><div class="sub" id="nGroup"></div>
+          <p class="sub">設定方式：把其中一個 LINE 官方帳號邀進員工群組（官方帳號要開「允許加入群組」），在群組裡傳「綁定通知」四個字，就會自動綁定。<br>⚠️ 推到群組每則會依「群組人數」扣訊息額度，間隔不要設太短。</p></div>
+        <div id="nGchatBox" class="hide"><label>Google Chat Webhook 網址</label><input id="nGchat"><p class="sub">免費、不扣額度。Google Chat 聊天室 → 應用程式與整合 → Webhook。</p></div>
+        <div class="row" style="margin-top:12px"><button class="pri" onclick="saveNotify()">儲存</button><button onclick="call('testNotify').then(toast)">送測試通知</button></div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <h3 style="margin-top:0">員工帳號</h3>
+        <table id="userTable"></table>
+        <div class="row" style="margin-top:12px">
+          <input id="uUser" placeholder="帳號（英數）" style="max-width:160px"><input id="uName" placeholder="名字" style="max-width:160px">
+          <select id="uRole" style="max-width:120px"><option>客服</option><option>老闆</option></select>
+          <button class="pri" onclick="addUser()">新增員工</button>
+        </div>
+      </div>
+    </div></div></section>
+  </main>
+</div>
+
+<div id="toast" class="hide"></div>
+<div id="zoom" class="hide" onclick="this.classList.add('hide')"><img id="zoomImg"></div>
+
+<script>
+var S = { token: localStorage.getItem('csw_token') || '', me: null, channels: [], users: [], templates: [], convs: [], cur: null, thread: null, chFilter: '', stamp: '0', postMedia: [], editPostId: '', mediaCache: {} };
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+
+// 在 Apps Script 頁面裡用 google.script.run；放在獨立網址時用 fetch 呼叫後端
+var API_URL = 'https://script.google.com/macros/s/AKfycby4Qjn9KtlXEc6eSxrbHyUw0kA5Nrr6UaYAicEJ2cMG9YFhTikL3CmHDZ9TRREw0EP8Eg/exec';
+function rawApi(action, token, data) {
+  if (window.google && google.script && google.script.run) {
+    return new Promise(function (ok, bad) { google.script.run.withSuccessHandler(ok).withFailureHandler(bad).api(action, token, data || {}); });
+  }
+  return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ __api: 1, action: action, token: token, data: data || {} }) })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+}
+function call(action, data) {
+  return rawApi(action, S.token, data).then(function (r) {
+    if (r && r.ok) return r.data;
+    var msg = (r && r.error) || '發生錯誤';
+    if (msg === 'LOGIN') { showLogin(); throw new Error('請重新登入'); }
+    toast('⚠️ ' + msg); throw new Error(msg);
+  }, function (e) { toast('⚠️ 連線失敗：' + e.message); throw e; });
+}
+function toast(t) { var el = $('toast'); el.textContent = t; el.classList.remove('hide'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.add('hide'); }, 3500); }
+function fmt(ts, full) {
+  if (!ts) return ''; var d = new Date(ts), n = new Date();
+  var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  if (!full && d.toDateString() === n.toDateString()) return hm;
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm;
+}
+function badge(type, name) { return '<span class="badge b-' + type + '">' + esc(name || ({ line: 'LINE', fb: 'FB', ig: 'IG' }[type])) + '</span>'; }
+
+/* ---------- 登入 ---------- */
+function showLogin() { $('app').classList.add('hide'); $('login').classList.remove('hide'); $('loginForm').classList.remove('hide'); $('pwForm').classList.add('hide'); }
+function doLogin() {
+  $('loginErr').textContent = '';
+  rawApi('login', '', { user: $('lu').value, pass: $('lp').value }).then(function (r) {
+    if (!r.ok) { $('loginErr').textContent = r.error; return; }
+    S.token = r.data.token; localStorage.setItem('csw_token', S.token);
+    if (r.data.me.mustChange) { $('loginForm').classList.add('hide'); $('pwForm').classList.remove('hide'); return; }
+    boot();
+  }, function (e) { $('loginErr').textContent = '連線失敗：' + e.message; });
+}
+$('lp').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
+function doChangePw(first) {
+  var pass = first ? $('np').value : prompt('新密碼（至少 8 碼）');
+  if (!pass) return;
+  var old = first ? '' : prompt('目前的密碼');
+  call('changePassword', { pass: pass, old: old }).then(function (r) { S.token = r.token; localStorage.setItem('csw_token', S.token); toast('密碼已更新'); if (first) boot(); });
+}
+function openPw() { doChangePw(false); }
+function logout() { localStorage.removeItem('csw_token'); S.token = ''; showLogin(); }
+
+function boot() {
+  call('boot').then(function (b) {
+    if (b.me.mustChange) { $('login').classList.remove('hide'); $('loginForm').classList.add('hide'); $('pwForm').classList.remove('hide'); return; }
+    S.me = b.me; S.channels = b.channels; S.users = b.users; S.templates = b.templates; S.aiReady = b.aiReady; S.stamp = b.stamp;
+    $('login').classList.add('hide'); $('app').classList.remove('hide');
+    $('meName').textContent = b.me.name + '（' + b.me.role + '）';
+    document.querySelectorAll('.boss').forEach(function (el) { el.classList.toggle('hide', !b.me.isBoss); });
+    $('hAssign').innerHTML = '<option value="">未指派</option>' + S.users.map(function (u) { return '<option value="' + esc(u.name) + '">' + esc(u.name) + '</option>'; }).join('');
+    loadConvs();
+    if (!S.poll) S.poll = setInterval(poll, 8000);
+  }).catch(function () { });
+}
+
+/* ---------- 分頁 ---------- */
+document.querySelectorAll('header .tab').forEach(function (b) {
+  b.onclick = function () {
+    document.querySelectorAll('header .tab').forEach(function (x) { x.classList.toggle('on', x === b); });
+    document.querySelectorAll('.page').forEach(function (p) { p.classList.toggle('hide', p.id !== 'p-' + b.dataset.p); });
+    ({ posts: loadPosts, tpls: renderTpls, kb: loadKb, settings: loadSettings })[b.dataset.p] && ({ posts: loadPosts, tpls: renderTpls, kb: loadKb, settings: loadSettings })[b.dataset.p]();
+  };
+});
+
+/* ---------- 對話列表 ---------- */
+function loadConvs() { return call('convs').then(function (c) { S.convs = c; renderChips(); renderList(); }); }
+function poll() {
+  if (document.hidden) return;
+  call('stamp').then(function (st) {
+    if (st === S.stamp) return;
+    S.stamp = st;
+    var before = S.convs.reduce(function (n, c) { return n + c.unread; }, 0);
+    loadConvs().then(function () {
+      var after = S.convs.reduce(function (n, c) { return n + c.unread; }, 0);
+      if (after > before) beep();
+      if (S.cur) openConv(S.cur, true);
+    });
+  }).catch(function () { });
+}
+function beep() { try { var a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = .08; o.start(); o.stop(a.currentTime + .15); } catch (e) { } }
+
+function renderChips() {
+  var total = 0, by = {};
+  S.convs.forEach(function (c) { total += c.unread; by[c.channel] = (by[c.channel] || 0) + c.unread; });
+  $('totalUnread').textContent = total; $('totalUnread').classList.toggle('hide', !total);
+  var chip = function (id, label, n) { return '<span class="chip' + (S.chFilter === id ? ' on' : '') + '" onclick="S.chFilter=\'' + id + '\';renderChips();renderList()">' + label + (n ? ' <span class="dot">' + n + '</span>' : '') + '</span>'; };
+  $('chips').innerHTML = chip('', '全部', total) + S.channels.map(function (c) { return chip(c.id, badge(c.type, ({ line: 'LINE', fb: 'FB', ig: 'IG' })[c.type]) + ' ' + esc(c.name), by[c.id]); }).join('');
+}
+function filtered() {
+  var q = $('q').value.trim().toLowerCase(), st = $('fStatus').value, mine = $('fMine').value;
+  return S.convs.filter(function (c) {
+    if (S.chFilter && c.channel !== S.chFilter) return false;
+    if (st === 'open' && c.status === '結案') return false;
+    if (st && st !== 'open' && c.status !== st) return false;
+    if (mine === 'me' && c.assignee !== S.me.name) return false;
+    if (mine === 'none' && c.assignee) return false;
+    if (q && (c.name + ' ' + c.lastText + ' ' + (c.tags || '') + ' ' + (c.note || '')).toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+}
+function renderList() {
+  var list = filtered();
+  $('list').innerHTML = list.length ? list.map(function (c) {
+    return '<div class="conv' + (S.cur === c.convId ? ' on' : '') + '" onclick="openConv(\'' + c.convId + '\')">' +
+      '<div class="av" style="background-image:url(\'' + esc(c.avatar) + '\')"></div>' +
+      '<div class="grow" style="min-width:0"><div class="row"><span class="t grow">' + esc(c.name) + '</span><span class="sub">' + fmt(c.lastAt) + '</span></div>' +
+      '<div class="row"><span class="p grow">' + (c.lastDir === 'out' ? '↩ ' : '') + esc(c.lastText) + '</span>' + (c.unread ? '<span class="dot">' + c.unread + '</span>' : '') + '</div>' +
+      '<div class="row" style="margin-top:2px">' + badge(c.channelType, c.channelName) + ' <span class="st st-' + c.status + '">' + c.status + '</span>' + (c.assignee ? '<span class="sub">👤' + esc(c.assignee) + '</span>' : '') + '</div></div></div>';
+  }).join('') : '<p class="sub" style="padding:16px">沒有符合的對話</p>';
+}
+
+/* ---------- 對話內容 ---------- */
+function curConv() { return S.thread && S.thread.conv; }
+function chOf(id) { return S.channels.filter(function (c) { return c.id === id; })[0] || {}; }
+function openConv(id, silent) {
+  var keep = silent && S.cur === id ? $('reply').value : null;
+  S.cur = id; renderList();
+  document.body.classList.add('mobile-chat');
+  call('thread', { convId: id }).then(function (t) {
+    if (S.cur !== id) return;
+    S.thread = t; var c = t.conv, ch = chOf(c.channel);
+    ['noChat'].forEach(function (x) { $(x).classList.add('hide'); });
+    ['chathead', 'msgs', 'composer', 'info'].forEach(function (x) { $(x).classList.remove('hide'); });
+    $('hAv').style.backgroundImage = "url('" + c.avatar + "')";
+    $('hName').textContent = c.name; $('hCh').innerHTML = badge(c.channelType, c.channelName);
+    $('hSub').textContent = '最後訊息 ' + fmt(c.lastAt, true);
+    $('hStatus').value = c.status || '待回'; $('hAssign').value = c.assignee || '';
+    $('iTags').value = c.tags || ''; $('iNote').value = c.note || ''; $('iId').textContent = c.convId;
+    var near = $('msgs').scrollHeight - $('msgs').scrollTop - $('msgs').clientHeight < 80;
+    $('msgs').innerHTML = t.messages.map(function (m) {
+      var cls = m.dir === 'sys' ? 'sys' + (m.type === 'note' ? ' note' : '') : m.dir;
+      var body = m.media ? '<img data-media="' + m.media + '" alt="圖片載入中…">' : esc(m.text);
+      return '<div class="m ' + cls + '">' + body + '<div class="meta">' + fmt(m.at) + (m.by ? '・' + esc(m.by) : '') + '</div></div>';
+    }).join('');
+    $('msgs').querySelectorAll('img[data-media]').forEach(loadImg);
+    if (!silent || near) $('msgs').scrollTop = 1e9;
+    if (keep !== null) $('reply').value = keep; else if (!silent) { $('reply').value = ''; $('hint').value = ''; }
+    renderSendBtns(ch, c);
+    var item = S.convs.filter(function (x) { return x.convId === id; })[0]; if (item && item.unread) { item.unread = 0; renderChips(); renderList(); }
+    if (!silent) $('reply').focus();
+  });
+}
+function loadImg(img) {
+  var id = img.dataset.media;
+  var set = function (src) { img.src = src; img.onclick = function () { $('zoomImg').src = src; $('zoom').classList.remove('hide'); }; };
+  if (S.mediaCache[id]) return set(S.mediaCache[id]);
+  call('media', { id: id }).then(function (src) { S.mediaCache[id] = src; set(src); });
+}
+function renderSendBtns(ch, c) {
+  var h = '';
+  if (c.channelType === 'line') {
+    h = '<button class="line" onclick="sendLineCopy()" title="⌘／Ctrl+Enter">📋 複製並開啟 LINE 後台</button>';
+    if (ch.allowPush) h += ' <button onclick="sendNow(true)">直接送出（扣 1 則）</button>';
+  } else h = '<button class="pri" onclick="sendNow(false)" title="⌘／Ctrl+Enter">送出</button>';
+  $('sendBtns').innerHTML = h;
+  $('lineTip').classList.toggle('hide', c.channelType !== 'line');
+}
+function setConv(patch) { patch.convId = S.cur; call('setConv', patch).then(function (c) { mergeConv(c); }); }
+function mergeConv(c) { S.convs = S.convs.map(function (x) { return x.convId === c.convId ? c : x; }); renderChips(); renderList(); }
+
+function sendNow(push) {
+  var text = $('reply').value.trim(); if (!text) return;
+  var btns = $('sendBtns').querySelectorAll('button'); btns.forEach(function (b) { b.disabled = true; });
+  call('send', { convId: S.cur, text: text, push: push }).then(function (t) {
+    $('reply').value = ''; $('hint').value = ''; toast('已送出'); mergeConv(t.conv); openConv(S.cur, true);
+  }).finally(function () { btns.forEach(function (b) { b.disabled = false; }); });
+}
+function sendLineCopy() {
+  var text = $('reply').value.trim(); if (!text) return;
+  var ch = chOf(curConv().channel);
+  copyText(text);
+  if (ch.chatUrl) window.open(ch.chatUrl, 'line_oa');
+  call('send', { convId: S.cur, text: text, push: false }).then(function (t) {
+    $('reply').value = ''; $('hint').value = ''; mergeConv(t.conv); openConv(S.cur, true);
+    toast('已複製，請到 LINE 後台找「' + t.conv.name + '」貼上送出' + (ch.chatUrl ? '' : '\n（設定裡還沒填這個帳號的後台網址）'));
+  });
+}
+function copyText(t) {
+  var ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (e) { }
+  ta.remove();
+  if (navigator.clipboard) navigator.clipboard.writeText(t).catch(function () { });
+}
+function addNote() {
+  var t = $('reply').value.trim() || prompt('內部備註（客人看不到）'); if (!t) return;
+  call('addNote', { convId: S.cur, text: t }).then(function () { $('reply').value = ''; openConv(S.cur, true); });
+}
+function aiDraft() {
+  if (!S.aiReady) return toast('還沒設定 AI 金鑰（看 README 第 5 步）');
+  var b = $('aiBtn'); b.disabled = true; b.textContent = '✨ 擬稿中…';
+  call('draft', { convId: S.cur, hint: $('hint').value }).then(function (t) { $('reply').value = t; $('reply').focus(); })
+    .finally(function () { b.disabled = false; b.textContent = '✨ AI 擬稿'; });
+}
+
+/* ---------- 範本快捷 ---------- */
+var sug = { list: [], i: 0, start: -1 };
+$('reply').addEventListener('input', function () {
+  var v = this.value, pos = this.selectionStart, s = v.lastIndexOf('/', pos - 1);
+  if (s >= 0 && (s === 0 || /\s/.test(v[s - 1])) && !/\s/.test(v.slice(s, pos))) {
+    var q = v.slice(s + 1, pos).toLowerCase();
+    sug.list = S.templates.filter(function (t) { return (t.shortcut + t.title + t.category).toLowerCase().indexOf(q) >= 0; });
+    sug.start = s; sug.i = 0; renderSug();
+  } else hideSug();
+});
+function toggleTplMenu() { if (!$('suggest').classList.contains('hide')) return hideSug(); sug.list = S.templates; sug.start = -1; sug.i = 0; renderSug(); }
+function renderSug() {
+  if (!sug.list.length) return hideSug();
+  $('suggest').innerHTML = sug.list.map(function (t, i) { return '<div class="' + (i === sug.i ? 'on' : '') + '" onmousedown="event.preventDefault();pickSug(' + i + ')"><b>' + esc(t.shortcut) + '</b> ' + esc(t.title) + '<div class="sub">' + esc(t.text.slice(0, 60)) + '</div></div>'; }).join('');
+  $('suggest').classList.remove('hide');
+}
+function hideSug() { $('suggest').classList.add('hide'); sug.list = []; }
+function pickSug(i) {
+  var t = sug.list[i], el = $('reply'), v = el.value;
+  if (sug.start >= 0) el.value = v.slice(0, sug.start) + t.text + v.slice(el.selectionStart);
+  else el.value = (v ? v + '\n' : '') + t.text;
+  hideSug(); el.focus();
+}
+$('reply').addEventListener('keydown', function (e) {
+  if (sug.list.length && !$('suggest').classList.contains('hide')) {
+    if (e.key === 'ArrowDown') { sug.i = (sug.i + 1) % sug.list.length; renderSug(); return e.preventDefault(); }
+    if (e.key === 'ArrowUp') { sug.i = (sug.i - 1 + sug.list.length) % sug.list.length; renderSug(); return e.preventDefault(); }
+    if (e.key === 'Enter' || e.key === 'Tab') { pickSug(sug.i); return e.preventDefault(); }
+    if (e.key === 'Escape') return hideSug();
+  }
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); curConv() && curConv().channelType === 'line' ? sendLineCopy() : sendNow(false); }
+});
+document.addEventListener('keydown', function (e) {
+  if (e.altKey && (e.key === 'a' || e.key === 'å')) { if (S.cur) { e.preventDefault(); aiDraft(); } return; }
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if (e.key === 'j' || e.key === 'k') {
+    var l = filtered(), i = l.findIndex(function (c) { return c.convId === S.cur; });
+    var n = l[Math.max(0, Math.min(l.length - 1, i + (e.key === 'j' ? 1 : -1)))]; if (n) openConv(n.convId);
+  }
+});
+
+/* ---------- 發文 ---------- */
+function loadPosts() {
+  var pub = S.channels.filter(function (c) { return c.type === 'fb' || c.type === 'ig'; });
+  if (!$('postTargets').children.length) $('postTargets').innerHTML = pub.length ? pub.map(function (c) { return '<label style="margin:0;color:var(--text)"><input type="checkbox" value="' + c.id + '" style="width:auto"> ' + badge(c.type) + ' ' + esc(c.name) + '</label>'; }).join('') : '<span class="sub">還沒串接 FB／IG 帳號</span>';
+  call('posts').then(renderPosts);
+}
+function renderPosts(list) {
+  S.posts = list;
+  $('postList').innerHTML = list.length ? list.map(function (p) {
+    var names = p.targets.map(function (id) { var c = chOf(id); return badge(c.type, c.name); }).join(' ');
+    var color = { '已發佈': 'var(--green)', '排程': 'var(--blue)', '失敗': 'var(--red)', '部分失敗': 'var(--orange)' }[p.status] || 'var(--sub)';
+    return '<div style="border-bottom:1px solid var(--line);padding:10px 0"><div class="row"><b style="color:' + color + '">' + p.status + '</b><span class="sub">' + (p.scheduleAt ? '⏰ ' + fmt(p.scheduleAt, true) : '建立 ' + fmt(p.createdAt, true)) + '・' + esc(p.by) + '</span><div class="grow"></div>' +
+      (p.status !== '已發佈' ? '<button class="ghost" onclick="editPost(\'' + p.id + '\')">編輯</button>' : '') + '<button class="ghost" onclick="delPost(\'' + p.id + '\')">刪除</button></div>' +
+      '<div>' + names + (p.media.length ? ' <span class="sub">🖼 ' + p.media.length + ' 張</span>' : '') + '</div>' +
+      '<div style="white-space:pre-wrap;margin-top:4px">' + esc(p.text.slice(0, 140)) + (p.text.length > 140 ? '…' : '') + '</div>' +
+      (p.result ? '<div class="sub" style="white-space:pre-wrap;margin-top:4px">' + esc(p.result) + '</div>' : '') + '</div>';
+  }).join('') : '還沒有貼文';
+}
+function postTargets() { return Array.prototype.map.call($('postTargets').querySelectorAll('input:checked'), function (i) { return i.value; }); }
+function aiPost() {
+  if (!$('postBrief').value.trim()) return toast('先寫一下想發什麼');
+  var b = $('aiPostBtn'); b.disabled = true; b.textContent = '產生中…';
+  var names = postTargets().map(function (id) { return chOf(id).name; }).join('、');
+  call('draftPost', { brief: $('postBrief').value, targets: names }).then(function (t) { $('postText').value = t; }).finally(function () { b.disabled = false; b.textContent = '✨ 產生'; });
+}
+function addPostImages(files) {
+  Array.prototype.slice.call(files, 0, 10 - S.postMedia.length).forEach(function (f) {
+    compress(f, function (data) {
+      toast('上傳圖片中…');
+      call('upload', { data: data.split(',')[1], mime: 'image/jpeg', name: f.name.replace(/\.\w+$/, '') + '.jpg' }).then(function (id) {
+        S.postMedia.push({ id: id, src: data }); renderThumbs(); toast('圖片已上傳');
+      });
+    });
+  });
+  $('postFiles').value = '';
+}
+function compress(file, cb) {
+  var img = new Image(), url = URL.createObjectURL(file);
+  img.onload = function () {
+    var s = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+    var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url); cb(c.toDataURL('image/jpeg', .88));
+  };
+  img.src = url;
+}
+function renderThumbs() {
+  $('postThumbs').innerHTML = S.postMedia.map(function (m, i) { return '<div><img src="' + (m.src || '') + '" data-media="' + (m.src ? '' : m.id) + '"><b onclick="S.postMedia.splice(' + i + ',1);renderThumbs()">×</b></div>'; }).join('');
+  $('postThumbs').querySelectorAll('img[data-media]').forEach(function (img) { if (img.dataset.media) loadImg(img); });
+}
+function savePost(mode) {
+  var targets = postTargets();
+  if (!targets.length) return toast('請勾選要發佈的帳號');
+  if (targets.some(function (id) { return chOf(id).type === 'ig'; }) && !S.postMedia.length) return toast('IG 貼文一定要有圖片');
+  var at = $('postAt').value ? new Date($('postAt').value).getTime() : 0;
+  if (mode === 'schedule' && !at) return toast('請選排程時間');
+  if (mode === 'now' && !confirm('確定現在就發佈到 ' + targets.map(function (id) { return chOf(id).name; }).join('、') + '？')) return;
+  call('savePost', { id: S.editPostId, targets: targets, text: $('postText').value, media: S.postMedia.map(function (m) { return m.id; }), scheduleAt: at, mode: mode })
+    .then(function (list) { renderPosts(list); resetPost(); toast({ draft: '已存草稿', schedule: '已排程', now: '已送出發佈，結果看右邊紀錄' }[mode]); });
+}
+function editPost(id) {
+  var p = S.posts.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+  S.editPostId = id; $('postTitle').textContent = '編輯貼文';
+  $('postText').value = p.text; S.postMedia = p.media.map(function (m) { return { id: m }; }); renderThumbs();
+  $('postTargets').querySelectorAll('input').forEach(function (i) { i.checked = p.targets.indexOf(i.value) >= 0; });
+  if (p.scheduleAt) { var d = new Date(p.scheduleAt - new Date().getTimezoneOffset() * 60000); $('postAt').value = d.toISOString().slice(0, 16); } else $('postAt').value = '';
+}
+function resetPost() { S.editPostId = ''; S.postMedia = []; renderThumbs(); $('postText').value = ''; $('postBrief').value = ''; $('postAt').value = ''; $('postTitle').textContent = '新貼文'; }
+function delPost(id) { if (confirm('刪除這篇貼文紀錄？（已發佈到 FB／IG 的不會被刪掉）')) call('deletePost', { id: id }).then(renderPosts); }
+
+/* ---------- 範本 ---------- */
+function renderTpls() {
+  var cats = {}; S.templates.forEach(function (t) { (cats[t.category || '未分類'] = cats[t.category || '未分類'] || []).push(t); });
+  $('tplList').innerHTML = Object.keys(cats).map(function (c) {
+    return '<h4 style="margin:12px 0 4px">' + esc(c) + '</h4>' + cats[c].map(function (t) { return '<div style="padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer" onclick="editTpl(\'' + t.id + '\')"><b>' + esc(t.shortcut) + '</b> ' + esc(t.title) + '<div class="sub">' + esc(t.text.slice(0, 70)) + '</div></div>'; }).join('');
+  }).join('') || '<p class="sub">還沒有範本</p>';
+}
+function editTpl(id) {
+  var t = S.templates.filter(function (x) { return x.id === id; })[0] || {};
+  $('tId').value = t.id || ''; $('tCat').value = t.category || ''; $('tName').value = t.title || ''; $('tKey').value = t.shortcut || ''; $('tText').value = t.text || '';
+  $('tplTitle').textContent = t.id ? '編輯範本' : '新增範本'; $('tDel').classList.toggle('hide', !t.id);
+}
+function saveTpl() {
+  var key = $('tKey').value.trim(); if (key && key[0] !== '/') key = '/' + key;
+  call('saveTemplate', { id: $('tId').value, category: $('tCat').value, title: $('tName').value, shortcut: key, text: $('tText').value })
+    .then(function (list) { S.templates = list; renderTpls(); editTpl(); toast('已儲存'); });
+}
+function delTpl() { if (confirm('刪除這個範本？')) call('deleteTemplate', { id: $('tId').value }).then(function (list) { S.templates = list; renderTpls(); editTpl(); }); }
+
+/* ---------- 知識庫 ---------- */
+function loadKb() { call('kb').then(renderKb); }
+function renderKb(items) {
+  var ro = !S.me.isBoss ? ' readonly' : '';
+  $('kbList').innerHTML = items.map(function (i) {
+    return '<div class="kbItem" style="border-top:1px solid var(--line);padding:10px 0"><input class="kbT" value="' + esc(i.title) + '" placeholder="標題"' + ro + ' style="font-weight:600"><textarea class="kbC" rows="5" style="margin-top:6px"' + ro + '>' + esc(i.content) + '</textarea></div>';
+  }).join('');
+}
+function kbAdd() { var d = document.createElement('div'); d.className = 'kbItem'; d.style.cssText = 'border-top:1px solid var(--line);padding:10px 0'; d.innerHTML = '<input class="kbT" placeholder="標題" style="font-weight:600"><textarea class="kbC" rows="5" style="margin-top:6px"></textarea>'; $('kbList').appendChild(d); }
+function kbSave() {
+  var items = Array.prototype.map.call(document.querySelectorAll('.kbItem'), function (d) { return { title: d.querySelector('.kbT').value, content: d.querySelector('.kbC').value }; });
+  call('saveKb', { items: items }).then(function (l) { renderKb(l); toast('知識庫已儲存'); });
+}
+
+/* ---------- 設定 ---------- */
+function loadSettings() { call('settings').then(renderSettings); call('users').then(renderUsers); }
+function renderSettings(s) {
+  S.settings = s;
+  $('chList').innerHTML = s.channels.length ? '<table><tr><th>帳號</th><th>Webhook 網址</th><th></th></tr>' + s.channels.map(function (c) {
+    return '<tr><td>' + badge(c.type) + ' <b>' + esc(c.name) + '</b><div class="sub">' + c.id + (c.allowPush ? '・可直接送出' : '') + (c.forwardUrl ? '・同時轉送原 webhook' : '') + '</div></td><td>' +
+      (c.type === 'line' ? '<div class="code"><span class="grow">' + esc(c.webhook) + '</span><button class="ghost" onclick="copyText(\'' + esc(c.webhook) + '\');toast(\'已複製\')">複製</button></div>' : '<span class="sub">用下方 Meta Webhook</span>') +
+      '</td><td style="white-space:nowrap"><button class="ghost" onclick="testCh(\'' + c.id + '\')">測試</button><button class="ghost" onclick="editCh(\'' + c.id + '\')">編輯</button><button class="ghost" onclick="delCh(\'' + c.id + '\')">刪除</button></td></tr>';
+  }).join('') + '</table>' : '<p class="sub">還沒串接帳號，從下面新增。</p>';
+  $('metaHook').innerHTML = '<span class="grow">' + esc(s.metaWebhook) + '</span><button class="ghost" onclick="copyText(S.settings.metaWebhook);toast(\'已複製\')">複製</button>';
+  $('metaVerify').innerHTML = '<span class="grow">' + esc(s.verifyToken) + '</span><button class="ghost" onclick="copyText(S.settings.verifyToken);toast(\'已複製\')">複製</button>';
+  $('aiState').textContent = s.aiReady ? '✅ 已設定' : '❌ 尚未設定 ANTHROPIC_API_KEY';
+  $('sheetLink').href = s.sheetUrl;
+  var n = s.notify || {};
+  $('nMode').value = n.mode || 'off'; $('nThrottle').value = n.throttleMin || 10; $('nQf').value = n.quietFrom == null ? '' : n.quietFrom; $('nQt').value = n.quietTo == null ? '' : n.quietTo;
+  $('nUrl').value = n.workUrl || ''; $('nGchat').value = n.gchatWebhook || '';
+  var lc = s.channels.filter(function (c) { return c.id === n.lineChannel; })[0];
+  $('nGroup').textContent = n.groupId ? '✅ 已綁定（透過 ' + (lc ? lc.name : n.lineChannel) + '）' : '尚未綁定';
+  nModeUi();
+  S.channels = s.channels.map(function (c) { return { id: c.id, type: c.type, name: c.name, chatUrl: c.chatUrl || '', allowPush: !!c.allowPush }; });
+}
+$('nMode').onchange = nModeUi;
+function nModeUi() { $('nLineBox').classList.toggle('hide', $('nMode').value !== 'line'); $('nGchatBox').classList.toggle('hide', $('nMode').value !== 'gchat'); }
+function saveNotify() {
+  call('saveNotify', { mode: $('nMode').value, throttleMin: $('nThrottle').value, quietFrom: $('nQf').value, quietTo: $('nQt').value, workUrl: $('nUrl').value, gchatWebhook: $('nGchat').value }).then(function (s) { renderSettings(s); toast('通知設定已儲存'); });
+}
+function chFormType() {
+  var t = $('cType').value;
+  document.querySelectorAll('.f-line,.f-fb,.f-ig').forEach(function (el) { el.classList.add('hide'); });
+  document.querySelectorAll('.f-' + t).forEach(function (el) { el.classList.remove('hide'); });
+}
+function editCh(id) {
+  var c = (S.settings.channels.filter(function (x) { return x.id === id; })[0]) || { type: 'line' };
+  $('cId').value = c.id || ''; $('cType').value = c.type; $('cType').disabled = !!c.id; $('cName').value = c.name || '';
+  $('cToken').value = c.token || ''; $('cSecret').value = c.secret || ''; $('cForward').value = c.forwardUrl || ''; $('cChat').value = c.chatUrl || ''; $('cPush').checked = !!c.allowPush;
+  $('cPageToken').value = c.pageToken || ''; $('cPageId').value = c.pageId || ''; $('cIgId').value = c.igId || '';
+  $('chFormTitle').textContent = c.id ? '編輯：' + c.name : '＋ 新增帳號'; $('chFormBox').open = true; chFormType();
+}
+function saveCh() {
+  var d = { id: $('cId').value, type: $('cType').value, name: $('cName').value, token: $('cToken').value, secret: $('cSecret').value, forwardUrl: $('cForward').value, chatUrl: $('cChat').value, allowPush: $('cPush').checked, pageToken: $('cPageToken').value, pageId: $('cPageId').value, igId: $('cIgId').value };
+  if (!d.name) return toast('請填顯示名稱');
+  call('saveChannel', d).then(function (s) { renderSettings(s); editCh(); $('chFormBox').open = false; toast('已儲存，按「測試」確認金鑰'); });
+}
+function delCh(id) { if (confirm('移除這個帳號的串接？（已收到的訊息會保留）')) call('deleteChannel', { id: id }).then(renderSettings); }
+function testCh(id) { toast('測試中…'); call('testChannel', { id: id }).then(toast); }
+function renderUsers(list) {
+  $('userTable').innerHTML = '<tr><th>帳號</th><th>名字</th><th>角色</th><th>狀態</th><th></th></tr>' + list.map(function (u) {
+    return '<tr><td>' + esc(u.user) + '</td><td>' + esc(u.name) + '</td><td>' + esc(u.role) + '</td><td>' + (u.active ? '使用中' : '<span class="sub">停用</span>') + '</td><td style="white-space:nowrap">' +
+      '<button class="ghost" onclick="userAct(\'' + esc(u.user) + '\',\'reset\')">重設密碼</button><button class="ghost" onclick="userAct(\'' + esc(u.user) + '\',\'toggle\')">' + (u.active ? '停用' : '啟用') + '</button></td></tr>';
+  }).join('');
+  S.userList = list;
+}
+function addUser() {
+  var user = $('uUser').value.trim(); if (!/^[A-Za-z0-9_.-]{2,}$/.test(user)) return toast('帳號請用英數字');
+  call('saveUser', { user: user, name: $('uName').value || user, role: $('uRole').value }).then(function (r) {
+    renderUsers(r.users); $('uUser').value = ''; $('uName').value = '';
+    alert('已建立。暫時密碼：' + r.temp + '\n請交給員工，第一次登入會要求改密碼。');
+  });
+}
+function userAct(user, act) {
+  var u = S.userList.filter(function (x) { return x.user === user; })[0];
+  if (act === 'reset' && !confirm('重設 ' + u.name + ' 的密碼？')) return;
+  call('saveUser', { user: user, name: u.name, role: u.role, active: act === 'toggle' ? !u.active : u.active, reset: act === 'reset' }).then(function (r) {
+    renderUsers(r.users); if (r.temp) alert('新的暫時密碼：' + r.temp);
+  });
+}
+
+/* ---------- 啟動 ---------- */
+if (S.token) boot(); else showLogin();
+</script>
+</body>
+</html>
