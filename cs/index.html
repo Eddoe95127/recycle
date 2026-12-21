@@ -614,6 +614,7 @@ function renderSettings(s) {
   S.settings = s;
   $('chList').innerHTML = s.channels.length ? '<table><tr><th>帳號</th><th>Webhook 網址</th><th></th></tr>' + s.channels.map(function (c) {
     return '<tr><td>' + badge(c.type) + ' <b>' + esc(c.name) + '</b><div class="sub">' + c.id + (c.allowPush ? '・可直接送出' : '') + (c.forwardUrl ? '・同時轉送原 webhook' : '') + '</div></td><td>' +
+      (c.webhook = String(c.webhook || '').replace(/\/a\/[^\/]+\/macros\//, '/macros/'), '') +
       (c.type === 'line' ? '<div class="code"><span class="grow">' + esc(c.webhook) + '</span><button class="ghost" onclick="copyText(\'' + esc(c.webhook) + '\');toast(\'已複製\')">複製</button></div>' : '<span class="sub">用下方 Meta Webhook</span>') +
       '</td><td style="white-space:nowrap"><button class="ghost" onclick="testCh(\'' + c.id + '\')">測試</button><button class="ghost" onclick="editCh(\'' + c.id + '\')">編輯</button><button class="ghost" onclick="delCh(\'' + c.id + '\')">刪除</button></td></tr>';
   }).join('') + '</table>' : '<p class="sub">還沒串接帳號，從下面新增。</p>';
