@@ -723,7 +723,7 @@ function stepSign() {
       <label class="check must ${dr.agreed ? 'done' : ''}"><input type="checkbox" id="agreeOk" ${dr.agreed ? 'checked' : ''}> 雙方已核對商品、金額與付款方式，同意上述條款，並以電子方式簽署 *</label></div>
     <div class="card"><h3>簽名</h3><div>
       <div><div style="display:flex;justify-content:space-between;align-items:center"><b>出售人簽名（請出售人在框內簽名）</b><button type="button" class="link" data-clear="sellerSign" style="font-size:14px">清除重簽</button></div>
-        <div class="sig-wrap"><canvas class="sig-pad sig-big" data-sig="sellerSign" width="1200" height="480"></canvas><div class="sig-scroll" title="上下拖曳捲動畫面"><i class="sig-thumb"></i></div></div></div>
+        <div class="sig-wrap"><canvas class="sig-pad sig-big" data-sig="sellerSign" width="1200" height="480"></canvas><div class="sig-scroll" aria-hidden="true"></div></div></div>
       <p class="small muted" style="margin:10px 0 0">經手人：<b style="color:var(--ink)">${esc(me.name)}</b></p></div>`}`;
 }
 
