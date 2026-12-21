@@ -1304,32 +1304,56 @@ function mockHrApi(action, d, need, me) {
 }
 
 /* 簽名框旁的小滑桿：簽名框會吃掉手指捲動，人員拖這根滑桿上下捲動畫面。
-   把手位置＝整頁捲到哪裡（頂端在最上、底部在最下），拖曳時把手會一直跟著手指。 */
+   把手位置＝所在畫面捲到哪裡（頂端在最上、底部在最下），拖曳時把手會一直跟著手指。
+   簽名框可能在整頁裡，也可能在側邊抽屜（維修單取件）裡，所以要找「真正會捲動的那一層」。 */
 (() => {
-  let bar = null, last = 0, queued = false;
-  const maxScroll = () => Math.max(1, document.documentElement.scrollHeight - innerHeight);
-  const range = b => { const t = b.querySelector('.sig-thumb'); return Math.max(0, b.clientHeight - t.offsetHeight - 6); };
+  let bar = null, box = null, last = 0, queued = false;
+  const scroller = el => {
+    for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+      const oy = getComputedStyle(p).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight + 1) return p;
+    }
+    return document.scrollingElement || document.documentElement;
+  };
+  const isPage = sc => sc === document.scrollingElement || sc === document.documentElement;
+  const maxOf = sc => Math.max(1, isPage(sc) ? document.documentElement.scrollHeight - innerHeight : sc.scrollHeight - sc.clientHeight);
+  const topOf = sc => isPage(sc) ? (window.scrollY || document.documentElement.scrollTop || 0) : sc.scrollTop;
+  const range = b => { const t = b.querySelector('.sig-thumb'); return t ? Math.max(0, b.clientHeight - t.offsetHeight - 6) : 0; };
   const place = () => {
     queued = false;
-    const p = Math.max(0, Math.min(1, scrollY / maxScroll()));
-    document.querySelectorAll('.sig-scroll').forEach(b => { const t = b.querySelector('.sig-thumb'); if (t) t.style.transform = `translateY(${Math.round(p * range(b))}px)`; });
+    document.querySelectorAll('.sig-scroll').forEach(b => {
+      const t = b.querySelector('.sig-thumb'); if (!t) return;
+      const sc = scroller(b), p = Math.max(0, Math.min(1, topOf(sc) / maxOf(sc)));
+      t.style.transform = `translateY(${Math.round(p * range(b))}px)`;
+    });
   };
   const later = () => { if (!queued) { queued = true; requestAnimationFrame(place); } };
-  addEventListener('scroll', later, { passive: true }); addEventListener('resize', later);
+  document.addEventListener('scroll', later, { capture: true, passive: true }); addEventListener('resize', later);
   new MutationObserver(() => { if (document.querySelector('.sig-scroll')) later(); }).observe(document.documentElement, { childList: true, subtree: true });
-  document.addEventListener('pointerdown', e => {
-    const b = e.target.closest && e.target.closest('.sig-scroll');
-    if (!b) return;
-    bar = b; last = e.clientY; bar.classList.add('drag'); e.preventDefault();
-    try { bar.setPointerCapture(e.pointerId); } catch (_) {}
-  });
-  document.addEventListener('pointermove', e => {
+  const start = (b, y) => { bar = b; box = scroller(b); last = y; bar.classList.add('drag'); };
+  const move = y => {
     if (!bar) return;
-    const dy = e.clientY - last; last = e.clientY;
-    // 手指往上滑，頁面內容往上走；倍率算過，讓把手剛好停在手指下面
-    const k = 1 / Math.max(0.2, 1 - range(bar) / maxScroll());
-    window.scrollBy(0, -dy * k); place();
+    const dy = y - last; last = y;
+    // 手指往上滑，內容往上走；倍率算過，讓把手剛好停在手指下面
+    const k = 1 / Math.max(0.2, 1 - range(bar) / maxOf(box)), d = -dy * k;
+    if (isPage(box)) window.scrollBy(0, d); else box.scrollTop += d;
+    place();
+  };
+  const end = () => { if (!bar) return; bar.classList.remove('drag'); bar = null; box = null; };
+  // 平板（iPad Safari）用 touch 事件最穩；滑鼠／觸控筆用 pointer 事件
+  document.addEventListener('touchstart', e => {
+    const b = e.target.closest && e.target.closest('.sig-scroll'); if (!b) return;
+    e.preventDefault(); start(b, e.touches[0].clientY);
+  }, { passive: false });
+  document.addEventListener('touchmove', e => { if (!bar) return; e.preventDefault(); move(e.touches[0].clientY); }, { passive: false });
+  document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+  document.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch') return;
+    const b = e.target.closest && e.target.closest('.sig-scroll'); if (!b) return;
+    e.preventDefault(); start(b, e.clientY);
+    try { b.setPointerCapture(e.pointerId); } catch (_) {}
   });
-  const end = () => { if (!bar) return; bar.classList.remove('drag'); bar = null; };
-  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  document.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') move(e.clientY); });
+  document.addEventListener('pointerup', e => { if (e.pointerType !== 'touch') end(); });
+  document.addEventListener('pointercancel', e => { if (e.pointerType !== 'touch') end(); });
 })();
