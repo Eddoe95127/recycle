@@ -5,7 +5,7 @@
 let pData = null, pQuery = '', pCat = '', pWh = '', pShowOff = false, pDocType = '', pDocQuery = '', pMoveQ = { pid: '', wh: '', kind: '', from: '', to: '' }, pMoves = null;
 const PDOC_COLOR = { '進貨': '#34C759', '出貨': '#FF2D55', '調撥': '#0A84FF', '調整': '#FF9500', '盤點': '#5E5CE6' };
 const PDOC_STATUS_COLOR = { '已入庫': '#34C759', '已出貨': '#34C759', '在途': '#FF9500', '已驗收': '#34C759', '已完成': '#34C759', '已作廢': '#AEAEB2' };
-const PMOVE_KINDS = ['進貨', '出貨', '調撥出', '調撥入', '調整', '盤點', '維修', '作廢'];
+const PMOVE_KINDS = ['進貨', '出貨', '調撥出', '調撥入', '調整', '盤點', '維修', 'POS銷售', 'POS退貨', 'POS作廢', '作廢'];
 const isPartsRoute = page => page === 'parts' || String(page).startsWith('parts/');
 const canPartsView = () => ['edit_parts', 'repair', 'view_cost'].some(P);
 const pCost = () => !!pData && pData.canCost && !SHOP;

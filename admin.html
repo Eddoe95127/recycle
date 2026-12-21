@@ -429,6 +429,51 @@
   .scan-ghost { background: rgba(255,255,255,.16); color: #fff; border: 0; } .scan-ghost.on { background: #ffd60a; color: #111; }
   .scan-use { background: #34c759 !important; color: #fff !important; } .scan-use:disabled { opacity: .45; }
   .sig-big { aspect-ratio: auto; height: clamp(420px, 68vh, 860px); border-width: 3px; margin-top: 10px; border-radius: 16px; }
+  /* POS 收銀 */
+  .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; }
+  .kv > div { display: flex; flex-direction: column; } .kv span { font-size: 12px; color: var(--muted, #86868b); } .kv b { font-weight: 600; }
+  .chip-btn.on { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
+  .pos-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 18px 0 12px; }
+  .pos-shift { flex: 1; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #fff; border-radius: 14px; padding: 10px 14px; border: 1px solid var(--line-2, #e5e5ea); font-size: 14px; }
+  .pos-shift.on { border-color: #34c75966; background: #f3fcf5; }
+  .pos-open { border: 2px solid #ff9500; }
+  .pos-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(390px, 460px); gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .pos-wrap { grid-template-columns: 1fr; } }
+  .pos-search { display: flex; gap: 8px; } .pos-search .input { flex: 1; font-size: 17px; padding: 14px 16px; }
+  .pos-hits { background: #fff; border-radius: 14px; border: 1px solid var(--line-2, #e5e5ea); margin-top: 8px; overflow: hidden; }
+  .pos-hits button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border: 0; border-bottom: 1px solid #f0f0f2; background: #fff; text-align: left; font: inherit; cursor: pointer; }
+  .pos-hits button:active { background: #f2f2f4; } .pos-hits small { display: block; color: #86868b; font-size: 12px; margin-top: 2px; }
+  .pos-quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 14px; }
+  .pos-quick button { min-height: 84px; border-radius: 16px; border: 1px solid var(--line-2, #e5e5ea); background: #fff; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .pos-quick button:active { transform: scale(.97); background: #f2f2f4; } .pos-quick b { font-size: 15px; } .pos-quick small { color: #86868b; }
+  .pos-cart { position: sticky; top: 70px; }
+  .pos-lines { margin: 8px 0; max-height: 46vh; overflow-y: auto; }
+  .pos-line { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f0f0f2; }
+  .pos-ln-name { flex: 1 1 180px; min-width: 0; } .pos-ln-name small { display: block; color: #86868b; font-size: 12px; margin-top: 2px; }
+  .pos-ln-ctl { display: flex; gap: 6px; align-items: flex-end; flex-wrap: wrap; font-size: 12px; color: #86868b; margin-left: auto; }
+  .pos-ln-ctl label { display: flex; flex-direction: column; gap: 1px; font-size: 11px; } .pos-ln-ctl .input { width: 70px; padding: 7px 8px; }
+  .pos-ln-amt { min-width: 64px; text-align: right; color: #1d1d1f; font-size: 15px; }
+  .pos-step { display: inline-flex; align-items: center; border: 1px solid var(--line-2, #e5e5ea); border-radius: 999px; overflow: hidden; }
+  .pos-step button { width: 36px; height: 36px; border: 0; background: #f5f5f7; font-size: 18px; cursor: pointer; }
+  .pos-step input { width: 40px; border: 0; text-align: center; font-size: 15px; background: #fff; }
+  .pos-qty-fixed { width: 40px; text-align: center; color: #1d1d1f; }
+  .pos-sum > div { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; } .pos-sum .input { width: 110px; padding: 7px 8px; text-align: right; }
+  .pos-total { border-top: 1px solid var(--line-2, #e5e5ea); margin-top: 4px; padding-top: 8px !important; } .pos-total b { font-size: 24px; }
+  .pos-more { margin: 10px 0; } .pos-more summary { cursor: pointer; color: #0a84ff; font-size: 14px; margin-bottom: 8px; }
+  .pos-pay { font-size: 19px; padding: 16px; margin-top: 8px; }
+  .ask-box.pos-box { max-width: 520px; width: calc(100% - 24px); text-align: left; max-height: calc(100vh - 40px); overflow: auto; }
+  .pos-methods { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 12px; }
+  .pos-methods button { padding: 14px 6px; border-radius: 12px; border: 1px solid var(--line-2, #e5e5ea); background: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .pos-methods button.on { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
+  .pos-payrow { display: flex; gap: 8px; margin: 6px 0; align-items: center; } .pos-payrow select { flex: 1; } .pos-payrow .input.num { width: 130px; text-align: right; }
+  .pos-cashin { background: #f5f5f7; border-radius: 12px; padding: 12px; margin-top: 10px; }
+  .pos-notes { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; } .pos-notes button { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line-2, #e5e5ea); background: #fff; font: inherit; cursor: pointer; }
+  .pos-change { display: flex; gap: 8px; align-items: baseline; font-size: 15px; } .pos-change b { font-size: 22px; color: #1a7f37; } .pos-change.bad b { color: #e5484d; } .pos-change.bad { color: #e5484d; }
+  .pos-bar { display: grid; grid-template-columns: 48px 1fr auto; gap: 4px 10px; align-items: center; margin: 4px 0; font-size: 13px; }
+  .pos-bar i { display: block; height: 12px; border-radius: 6px; background: #0a84ff; } .pos-bar small { grid-column: 2 / 4; color: #86868b; margin-top: -2px; }
+  .pos-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; } @media (max-width: 900px) { .pos-2col { grid-template-columns: 1fr; } }
+  .pos-paychips { display: flex; gap: 8px; flex-wrap: wrap; } .pos-chip { display: inline-flex; gap: 6px; align-items: center; background: #f2f2f5; border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+  .pos-chip button { border: 0; background: none; cursor: pointer; color: #86868b; }
   /* 簽名框右邊留空：簽名框會擋住手指捲動，人員從右邊這條空白處上下滑 */
   .sig-wrap { display: flex; gap: 0; align-items: stretch; }
   .sig-wrap .sig-big { flex: 1; min-width: 0; width: auto; }
@@ -545,7 +590,7 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261221e"></script>
+<script src="shared.js?v=20261221f"></script>
 <script src="store.js?v=20261221c"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
@@ -553,7 +598,8 @@
 <script src="hr.js?v=20261207d"></script>
 <script src="repair.js?v=20261221c"></script>
 <script src="weborder.js?v=20261220a"></script>
-<script src="parts.js?v=20261220b"></script>
+<script src="parts.js?v=20261221a"></script>
+<script src="pos.js?v=20261221a"></script>
 <script>
 const app = $('#app');
 let orders = [];
@@ -624,7 +670,7 @@ async function viewAsPage() {
   if ($('#vaEnd')) $('#vaEnd').onclick = () => setView(null);
 }
 const SHOP = new URLSearchParams(location.search).has('shop'); // 門市工作台模式
-const SHOP_PAGES = ['intake', 'intake/new', 'repair', 'repair/new', 'stock', 'stock/price', 'account', 'hr/clock', 'hr/me'];
+const SHOP_PAGES = ['intake', 'intake/new', 'repair', 'repair/new', 'pos', 'pos/sales', 'pos/shift', 'pos/restock', 'pos/members', 'stock', 'stock/price', 'account', 'hr/clock', 'hr/me'];
 if (SHOP) {
   document.body.classList.add('shop');
   document.title = '門市工作台｜iPhone收購中心';
@@ -786,6 +832,7 @@ function route() {
   if (isHrRoute(page)) return hrRoute(page);
   if (isWebRoute(page)) return webPage();
   if (isPartsRoute(page)) return partsRoute(page);
+  if (isPosRoute(page)) return posRoute(page);
   if (isStoreRoute(page)) return storeRoute(page);
   $('#refresh').onclick = () => load(true);
   orders = [];
@@ -812,6 +859,7 @@ function pagesNav(cur) {
       ['buy', '🛒 收購作業', [(P('create_intake') || canStoreView()) && ['intake', '收購單列表'], P('create_intake') && ['intake/new', '＋ 新增收購單']]],
       ['fix', '🔧 維修作業', [P('repair') && ['repair', '維修單／保固查詢'], P('repair') && ['repair/new', '＋ 新增維修單']]],
       ['stock', '📦 庫存', [], stockKinds(true)],
+      ['pos', '🧾 POS 收銀', [canPosView() && ['pos', '收銀'], canPosView() && ['pos/sales', '銷售查詢'], canPosView() && ['pos/shift', '開班／日結'], canRestockView() && ['pos/restock', '補貨單'], canPosView() && ['pos/members', '會員']]],
       ['hr', '⏰ 打卡', [['hr/clock', '打卡'], ['hr/me', '我的出勤與請假']]],
       ['me', '⚙️ 我的帳號', [['account', '我的帳號']]],
     ].map(([k, l, subs, kinds]) => [k, l, kinds ? [].concat(...kinds.map(x => x[4])) : subs.filter(Boolean), kinds]).filter(g => g[2].length);
@@ -826,6 +874,7 @@ function pagesNav(cur) {
     ['buy', '🛒 收購作業', [['', '宅配收購'], (P('create_intake') || canStoreView()) && ['intake', '門市收購'], P('edit_payment') && ['remit', '匯款'], P('edit_prices') && ['prices', '價格管理']]],
     ['fix', '🔧 維修作業', [(P('repair') || P('view_cost')) && ['repair', '維修單／保固查詢'], P('repair') && ['repair/new', '＋ 新增維修單']]],
     ['stock', '📦 庫存', [], stockKinds(false)],
+    ['pos', '🧾 POS', [canPosView() && ['pos', '收銀'], canPosView() && ['pos/sales', '銷售查詢'], canPosView() && ['pos/shift', '開班／日結'], canRestockView() && ['pos/restock', '補貨單'], canPosView() && ['pos/members', '會員'], P('manage_pos') && ['pos/report', '銷售分析'], P('manage_pos') && ['pos/settings', '收銀設定']]],
     ['web', '🛍 官網訂單', [P('web_order') && ['web', '官網訂單']]],
     ['data', '📊 報表', [P('view_cost') && ['report', '報表']]],
     ['hr', '👥 人資', [['hr/clock', '打卡'], ['hr/me', '我的出勤'], P('hr_manage') && ['hr/approve', '審核'], P('hr_manage') && ['hr/attendance', '出勤總表'], P('hr_roster') && ['hr/roster', '班表'],
