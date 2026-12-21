@@ -85,7 +85,7 @@ function posCashierPage() {
   app.innerHTML = `${posTabs('pos')}
     <div class="pos-top">${!SHOP ? `<select class="input" id="posWh" style="max-width:160px;border-radius:999px">${posD.whs.map(w => `<option ${w === posWh ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select>` : ''}${shiftBar}</div>
     ${!sh ? `<div class="card pos-open"><h3>開班</h3><p class="small muted" style="margin:0 0 10px">開班後才能結帳。請清點收銀機裡的零用金。</p>
-      <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><label class="field" style="margin:0;flex:1;min-width:160px"><span>零用金（NT$）</span><input class="input num" id="posFloat" inputmode="numeric" placeholder="例：3000"></label>
+      <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><label class="field" style="margin:0;flex:1;min-width:160px"><span>零用金（NT$）</span><input class="input num" id="posFloat" inputmode="numeric" value="5000"></label>
       <button class="btn btn-dark" id="posOpen" ${P('use_pos') ? '' : 'disabled'}>開班</button></div><p class="err" id="posOpenErr"></p></div>` : ''}
     <div class="pos-wrap">
       <div class="pos-left">
@@ -265,7 +265,7 @@ async function posShiftPage(refresh) {
   if ($('#posWh')) $('#posWh').onchange = async e => { posWh = e.target.value; if (await posLoad()) posShiftPage(); };
   if (!sh) {
     $('#shCur').innerHTML = `<div class="card"><h3>開班</h3><p class="small muted" style="margin:0 0 10px">${esc(posWh)} 目前沒有營業中的班。</p>
-      <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><label class="field" style="margin:0;flex:1;min-width:160px"><span>零用金（NT$）</span><input class="input num" id="shFloat" inputmode="numeric"></label>
+      <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><label class="field" style="margin:0;flex:1;min-width:160px"><span>零用金（NT$）</span><input class="input num" id="shFloat" inputmode="numeric" value="5000"></label>
       <label class="field" style="margin:0;flex:2;min-width:200px"><span>交接備註（選填）</span><input class="input" id="shNote"></label><button class="btn btn-dark" id="shOpen" ${P('use_pos') ? '' : 'disabled'}>開班</button></div><p class="err" id="shErr"></p></div>`;
     $('#shOpen').onclick = async e => {
       const btn = e.currentTarget; btn.disabled = true;
@@ -278,7 +278,7 @@ async function posShiftPage(refresh) {
       <p class="small muted" style="margin:6px 0 12px">本班 ${sh.sum.count} 筆銷售，淨額 <b>NT$ ${pm(sh.sum.net)}</b>。請清點各付款方式（現金請連零用金一起點），系統會比對差額。</p>
       <table class="table"><thead><tr><th>付款方式</th><th class="num">系統金額</th><th class="num">清點金額</th><th class="num">差額</th></tr></thead><tbody>
       ${methods.map(m => `<tr><td>${esc(m)}${m === '現金' ? '<div class="sub">含零用金</div>' : ''}</td><td class="num">$${pm(sh.sum.expected[m] || 0)}</td><td class="num"><input class="input num" data-cnt="${esc(m)}" inputmode="numeric" style="width:120px;margin-left:auto"></td><td class="num" data-dif="${esc(m)}">—</td></tr>`).join('')}</tbody></table>
-      <label class="field" style="margin-top:10px"><span>交班備註（選填）</span><input class="input" id="shNote" placeholder="例：交給晚班 Eddie、零用金留 3000"></label>
+      <label class="field" style="margin-top:10px"><span>交班備註（選填）</span><input class="input" id="shNote" placeholder="例：交給晚班 Eddie、零用金留 5000"></label>
       <button class="btn btn-dark btn-block" id="shClose" ${P('use_pos') ? '' : 'disabled'}>日結／交班</button><p class="err" id="shErr"></p></div>`;
     $$('[data-cnt]').forEach(i => i.oninput = () => { const m = i.dataset.cnt, td = $(`[data-dif="${m}"]`); if (i.value === '') { td.textContent = '—'; td.style.color = ''; return; } const dv = numv(i.value) - (sh.sum.expected[m] || 0); td.textContent = (dv > 0 ? '+' : '') + pm(dv); td.style.color = dv ? '#e5484d' : '#1a7f37'; });
     $('#shClose').onclick = async e => {
