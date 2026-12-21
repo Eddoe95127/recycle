@@ -1316,7 +1316,7 @@ function mockHrApi(action, d, need, me) {
   document.addEventListener('pointermove', e => {
     if (!bar) return;
     const dy = e.clientY - last; last = e.clientY;
-    window.scrollBy(0, dy * 2.5);
+    window.scrollBy(0, -dy * 2); // 跟手指滑動一樣：往上滑，頁面內容往上走
     const h = bar.clientHeight / 2 - 40, off = Math.max(-h, Math.min(h, e.clientY - y0));
     thumb().style.transform = `translateY(${off}px)`;
   });
