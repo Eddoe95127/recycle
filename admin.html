@@ -241,7 +241,7 @@
   .rp-more summary { cursor: pointer; font-size: 13px; color: var(--muted); list-style: none; text-align: center; padding: 4px; }
   .rp-more summary::-webkit-details-marker { display: none; } .rp-more summary::after { content: ' ▾'; } .rp-more[open] summary::after { content: ' ▴'; }
   .rp-more-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
-  .id-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .id-slots { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
   .id-slot { display: grid; gap: 6px; } .id-slot > b { font-size: 14px; }
   .id-slot .ph, .id-slot .ph-add { width: 100%; aspect-ratio: 86/54; }
   .id-slot .ph img { height: 100%; aspect-ratio: auto; }
@@ -608,7 +608,7 @@
 <script src="pricing.js?v=20261204e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
 <script src="hr.js?v=20261207d"></script>
-<script src="repair.js?v=20261221c"></script>
+<script src="repair.js?v=20261221d"></script>
 <script src="weborder.js?v=20261220a"></script>
 <script src="parts.js?v=20261221a"></script>
 <script src="pos.js?v=20261221b"></script>
