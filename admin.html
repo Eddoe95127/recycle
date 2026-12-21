@@ -477,6 +477,8 @@
   /* 簽名框右邊留空：簽名框會擋住手指捲動，人員從右邊這條空白處上下滑 */
   .sig-wrap { display: flex; gap: 0; align-items: stretch; }
   .sig-wrap .sig-big { flex: 1; min-width: 0; width: auto; }
+  #rpClear, #pkClear, [data-clear] { white-space: nowrap; flex-shrink: 0; margin-left: 10px; } /* 清除重簽不要被擠成兩行 */
+  @media (max-width: 600px) { .sig-big { height: clamp(240px, 42vh, 360px); } .sig-scroll { flex-basis: 36px; } } /* 手機：簽名框不要又窄又長 */
   .sig-scroll { flex: 0 0 48px; touch-action: pan-y; }
   .rc-sign > div { display: flex; flex-direction: column; justify-content: flex-end; }
   .rc-staff-sm { font-size: 12px; padding-bottom: 3px; border-bottom: 1px solid #999; max-width: 200px; color: #3a3a3c; }
