@@ -612,7 +612,7 @@
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
 <script src="shared.js?v=20261222a"></script>
-<script src="store.js?v=20261222b"></script>
+<script src="store.js?v=20261222c"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
@@ -905,7 +905,8 @@ function pagesNav(cur) {
   const curGroup = groups.find(g => g[2].some(([k]) => k === cur)) || groups[0];
   return `<nav class="nav-groups">${groups.map(([k, l, subs]) => `<a href="#${subs[0][0]}" class="${k === curGroup[0] ? 'on' : ''}">${l}</a>`).join('')}
       ${P('create_intake') || P('repair') ? '<a class="shop-link" href="admin.html?shop=1">門市工作台 ↗</a>' : ''}</nav>
-    ${curGroup[3] ? subNavHTML(cur, curGroup) : `<nav class="pages sub">${curGroup[2].map(([k, l]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${l}</a>`).join('')}</nav>`}`;
+    ${curGroup[3] ? subNavHTML(cur, curGroup) : `<nav class="pages sub">${curGroup[2].map(([k, l]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${l}</a>`).join('')}</nav>`}
+    ${typeof cashStripHTML === 'function' && cur !== 'intake' ? cashStripHTML() : ''}`;
 }
 
 /* ---------- 員工登入 ---------- */

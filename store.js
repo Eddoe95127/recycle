@@ -188,14 +188,14 @@ async function intakePage(refresh) {
 }
 
 /* ---------- 門市收購現金：剩餘現金（現金收購自動扣）；有「門市收購現金」權限的人可補入／取出 ---------- */
-let cashData = null;
+let cashData = null, cashAt = 0; // cashAt：上次更新餘額的時間
 const canCash = () => P('create_intake') || P('edit_cash');
-/** 門市工作台：每一頁上方都顯示剩餘現金（只顯示，不能補入／取出） */
+/** 門市工作台、完整後台：每一頁上方都顯示剩餘現金（只顯示；補入／取出在完整後台的「門市收購」頁） */
 const cashStripInner = () => cashData && cashData.started && cashData.balance != null
-  ? `💵 門市收購現金剩餘 <b class="num" style="color:${cashData.balance < 0 ? 'var(--red,#e5484d)' : cashData.balance < 10000 ? '#b25e00' : 'inherit'}">${nt(cashData.balance)}</b>` : '';
+  ? `💵 門市收購現金剩餘 <b class="num" style="white-space:nowrap;color:${cashData.balance < 0 ? 'var(--red,#e5484d)' : cashData.balance < 10000 ? '#b25e00' : 'inherit'}">${nt(cashData.balance)}</b>${SHOP ? '' : `<a class="small" href="#intake" style="margin-left:auto;white-space:nowrap">${cashData.canEdit ? '補入／明細' : '明細'} →</a>`}` : '';
 function cashStripHTML() {
-  if (!SHOP || !canCash()) return '';
-  if (!cashData) setTimeout(() => loadCash().then(updateCashStrip).catch(() => {}), 0);
+  if (!canCash()) return '';
+  if (!cashData || Date.now() - cashAt > 60000) { cashAt = Date.now(); setTimeout(() => loadCash(true).then(updateCashStrip).catch(() => {}), 0); } // 超過 1 分鐘就在背景更新，別台平板收的也看得到
   const inner = cashStripInner();
   return `<div class="card" id="cashStrip" style="display:${inner ? 'flex' : 'none'};align-items:center;gap:8px;padding:10px 16px;margin:0 0 12px;font-size:15px">${inner}</div>`;
 }
