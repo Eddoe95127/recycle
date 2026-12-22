@@ -1181,10 +1181,12 @@ async function mockApiInner(action, d) {
     }
     case 'intakeRemit': {
       const s = need('edit_payment'), o = mockIntakes.find(x => x.id === d.id);
+      if (d.notify) o.mailLog = `${now()} 排程寄送（匯款通知） → ${o.email}（模擬）` + (o.mailLog ? '\n' + o.mailLog : '');
       if (d.proof) { const k = 'pf' + Date.now(); mockPhotos[k] = d.proof; o.proofs.push(k); }
       if (d.status) {
         if (d.status === '已匯款' && !d.remitAt) throw new Error('請填寫匯款時間');
         if (d.status === '已匯款' && !/^\d{5}$/.test(d.remitTail || '')) throw new Error('匯出帳號末五碼請填 5 位數字');
+        if (d.status === '已匯款' && o.remit !== '已匯款' && o.email) o.mailLog = `${now()} 排程寄送（匯款通知） → ${o.email}（模擬）` + (o.mailLog ? '\n' + o.mailLog : '');
         o.remit = d.status; o.remitAt = d.status === '已匯款' ? String(d.remitAt).replace('T', ' ').slice(0, 16) : ''; o.remitTail = d.status === '已匯款' ? d.remitTail : ''; o.remitBy = d.status === '已匯款' ? s.name : '';
       }
       return { ok: true, intake: inOut(o, s) };

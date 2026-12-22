@@ -454,7 +454,7 @@ function drawAudit() {
 /** 寄送紀錄（第一行是最新的） */
 const mailLines = o => String(o.mailLog || '').split('\n').filter(Boolean);
 function mailNote(o) {
-  const l = mailLines(o)[0];
+  const l = mailLines(o).filter(x => !x.includes('匯款通知'))[0]; // 這裡只講收購單那封信
   if (!l) return '';
   const ok = l.includes('已寄送') || l.includes('排程寄送');
   return `<p class="small" style="margin:4px 0 0;color:${ok ? 'var(--ok, #1a7f37)' : 'var(--danger, #c9372c)'}">${l.includes('排程寄送') ? '✉️ 收購單約 1 分鐘內會自動寄到 ' + esc(o.email) : ok ? '✉️ 收購單已寄到 ' + esc(o.email) : '⚠️ 收購單寄送失敗，可到收購單明細重新寄送'}</p>`;
@@ -478,7 +478,7 @@ function remitBox(o) {
       ${o.proofs.length < 4 ? '<label class="ph-add">＋ 匯款截圖<input type="file" accept="image/*" hidden data-proof></label>' : ''}</div>
     ${o.remit === '已匯款' ? `<dl class="kv" style="margin-top:12px"><dt>匯款時間</dt><dd>${esc(o.remitAt)}</dd><dt>帳號末五碼</dt><dd class="num">${esc(o.remitTail || '—')}</dd></dl>` : `<div style="margin-top:12px">${payFieldsHTML('', '', 'rmAt', 'rmTail')}</div>`}
     <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
-      ${o.remit === '已匯款' ? '<button class="btn btn-ghost btn-sm" data-remit="待匯款">改回待匯款</button>' : `<button class="btn btn-dark" data-remit="已匯款">標記已匯款 ${nt(o.total)}</button>`}
+      ${o.remit === '已匯款' ? '<button class="btn btn-ghost btn-sm" data-remit="待匯款">改回待匯款</button>' + (o.email ? '<button class="btn btn-ghost btn-sm" data-rmmail>✉️ 寄匯款通知</button>' : '') : `<button class="btn btn-dark" data-remit="已匯款">標記已匯款 ${nt(o.total)}</button>`}
       <span class="err" id="rmErr" style="margin:0"></span></div></div>`;
 }
 function bindRemit(root, o, redraw) {
@@ -497,10 +497,12 @@ function bindRemit(root, o, redraw) {
     const at = $('#rmAt', root).value.replace('T', ' '), tail = $('#rmTail', root).value.replace(/\s/g, '');
     if (!at) { $('#rmErr', root).textContent = '請填寫匯款時間'; return; }
     if (!/^\d{5}$/.test(tail)) { $('#rmErr', root).textContent = '匯出帳號末五碼請填 5 位數字'; $('#rmTail', root).focus(); return; }
-    if (!(await ask(`確定已匯款 ${nt(o.total)} 給 ${o.seller}？\n\n匯款時間：${at}\n匯出帳號末五碼：${tail}`, '已匯款'))) return;
+    if (!(await ask(`確定已匯款 ${nt(o.total)} 給 ${o.seller}？\n\n匯款時間：${at}\n匯出帳號末五碼：${tail}\n\n${o.email ? `會自動寄匯款通知到 ${o.email}` : '客人沒有留電子信箱，不會寄通知'}`, '已匯款'))) return;
     lastPayTail(tail);
-    run({ status: '已匯款', remitAt: at, remitTail: tail }, '已標記為已匯款');
+    run({ status: '已匯款', remitAt: at, remitTail: tail }, o.email ? '已標記為已匯款，通知信約 1 分鐘內寄出' : '已標記為已匯款');
   });
+  const rn = $('[data-rmmail]', root);
+  if (rn) rn.onclick = async () => { if (await ask(`寄匯款通知信到 ${o.email}？`, '寄出')) run({ notify: true }, '通知信約 1 分鐘內寄出'); };
   const f = $('[data-proof]', root);
   if (f) f.onchange = async () => { if (!f.files[0]) return; try { run({ proof: await resizeImage(f.files[0], 1600, 0.8) }, '已上傳匯款截圖'); } catch (e) { toast(e.message); } };
 }
