@@ -288,6 +288,7 @@ async function submitRepair(err) {
   try {
     const { _m, items, ...data } = rp;
     data.inspectFee = rp.inspect ? numv(rp.inspectFee) : 0;
+    rp.dropSign = data.dropSign = await trimSign(rp.dropSign);
     const r = await api('repairCreate', { ...data, photos: await stagedList(rp.photos), phone: normPhone(rp.phone), email: rp.email.trim(), items: cleanItems(items) });
     photoCache[r.repair.dropSign] = rp.dropSign;
     r.repair.photos.forEach((id, j) => { if (rp.photos[j]) photoCache[id] = rp.photos[j]; });
@@ -316,7 +317,7 @@ function drawRepairDone() {
 /** 維修單畫面（送修單／取件單）：先顯示單據，下方再分享／存 PDF、列印 */
 function repairDocHTML(o, kind) {
   const pick = kind === 'pickup';
-  const tail = (v, n) => v ? '*'.repeat(Math.max(0, v.length - n)) + v.slice(-n) : '';
+  const tail = (v, n) => v ? '*'.repeat(Math.max(0, v.length - n)) + v.slice(-n) : '', nt0 = v => money(String(v || 0)); // 0 元也要印 0，不要印成「-」
   return `<div id="report" class="receipt">
     <div class="rc-head"><div><div class="small muted">${esc(REPAIR_ENTITY)}</div><h2>${pick ? '維修取件單（保固憑證）' : '維修送修單'}</h2></div>
       <div style="text-align:right"><b class="num">${esc(o.id)}</b><div class="small">客戶聯</div></div></div>
@@ -329,11 +330,11 @@ function repairDocHTML(o, kind) {
       ${pick ? `<tr><th>取件日期</th><td>${esc(o.pickupAt)}</td><th>保固到期</th><td><b>${esc(o.warrantyEnd || '無保固')}</b></td></tr>`
         : `<tr><th>預計完成</th><td colspan="3">${esc(o.promise || '檢測後通知')}</td></tr>`}</table>
     <table class="rc-items"><thead><tr><th>#</th><th>維修項目</th><th>保固</th><th style="text-align:right">金額</th></tr></thead><tbody>
-      ${o.inspect ? `<tr><td colspan="4" style="background:#fff8ec"><b>檢測後另行報價</b>　檢測費 NT$ ${money(o.inspectFee || 0)}<div class="small" style="color:#8a5300">※ ${INSPECT_NOTE}</div></td></tr>` : ''}
+      ${o.inspect ? `<tr><td colspan="4" style="background:#fff8ec"><b>檢測後另行報價</b>　檢測費 NT$ ${money(String(o.inspectFee || 0))}<div class="small" style="color:#8a5300">※ ${INSPECT_NOTE}</div></td></tr>` : ''}
       ${o.items.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.name)}</td><td>${x.warranty ? x.warranty + ' 天' : '無'}</td><td class="num" style="text-align:right">NT$ ${money(x.amount)}</td></tr>`).join('')}
       ${!o.items.length && !o.inspect ? '<tr><td colspan="4">檢測後報價</td></tr>' : ''}
       <tr class="rc-total"><td colspan="3">${pick ? '實收金額' : (o.items.length || !o.inspect ? '報價合計' : '檢測費（確認維修報價則不收取）')}</td>
-        <td class="num" style="text-align:right">NT$ ${money(pick ? o.fee : (o.items.length || !o.inspect ? o.quote : o.inspectFee || 0))}${pick && o.payment ? '（' + esc(o.payment) + '）' : ''}</td></tr></tbody></table>
+        <td class="num" style="text-align:right">NT$ ${nt0(pick ? o.fee : (o.items.length || !o.inspect ? o.quote : o.inspectFee))}${pick && o.payment ? '（' + esc(o.payment) + '）' : ''}</td></tr></tbody></table>
     <ol class="terms-ol small">${REPAIR_TERMS.map(([h, b]) => `<li><b>${esc(h)}</b>　${esc(b)}</li>`).join('')}</ol>
     <p class="small">✓ 客人已確認故障描述、報價與上述維修條款（${esc(o.terms || '')}）</p>
     <div class="rc-sign ${pick ? '' : 'rc-sign-drop'}"><div><img data-photo="${esc(o.dropSign)}" alt="送修簽名"><span>送修簽名 ${esc(o.customer)}</span></div>
@@ -351,10 +352,10 @@ function rpPreview(o, kind) {
   document.body.appendChild(w);
   w.onclick = e => { if (e.target === w || e.target.dataset.close !== undefined) w.remove(); };
   const pr = $('[data-print]', w);
-  if (pr) pr.onclick = () => { document.body.classList.add('printing'); window.print(); setTimeout(() => document.body.classList.remove('printing'), 1500); };
+  if (pr) pr.onclick = () => printOnePage($('#report', w));
   pdfCacheClear(o.id); // 維修單內容常變動（進度、項目、取件），每次開都重新產生
   bindPdfButton($('[data-pdf]', w), 'repairPdf', { id: o.id, kind }, '📤 分享／列印／存 PDF');
-  loadPhotos(w);
+  loadPhotos(w).then(() => trimSignImgs(w));
 }
 
 /* ---------- 檢測後報價：填檢測結果與報價項目 → 報價待確認（可寄信給客人） ---------- */
@@ -369,7 +370,7 @@ function quoteDialog(o, ed, save) {
       <h3 style="margin:0 0 4px">🔍 檢測後報價</h3><p class="small muted" style="margin:0 0 12px;text-align:left">${esc(o.id)}・${esc(rpDev(o))}・故障：${esc(o.issue)}</p>
       <label class="field" style="text-align:left"><span>檢測結果 *</span><textarea class="input" id="qResult" rows="3" placeholder="例：主機板充電 IC 損壞，螢幕正常；電池健康度 72% 建議更換">${esc(result)}</textarea></label>
       <div class="field" style="text-align:left"><span>維修報價 *</span>${rpItemsEditor(items, 'q', priceListOf(o.category, o.model))}</div>
-      ${o.inspect ? `<p class="small" style="margin:0 0 8px;text-align:left;color:#8a5300">送修時選「檢測後另行報價」：客人同意維修就不收檢測費；不維修取回時收檢測費 NT$ ${money(o.inspectFee || 0)}</p>` : ''}
+      ${o.inspect ? `<p class="small" style="margin:0 0 8px;text-align:left;color:#8a5300">送修時選「檢測後另行報價」：客人同意維修就不收檢測費；不維修取回時收檢測費 NT$ ${money(String(o.inspectFee || 0))}</p>` : ''}
       ${o.email ? `<label class="check" style="text-align:left"><input type="checkbox" id="qMail" ${mail ? 'checked' : ''}> 寄檢測結果與報價給客人（${esc(o.email)}）</label>` : '<p class="small muted" style="margin:0 0 8px;text-align:left">客人沒有留信箱，請電話告知報價。</p>'}
       <p class="err" id="qErr" style="text-align:left"></p>
       <div class="ask-btns"><button type="button" class="btn btn-ghost" data-v="0">返回</button><button type="button" class="btn btn-dark" data-v="1">送出報價</button></div></div>`;
@@ -459,7 +460,7 @@ function repairDrawer(o) {
         ${o.photos.length ? `<div class="ph-grid" style="margin-top:10px">${o.photos.map(p => `<div class="ph"><img data-photo="${esc(p)}" alt="收件照片"></div>`).join('')}</div>` : ''}</div>
       ${rpProgressHTML(o, can)}
       <div class="card"><h3>維修項目與保固</h3>
-        ${o.inspect ? `<div class="rp-inspect-box" style="margin-bottom:10px"><b>檢測後另行報價</b>・檢測費 NT$ ${money(o.inspectFee || 0)}<div class="small" style="color:#8a5300">※ ${INSPECT_NOTE}</div></div>` : ''}
+        ${o.inspect ? `<div class="rp-inspect-box" style="margin-bottom:10px"><b>檢測後另行報價</b>・檢測費 NT$ ${money(String(o.inspectFee || 0))}<div class="small" style="color:#8a5300">※ ${INSPECT_NOTE}</div></div>` : ''}
         ${can && o.status !== '已取件' ? rpItemsEditor(ed.items, 'd', priceListOf(o.category, o.model)) : `${o.items.length ? `<table class="rep-price">${o.items.map(x => `<tr><td>${esc(x.name)}<div class="sub">${x.warranty ? '保固 ' + x.warranty + ' 天' : '無保固'}</div></td><td>NT$ ${money(x.amount)}</td></tr>`).join('')}<tr class="sub"><td>報價合計</td><td>NT$ ${money(o.quote)}</td></tr></table>` : '<p class="small muted">尚未填寫</p>'}`}</div>
       <div class="card"><h3>使用零件</h3>
         ${can && o.status !== '已取件' ? `<div data-parts>${ed.parts.map((p, j) => p.pid ? `<div class="rp-item rp-part rp-stock ${showCost() ? '' : 'no-cost'}"><div class="rp-pk"><b>📦 ${esc(p.name)}</b><div class="small muted"><span class="num">${esc(p.pid)}</span>${pData ? `・${esc(pData.repairWh)} 現有 ${pQty(p.pid, pData.repairWh)}` : ''}・扣庫存</div></div>
@@ -569,6 +570,7 @@ function repairDrawer(o) {
         if (!pkSign) return perr('請客人完成取件簽名');
         btn.disabled = true; btn.textContent = '處理中…';
         try {
+          pkSign = await trimSign(pkSign);
           const r = await api('repairPickup', { id: o.id, items: cleanItems(ed.items), fee: numv($('#pkFee', d).value), payment: $('input[name=pkpay]:checked', d)?.value || '', paid: $('input[name=pkpaid]:checked', d)?.value || '已付款', pickSign: pkSign });
           if (ed.parts.some(p => p.name.trim()) || ed.note !== (o.note || '')) await api('repairUpdate', { id: o.id, parts: rpPartsOut(ed.parts), note: ed.note });
           photoCache[r.repair.pickSign] = pkSign;

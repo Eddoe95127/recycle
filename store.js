@@ -1314,6 +1314,7 @@ function trimSign(url) {
     img.src = url;
   });
 }
+const trimSignImgs = w => $$('.rc-sign img', w).forEach(async img => { if (img.src) img.src = await trimSign(img.src); });
 async function showReceipt(o, kind) {
   const customer = kind === 'customer';
   const maskTail = (s, n) => s ? '*'.repeat(Math.max(0, s.length - n)) + s.slice(-n) : '';
@@ -1347,7 +1348,7 @@ async function showReceipt(o, kind) {
   if (pr) pr.onclick = () => printOnePage($('#report', w));
   // PDF：先在背景產生好（同一張單會記住，再開一次不用重做），按下去馬上分享
   bindPdfButton($('[data-pdf]', w), 'intakePdf', { id: o.id, kind: customer ? 'customer' : 'shop' }, '📄 PDF（列印／存檔／分享）');
-  loadPhotos(w).then(() => $$('.rc-sign img', w).forEach(async img => { if (img.src) img.src = await trimSign(img.src); })); // 舊單簽名四周空白很多，顯示時裁掉
+  loadPhotos(w).then(() => trimSignImgs(w)); // 舊單簽名四周空白很多，顯示時裁掉
 }
 
 /* ============================== 庫存 ============================== */
