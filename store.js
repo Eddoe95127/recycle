@@ -872,6 +872,7 @@ async function submitIntake(err) {
     const items = dr.items.map(({ _m, _est, _estSel, _open, ...it }) => ({ ...it, deductions: (it.deductions || []).map(({ _other, _auto, ...d }) => d) }));
     for (const it of items) it.photos = await stagedList(it.photos); // 已在背景上傳的照片只送代號
     const ids = dr.trade ? [] : [dr.idPhotos[0], dr.idPhotos[1]].filter(Boolean);
+    dr.sellerSign = await trimSign(dr.sellerSign); if (dr.staffSign) dr.staffSign = await trimSign(dr.staffSign);
     const r = await api('intakeCreate', { ...dr, items, idPhotos: await stagedList(ids), account: dr.account.replace(/[\s-]/g, '') });
     drDone = r.intake;
     drDone._local = { items: dr.items.map(it => it.photos), ids, sellerSign: dr.sellerSign, staffSign: dr.staffSign };
@@ -1278,6 +1279,41 @@ function bindPdfButton(pb, action, params, readyLabel) {
   };
   load();
 }
+/** 列印成一頁 A4：內容太長就等比縮小（最多縮到 65%，再長才分頁） */
+function printOnePage(el) {
+  const W = 733, H = 1050, old = el.getAttribute('style') || ''; // A4 扣掉四周 8mm，換算成螢幕像素
+  const css = document.createElement('style'); css.textContent = '@page{size:A4;margin:8mm}'; document.head.appendChild(css);
+  document.body.classList.add('printing', 'print-fit');
+  el.style.boxSizing = 'border-box'; el.style.padding = '0'; el.style.maxWidth = 'none';
+  let k;
+  for (k of [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65]) { el.style.width = (W / k) + 'px'; if (el.scrollHeight * k <= H) break; }
+  el.style.zoom = k;
+  window.print();
+  setTimeout(() => { document.body.classList.remove('printing', 'print-fit'); css.remove(); el.setAttribute('style', old); }, 1500);
+}
+/** 簽名圖裁掉四周空白（平板簽名區很大，不裁的話印在單子上字會很小） */
+function trimSign(url) {
+  return new Promise(res => {
+    if (!url) return res(url);
+    const img = new Image();
+    img.onerror = () => res(url);
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'), w = c.width = img.width, h = c.height = img.height, g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, w, h).data;
+        let x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < 0) return res(url);
+        const p = Math.round(w / 60) + 6; x0 = Math.max(0, x0 - p); y0 = Math.max(0, y0 - p); x1 = Math.min(w, x1 + p); y1 = Math.min(h, y1 + p);
+        const o = document.createElement('canvas'); o.width = x1 - x0; o.height = y1 - y0;
+        o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+        res(o.toDataURL('image/png'));
+      } catch (e) { res(url); }
+    };
+    img.src = url;
+  });
+}
 async function showReceipt(o, kind) {
   const customer = kind === 'customer';
   const maskTail = (s, n) => s ? '*'.repeat(Math.max(0, s.length - n)) + s.slice(-n) : '';
@@ -1308,14 +1344,10 @@ async function showReceipt(o, kind) {
   w.onclick = e => { if (e.target === w || e.target.dataset.close !== undefined) w.remove(); };
   // 列印：直接在點擊當下呼叫（iPad 需要），不用等照片
   const pr = $('[data-print]', w);
-  if (pr) pr.onclick = () => {
-    document.body.classList.add('printing');
-    window.print();
-    setTimeout(() => document.body.classList.remove('printing'), 1500);
-  };
+  if (pr) pr.onclick = () => printOnePage($('#report', w));
   // PDF：先在背景產生好（同一張單會記住，再開一次不用重做），按下去馬上分享
   bindPdfButton($('[data-pdf]', w), 'intakePdf', { id: o.id, kind: customer ? 'customer' : 'shop' }, '📄 PDF（列印／存檔／分享）');
-  loadPhotos(w);
+  loadPhotos(w).then(() => $$('.rc-sign img', w).forEach(async img => { if (img.src) img.src = await trimSign(img.src); })); // 舊單簽名四周空白很多，顯示時裁掉
 }
 
 /* ============================== 庫存 ============================== */

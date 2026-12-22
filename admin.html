@@ -504,6 +504,8 @@
   .card .terms-ol li b { display: block; font-size: 15px; margin-bottom: 2px; }
   @media (max-width: 600px) { .card .notice-kv { grid-template-columns: 1fr; } .card .notice-kv dt { border-top: 1px solid var(--line-2); } .card .notice-kv dd { border-top: 0; } }
   .receipt { background: #fff; color: #111; padding: 28px; border-radius: 12px; font-size: 14px; }
+  .lightbox .receipt p { color: #111; font-size: 13px; margin: 0 0 8px; } .lightbox .receipt p.muted { color: #6e6e73; } .lightbox .rc-sign img { border-radius: 0; }
+  .receipt .rep-price td { border: 0; padding: 3px 2px; } .receipt .rep-price .sub td { border-top: 1px solid #d0d4dc; }
   .receipt h2 { margin: 2px 0 0; font-size: 22px; }
   .rc-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 12px; }
   .receipt table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
@@ -520,7 +522,10 @@
   .rc-sign img { width: 100%; max-width: 260px; aspect-ratio: 600/220; object-fit: contain; border-bottom: 1px solid #111; display: block; }
   .rc-sign span { font-size: 13px; color: #555; }
   @media (max-width: 600px) { .in-steps div { font-size: 12px; padding: 8px; } .receipt { padding: 14px; } }
-  @media print { .lightbox.prev { position: static; background: none; padding: 0; } .receipt { padding: 0; } }
+  @media print { .lightbox.prev { position: static; background: none; padding: 0; } .receipt { padding: 0; }
+    html:has(body.print-fit) { background: #fff; } body.print-fit { padding: 0; margin: 0; min-height: 0; background: #fff; } body.print-fit > *:not(.prev) { display: none !important; }
+    body.print-fit .prev, body.print-fit .prev-box { display: block; position: static; max-height: none; height: auto; overflow: visible; padding: 0; margin: 0; max-width: none; }
+    body.printing.print-fit #report { position: static; border-radius: 0; } }
   /* 門市工作台（admin.html?shop=1）：字大、按鈕大，適合平板在客人面前操作 */
   body.shop { font-size: 16px; }
   body.shop .input { font-size: 17px; min-height: 48px; }
@@ -607,7 +612,7 @@
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
 <script src="shared.js?v=20261222a"></script>
-<script src="store.js?v=20261222a"></script>
+<script src="store.js?v=20261222b"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
