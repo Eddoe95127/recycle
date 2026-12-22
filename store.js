@@ -518,6 +518,38 @@ const newItem = () => ({ category: '手機', cond: IN_USED, model: '', capacity:
 /** 收購金額 = 基本收購價 − 扣減 */
 const itemPrice = it => Math.max(0, numv(it.base) - (it.deductions || []).reduce((s, d) => s + numv(d.amount), 0));
 
+/* ---------- 檢測說明的預選句子：按一下帶入、再按一下移除，也可以自己改字（客人會看到這些文字） ---------- */
+const REPORT_PRESETS = [ // 宅配檢測報告「給客戶的檢測說明」
+  ['整體', [['功能正常・近全新', '整體功能正常，外觀近全新。'], ['功能正常・輕微痕跡', '整體功能正常，外觀有輕微使用痕跡。'], ['功能正常・明顯刮傷', '整體功能正常，外觀有明顯刮傷。'], ['與預約相符', '實機狀況與預約時填寫的內容相符。'], ['與預約不同', '實機狀況與預約時填寫的內容不同，報價依實機檢測結果調整。']]],
+  ['外觀', [['螢幕刮傷', '螢幕有刮傷。'], ['螢幕破裂', '螢幕玻璃破裂。'], ['邊框掉漆', '邊框有刮傷、掉漆。'], ['機身凹傷', '機身有碰撞凹傷。'], ['背蓋破裂', '背蓋玻璃破裂。']]],
+  ['電池', [['電池正常', '電池健康度正常。'], ['電池偏低', '電池健康度低於估價標準。'], ['需送修', '電池顯示需要維修，建議更換。']]],
+  ['功能', [['顯示異常', '螢幕顯示異常（亮點、烙印或色偏）。'], ['觸控異常', '螢幕觸控異常。'], ['Face ID 失效', 'Face ID／Touch ID 無法使用。'], ['相機異常', '相機功能異常。'], ['喇叭／麥克風', '喇叭或麥克風異常。'], ['充電異常', '充電／連接埠異常。'], ['進水痕跡', '機內有進水痕跡。'], ['無法開機', '裝置無法開機，其他功能無法檢測。']]],
+  ['其他', [['非原廠螢幕', '螢幕為非原廠零件。'], ['非原廠電池', '電池為非原廠零件。'], ['維修過', '裝置有拆修紀錄。'], ['帳號未登出', '裝置尚未登出 Apple 帳號，請先關閉「尋找」功能。'], ['缺配件', '配件不齊全。']]],
+];
+const QUOTE_PRESETS = [ // 維修「檢測後報價」的檢測結果
+  ['檢測發現', [['螢幕損壞', '螢幕總成損壞，需更換螢幕。'], ['觸控失效', '螢幕觸控失效，需更換螢幕。'], ['電池老化', '電池老化，建議更換電池。'], ['電池膨脹', '電池已膨脹，請勿繼續充電使用，需更換電池。'], ['充電孔損壞', '充電孔損壞，需更換充電排線。'], ['鏡頭損壞', '鏡頭損壞，需更換鏡頭。'], ['喇叭／聽筒', '喇叭或聽筒異常，需更換零件。'], ['麥克風異常', '麥克風異常，需更換零件。'], ['背蓋破裂', '背蓋玻璃破裂，需更換背蓋。'], ['Face ID 異常', 'Face ID／Touch ID 功能異常。']]],
+  ['主機板', [['充電 IC', '主機板充電 IC 損壞，需進行主機板維修。'], ['主機板短路', '主機板短路，需進行主機板維修。'], ['進水氧化', '機內有進水痕跡，零件已氧化。']]],
+  ['補充說明', [['其他正常', '其他功能檢測正常。'], ['先備份', '維修前請先備份資料。'], ['資料風險', '維修過程可能造成資料遺失，無法保證資料保留。'], ['未知零件', '更換零件後，系統可能顯示「未知零件」訊息，屬正常現象。'], ['進水風險', '進水機維修後，仍可能陸續出現其他故障。'], ['需調貨', '所需零件需要調貨，到貨後會再通知您。']]],
+];
+/** 放在 [data-presets] 裡、同一區要有一個 textarea */
+const presetHTML = (groups, text) => groups.map(([g, list]) => `<div class="ps-row"><b>${esc(g)}</b><div class="chips small-chips">${list.map(([l, t]) => `<button type="button" class="chip-btn${String(text || '').includes(t) ? ' on' : ''}" data-ps="${esc(t)}" title="${esc(t)}">${esc(l)}</button>`).join('')}</div></div>`).join('');
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-ps]'); if (!b) return;
+  const ta = $('textarea', b.closest('[data-presets]')), t = b.dataset.ps, cur = ta.value;
+  let v;
+  if (cur.includes(t)) v = cur.replace(t, '').replace(/\n{2,}/g, '\n').replace(/^\n+/, '');
+  else {
+    const head = cur.replace(/[ \t]+$/, '');
+    v = head + (head && !/[。！？；，、：\n.!?]$/.test(head) ? '。' : '') + t;
+    if (ta.maxLength > 0 && v.length > ta.maxLength) return toast(`最多 ${ta.maxLength} 個字，請先刪掉一些內容`);
+  }
+  ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true }));
+});
+document.addEventListener('input', e => { // 自己改字時，按鈕的選取狀態跟著更新
+  const box = e.target.matches && e.target.matches('[data-presets] textarea') && e.target.closest('[data-presets]');
+  if (box) $$('[data-ps]', box).forEach(b => b.classList.toggle('on', e.target.value.includes(b.dataset.ps)));
+});
+
 /** 表單裡的「檢測評估」區塊（同宅配檢測報告） */
 function evalBlock(it, i) {
   const bad = it.checks.filter(c => c.r === 'bad').length, na = it.checks.filter(c => c.r === 'na').length;

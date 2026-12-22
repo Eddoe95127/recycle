@@ -368,7 +368,8 @@ function quoteDialog(o, ed, save) {
     const keep = $('.ask-box', w)?.scrollTop || 0;
     w.innerHTML = `<div class="ask-box quote-box" role="dialog" aria-modal="true">
       <h3 style="margin:0 0 4px">🔍 檢測後報價</h3><p class="small muted" style="margin:0 0 12px;text-align:left">${esc(o.id)}・${esc(rpDev(o))}・故障：${esc(o.issue)}</p>
-      <label class="field" style="text-align:left"><span>檢測結果 *</span><textarea class="input" id="qResult" rows="3" placeholder="例：主機板充電 IC 損壞，螢幕正常；電池健康度 72% 建議更換">${esc(result)}</textarea></label>
+      <div class="field" data-presets style="text-align:left"><span>檢測結果 * <small class="muted" style="font-weight:400">按一下帶入，再按一下移除；也可以自己改</small></span>${presetHTML(QUOTE_PRESETS, result)}
+        <textarea class="input" id="qResult" rows="4" maxlength="600" aria-label="檢測結果" placeholder="例：主機板充電 IC 損壞，螢幕正常；電池健康度 72% 建議更換">${esc(result)}</textarea></div>
       <div class="field" style="text-align:left"><span>維修報價 *</span>${rpItemsEditor(items, 'q', priceListOf(o.category, o.model))}</div>
       ${o.inspect ? `<p class="small" style="margin:0 0 8px;text-align:left;color:#8a5300">送修時選「檢測後另行報價」：客人同意維修就不收檢測費；不維修取回時收檢測費 NT$ ${money(String(o.inspectFee || 0))}</p>` : ''}
       ${o.email ? `<label class="check" style="text-align:left"><input type="checkbox" id="qMail" ${mail ? 'checked' : ''}> 寄檢測結果與報價給客人（${esc(o.email)}）</label>` : '<p class="small muted" style="margin:0 0 8px;text-align:left">客人沒有留信箱，請電話告知報價。</p>'}
