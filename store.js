@@ -17,7 +17,15 @@ const IN_NETS = [['Wi-Fi', 'Wi-Fi'], ['LTE', 'LTE（行動網路）']];
 const splitNet = c => { const m = (c || '').match(/\s*\b(Wi-Fi|LTE)$/); return { gb: m ? c.slice(0, m.index) : (c || ''), net: m ? m[1] : '' }; };
 const joinNet = (gb, net) => [gb, net].filter(Boolean).join(' ');
 const IN_COLORS = ['黑色', '白色', '銀色', '灰色', '金色', '藍色', '綠色', '粉紅色', '紫色', '紅色', '原色鈦金屬', '沙漠色鈦金屬'];
-const IN_NOTES = ['螢幕刮傷', '螢幕破裂', '邊框刮傷', '邊框凹傷', '背蓋破裂', '電池需更換', '無法充電', '無法開機', '相機異常', 'Face ID 異常', '附原盒', '附充電線'];
+const IN_NOTES = [ // 門市收購「狀況／配件」的預選：會印在收購單的狀況欄、帶進庫存備註，用短詞、不要含「、」
+  ['整體', ['功能正常', '外觀近全新', '輕微使用痕跡', '明顯刮傷']],
+  ['外觀', ['螢幕刮傷', '螢幕破裂', '邊框刮傷', '邊框凹傷', '背蓋刮傷', '背蓋破裂', '鏡頭玻璃破裂']],
+  ['電池', ['電池正常', '電池需更換', '電池膨脹']],
+  ['功能', ['螢幕顯示異常', '觸控異常', 'Face ID 異常', '相機異常', '喇叭異常', '麥克風異常', '按鍵異常', '無法充電', '訊號異常', '進水痕跡', '無法開機']],
+  ['維修', ['非原廠螢幕', '非原廠電池', '維修過']],
+  ['配件', ['附原盒', '附充電線', '附充電器', '無配件']],
+];
+const noteList = v => String(v || '').split('、').map(x => x.trim()).filter(Boolean);
 const IN_BANKS = ['004 臺灣銀行', '005 臺灣土地銀行', '006 合作金庫', '007 第一銀行', '008 華南銀行', '009 彰化銀行', '012 台北富邦', '013 國泰世華',
   '017 兆豐銀行', '700 中華郵政', '803 聯邦銀行', '805 遠東銀行', '806 元大銀行', '807 永豐銀行', '808 玉山銀行', '809 凱基銀行', '812 台新銀行',
   '822 中國信託', '823 將來銀行', '824 LINE Bank'];
@@ -715,9 +723,9 @@ function stepItems() {
       <div class="field"><span style="display:flex;justify-content:space-between;align-items:center">IMEI／序號
         <button type="button" class="link" style="font-size:15px;padding:6px 0" data-scan>📷 掃描自動辨識</button></span>
         <input class="input num" data-f="serial" value="${esc(it.serial)}" autocomplete="off" spellcheck="false" aria-label="IMEI／序號"></div>
-      <div class="field"><span>狀況／配件</span>
-        <div class="chips small-chips">${IN_NOTES.map(n => `<button type="button" class="chip-btn" data-note="${esc(n)}">${esc(n)}</button>`).join('')}</div>
-        <textarea class="input" data-f="notes" style="margin-top:8px" placeholder="可自行補充">${esc(it.notes)}</textarea></div>
+      <div class="field"><span>檢測說明／狀況、配件 <small class="muted" style="font-weight:400">按一下帶入，再按一下移除；也可以自己改</small></span>
+        ${IN_NOTES.map(([g, list]) => `<div class="ps-row"><b>${g}</b><div class="chips small-chips">${list.map(n => `<button type="button" class="chip-btn${noteList(it.notes).includes(n) ? ' on' : ''}" data-note="${esc(n)}">${esc(n)}</button>`).join('')}</div></div>`).join('')}
+        <textarea class="input" data-f="notes" maxlength="400" aria-label="檢測說明／狀況、配件" placeholder="可自行補充">${esc(it.notes)}</textarea></div>
       ${evalBlock(it, i)}
       <div class="field" data-phf><span>${isNewItem(it) ? '外盒照片 *（拍外盒、封膜，最多 8 張）' : '外觀照片 *（最多 8 張）'}</span>
         <div class="ph-grid">${it.photos.map((p, j) => `<div class="ph"><img src="${p}" alt="商品照片"><button class="ph-del" data-delph="${j}" aria-label="刪除">✕</button></div>`).join('')}
@@ -835,7 +843,13 @@ function bindForm() {
       drawForm();
     });
     $$('[data-cat]', card).forEach(r => r.onchange = () => { it.category = r.value; it.model = ''; it.capacity = ''; it._m = {}; drawForm(); });
-    $$('[data-note]', card).forEach(b => b.onclick = () => { if (!it.notes.includes(b.dataset.note)) it.notes = (it.notes ? it.notes + '、' : '') + b.dataset.note; $('[data-f=notes]', card).value = it.notes; });
+    const noteIn = $('[data-f=notes]', card), noteOn = () => $$('[data-note]', card).forEach(b => b.classList.toggle('on', noteList(noteIn.value).includes(b.dataset.note)));
+    $$('[data-note]', card).forEach(b => b.onclick = () => {
+      const n = b.dataset.note, cur = noteList(noteIn.value), next = (cur.includes(n) ? cur.filter(x => x !== n) : [...cur, n]).join('、');
+      if (next.length > 400) return toast('最多 400 個字，請先刪掉一些內容');
+      noteIn.value = next; noteIn.dispatchEvent(new Event('input', { bubbles: true })); // 走原本的輸入流程（存草稿）
+    });
+    noteIn.addEventListener('input', noteOn);
     $$('[data-delph]', card).forEach(b => b.onclick = () => { it.photos.splice(+b.dataset.delph, 1); drawForm(); });
     $$('[data-photo-add]', card).forEach(inp => inp.onchange = async () => {
       const files = [...inp.files].slice(0, 8 - it.photos.length);
