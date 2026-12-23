@@ -621,7 +621,7 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261223a"></script>
+<script src="shared.js?v=20261223b"></script>
 <script src="store.js?v=20261222f"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
@@ -629,7 +629,7 @@
 <script src="hr.js?v=20261207d"></script>
 <script src="repair.js?v=20261222c"></script>
 <script src="weborder.js?v=20261220a"></script>
-<script src="parts.js?v=20261223d"></script>
+<script src="parts.js?v=20261223g"></script>
 <script src="pos.js?v=20261222a"></script>
 <script>
 const app = $('#app');
@@ -873,7 +873,7 @@ function route() {
 function stockKinds(shop) {
   return [
     ['dev', '📱', '手機・平板・電腦', '收購來的機器：在庫、整理中、售出', [canStoreView() && ['stock', '機器庫存'], canStoreView() && ['stock/price', '建議售價'], !shop && !P('edit_prices') && P('edit_stock') && ['prices', '建議售價表']]],
-    ['part', '🔩', '維修零件', '螢幕、電池、尾插等維修用料', [canPartsView() && ['parts', '零件庫存'], canPartsView() && ['parts/low', '低於安全存量'], (shop ? P('edit_parts') : canPartsView()) && ['parts/docs', '進貨／調撥／盤點'], !shop && (P('edit_parts') || P('view_cost')) && ['parts/pay', '應收／應付'], !shop && (P('edit_parts') || P('edit_payment') || P('view_cost')) && ['parts/party', '客戶／廠商'], !shop && canPartsView() && ['parts/items', '零件主檔'], !shop && canPartsView() && ['parts/moves', '異動明細']]],
+    ['part', '🔩', '維修零件', '螢幕、電池、尾插等維修用料', [canPartsView() && ['parts', '零件庫存'], canPartsView() && ['parts/low', '低於安全存量'], (shop ? P('edit_parts') : canPartsView()) && ['parts/docs', '訂購／進貨／出貨／調撥'], !shop && (P('edit_parts') || P('view_cost')) && ['parts/pay', '應收／應付'], !shop && (P('edit_parts') || P('edit_payment') || P('view_cost')) && ['parts/party', '客戶／廠商'], !shop && canPartsView() && ['parts/items', '零件主檔'], !shop && canPartsView() && ['parts/moves', '異動明細']]],
   ].map(x => [x[0], x[1], x[2], x[3], x[4].filter(Boolean)]).filter(x => x[4].length);
 }
 function subNavHTML(cur, group) {

@@ -4,8 +4,8 @@
  * 權限：看＝edit_parts、repair、view_cost 任一；新增修改＝edit_parts；成本＝view_cost（門市工作台不顯示成本）
  * 維修單選主檔零件時扣「永和門市」庫存（後端比對差額，不會重複扣） */
 let pData = null, pQuery = '', pCat = '', pWh = '', pShowOff = false, pDocType = '', pDocQuery = '', pMoveQ = { pid: '', wh: '', kind: '', from: '', to: '' }, pMoves = null;
-const PDOC_COLOR = { '進貨': '#34C759', '出貨': '#FF2D55', '調撥': '#0A84FF', '調整': '#FF9500', '盤點': '#5E5CE6' };
-const PDOC_STATUS_COLOR = { '已入庫': '#34C759', '已出貨': '#34C759', '在途': '#FF9500', '已驗收': '#34C759', '已完成': '#34C759', '已作廢': '#AEAEB2' };
+const PDOC_COLOR = { '訂購': '#AF52DE', '進貨': '#34C759', '出貨': '#FF2D55', '調撥': '#0A84FF', '調整': '#FF9500', '盤點': '#5E5CE6' };
+const PDOC_STATUS_COLOR = { '訂購中': '#FF9500', '已到貨': '#0A84FF', '已取消': '#AEAEB2', '已入庫': '#34C759', '已出貨': '#34C759', '在途': '#FF9500', '已驗收': '#34C759', '已完成': '#34C759', '已作廢': '#AEAEB2' };
 const PMOVE_KINDS = ['進貨', '出貨', '調撥出', '調撥入', '調整', '盤點', '維修', 'POS銷售', 'POS退貨', 'POS作廢', '作廢'];
 const isPartsRoute = page => page === 'parts' || String(page).startsWith('parts/');
 const canPartsView = () => ['edit_parts', 'repair', 'view_cost'].some(P);
@@ -235,21 +235,22 @@ function partForm(p, isNew) {
 }
 
 /* ---------- 單據：進貨／調撥／調整／盤點 ---------- */
-const pDocMoney = o => o.type === '出貨' || (o.type === '進貨' && pCost());
+const pIsSell = t => t === '出貨' || t === '訂購', pOrderOpen = o => o.type === '訂購' && ['訂購中', '已到貨'].includes(o.status);
+const pDocMoney = o => pIsSell(o.type) || (o.type === '進貨' && pCost());
 function pDocWhText(o) { return o.type === '調撥' ? `${o.from} → ${o.wh}` : o.wh; }
 function partsDocsPage() {
-  const types = ['進貨', '出貨', '調撥', '調整', '盤點'], nTr = pData.docs.filter(o => o.type === '調撥' && o.status === '在途').length;
+  const types = ['訂購', '進貨', '出貨', '調撥', '調整', '盤點'], nSo = pData.docs.filter(pOrderOpen).length, nTr = pData.docs.filter(o => o.type === '調撥' && o.status === '在途').length;
   app.innerHTML = `${pagesNav('parts/docs')}
     ${P('edit_parts') ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">${types.map(t => `<button class="btn btn-dark btn-sm" data-pnew="${t}" style="background:${PDOC_COLOR[t]};border-color:${PDOC_COLOR[t]}">＋ ${t}單</button>`).join('')}</div>` : ''}
     <div class="toolbar" style="margin-top:14px"><input class="input" id="pdq" placeholder="搜尋 單號／廠商／客戶／零件" value="${esc(pDocQuery)}">
-      <div class="tabs"><button data-pdt="" class="${!pDocType ? 'on' : ''}">全部</button>${nTr ? `<button data-pdt="在途" class="${pDocType === '在途' ? 'on' : ''}">在途待驗收<i>${nTr}</i></button>` : ''}${types.map(t => `<button data-pdt="${t}" class="${pDocType === t ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+      <div class="tabs"><button data-pdt="" class="${!pDocType ? 'on' : ''}">全部</button>${nTr ? `<button data-pdt="在途" class="${pDocType === '在途' ? 'on' : ''}">在途待驗收<i>${nTr}</i></button>` : ''}${types.map(t => `<button data-pdt="${t}" class="${pDocType === t ? 'on' : ''}">${t}${t === '訂購' && nSo ? `<i>${nSo}</i>` : ''}</button>`).join('')}</div></div>
     <div id="pdtbl"></div>`;
   const draw = () => {
     const q = pDocQuery.trim();
     const list = pData.docs.filter(o => (!pDocType || (pDocType === '在途' ? o.type === '調撥' && o.status === '在途' : o.type === pDocType)) && (!q || qHit([o.id, o.supplier, o.customer, o.note, o.items.map(it => it.pid + ' ' + it.name).join(' ')].join(' '), q)));
     if (!list.length) { $('#pdtbl').innerHTML = `<div class="card empty">${pData.docs.length ? '沒有符合的單據' : '還沒有單據'}</div>`; return; }
     $('#pdtbl').innerHTML = `<table class="table"><thead><tr><th>單號</th><th>類別</th><th>倉庫</th><th>品項</th><th class="num">合計</th><th>狀態</th></tr></thead><tbody>
-      ${list.map(o => `<tr data-pdoc="${esc(o.id)}"><td><b class="num">${esc(o.id)}</b><div class="sub">${esc(o.date)}・${esc(o.by)}</div></td><td>${pBadge(o.type, PDOC_COLOR[o.type])}</td>
+      ${list.map(o => `<tr data-pdoc="${esc(o.id)}"><td><b class="num">${esc(o.id)}</b><div class="sub">${esc(o.date)}・${esc(o.by)}</div>${pOrderOpen(o) && o.due ? `<div class="sub"${o.status === '訂購中' && o.due < localDay() ? ' style="color:#e5484d"' : ''}>預計到貨 ${esc(o.due)}</div>` : ''}</td><td>${pBadge(o.type, PDOC_COLOR[o.type])}</td>
         <td>${esc(pDocWhText(o))}${o.supplier || o.customer ? `<div class="sub">${esc(o.customer ? '客戶：' + o.customer : o.supplier)}</div>` : ''}</td>
         <td>${esc((o.items[0] || {}).name || '')}${o.items.length > 1 ? ` <span class="sub">等 ${o.items.length} 項</span>` : ''}${o.photoCount ? ` <span class="sub" title="單據照片">📷 ${o.photoCount}</span>` : ''}</td>
         <td class="num">${pDocMoney(o) ? '$' + money(o.total) : '<span class="sub">—</span>'}</td><td>${pBadge(o.status, PDOC_STATUS_COLOR[o.status])} ${pPayBadge(o)}</td></tr>`).join('')}</tbody></table>
@@ -264,21 +265,22 @@ function partsDocsPage() {
 function pDocDrawer(id) {
   const o = pData.docs.find(x => x.id === id); if (!o) return;
   const d = $('#drawer'); d.classList.add('wide');
-  const head = o.type === '盤點' ? '<th class="num">帳面</th><th class="num">實盤</th><th class="num">差異</th>' : `<th class="num">數量</th>${pDocMoney(o) ? `<th class="num">${o.type === '出貨' ? '售價' : '單價'}</th><th class="num">小計</th>` : ''}${o.type === '調整' ? '<th>原因</th>' : ''}`;
+  const head = o.type === '盤點' ? '<th class="num">帳面</th><th class="num">實盤</th><th class="num">差異</th>' : `<th class="num">數量</th>${pDocMoney(o) ? `<th class="num">${pIsSell(o.type) ? '售價' : '單價'}</th><th class="num">小計</th>` : ''}${o.type === '調整' ? '<th>原因</th>' : ''}`;
   d.innerHTML = `<div class="d-head"><b class="num">${esc(o.id)}</b>${pBadge(o.type, PDOC_COLOR[o.type])}${pBadge(o.status, PDOC_STATUS_COLOR[o.status])}<button class="d-close" aria-label="關閉">✕</button></div>
     <div class="d-body">
       <div class="card" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-dark btn-sm" id="pdprint">🖨 列印${esc(o.type)}單</button></div>
       <div class="card"><dl class="kv"><dt>單據日期</dt><dd>${esc(o.date)}</dd><dt>${o.type === '調撥' ? '撥出 → 撥入' : '倉庫'}</dt><dd>${esc(pDocWhText(o))}</dd>
         ${o.supplier ? `<dt>廠商</dt><dd>${esc(o.supplier)}</dd>` : ''}${o.customer ? `<dt>客戶</dt><dd>${esc(o.customer)}${o.phone ? `<div class="small num">${esc(o.phone)}</div>` : ''}${o.address ? `<div class="small">${esc(o.address)}</div>` : ''}</dd>` : ''}<dt>建立</dt><dd>${esc(o.createdAt)}・${esc(o.by)}</dd>
+        ${o.type === '訂購' ? `<dt>預計到貨</dt><dd>${esc(o.due || '未定')}</dd>` : ''}${o.ref ? `<dt>${o.type === '訂購' ? '出貨單' : '訂購單'}</dt><dd><a href="javascript:void 0" class="num" data-pdref="${esc(o.ref)}">${esc(o.ref)} ›</a></dd>` : ''}
         ${o.recvAt ? `<dt>驗收</dt><dd>${esc(o.recvAt)}・${esc(o.recvBy)}</dd>` : ''}${o.note ? `<dt>備註</dt><dd>${esc(o.note)}</dd>` : ''}
-        ${o.voidAt ? `<dt>作廢</dt><dd>${esc(o.voidAt)}・${esc(o.voidBy)}<div class="small muted">原因：${esc(o.voidReason)}</div></dd>` : ''}</dl></div>
+        ${o.voidAt ? `<dt>${o.type === '訂購' ? '取消' : '作廢'}</dt><dd>${esc(o.voidAt)}・${esc(o.voidBy)}<div class="small muted">原因：${esc(o.voidReason)}</div></dd>` : ''}</dl></div>
       <div class="card"><h3>品項（${o.items.length}）</h3><table class="table" style="box-shadow:none;margin:0"><thead><tr><th>零件</th>${head}</tr></thead><tbody>
-        ${o.items.map(it => `<tr><td><b class="num">${esc(it.pid)}</b><div class="sub">${esc(it.name)}</div></td>${o.type === '盤點' ? `<td class="num">${it.sys}</td><td class="num">${it.counted}</td><td class="num" style="color:${it.diff < 0 ? '#e5484d' : it.diff > 0 ? '#1a7f37' : ''}">${pSigned(it.diff)}</td>`
+        ${o.items.map(it => `<tr><td>${it.pid ? `<b class="num">${esc(it.pid)}</b><div class="sub">${esc(it.name)}</div>` : `<b>${esc(it.name)}</b><div class="sub">未建檔商品</div>`}</td>${o.type === '盤點' ? `<td class="num">${it.sys}</td><td class="num">${it.counted}</td><td class="num" style="color:${it.diff < 0 ? '#e5484d' : it.diff > 0 ? '#1a7f37' : ''}">${pSigned(it.diff)}</td>`
           : `<td class="num">${o.type === '調整' ? pSigned(it.qty) : it.qty} <span class="sub">${esc(it.unit || '')}</span></td>${pDocMoney(o) ? `<td class="num">$${money(it.price)}</td><td class="num">$${money(it.price * it.qty)}</td>` : ''}${o.type === '調整' ? `<td>${esc(it.reason || '')}</td>` : ''}`}</tr>`).join('')}
         ${pDocMoney(o) ? `<tr><td colspan="3"><b>合計</b></td><td class="num"><b>$${money(o.total)}</b></td></tr>` : ''}</tbody></table></div>
-      ${pDocPayCard(o)}
+      ${pDocPayCard(o)}${o.type === '訂購' ? pOrderCard(o) : ''}
       ${PDOC_AR[o.type] ? '<div class="card" id="pdPhotos"></div>' : ''}
-      ${P('edit_parts') && o.status !== '已作廢' ? `<div class="card">
+      ${P('edit_parts') && o.status !== '已作廢' && o.type !== '訂購' ? `<div class="card">
         ${o.type === '調撥' && o.status === '在途' ? `<p class="small muted" style="margin:0 0 8px">${esc(o.wh)} 收到貨、點清數量後按驗收，數量才會進 ${esc(o.wh)} 的庫存。</p><button class="btn btn-dark btn-block" id="pdrecv">✅ 驗收入庫（${esc(o.wh)}）</button>` : ''}
         <button class="btn btn-ghost btn-block" id="pdvoid" style="margin-top:8px;color:#e5484d;border-color:#f3c2c2">作廢這張單據</button>
         <p class="small muted" style="margin:6px 0 0">作廢會把這張單據造成的庫存變動全部退回（${o.type === '調撥' ? (o.status === '在途' ? '撥出倉加回' : '撥出倉加回、撥入倉扣回') : '反向異動'}），單據保留並標示已作廢。</p></div>` : ''}
@@ -290,6 +292,8 @@ function pDocDrawer(id) {
     catch (x) { if (x.auth) return start(); toast(x.message); }
   };
   $('#pdprint', d).onclick = () => pPrintDoc(o);
+  $$('[data-pdref]', d).forEach(a => a.onclick = e => { e.preventDefault(); if (pData.docs.some(x => x.id === a.dataset.pdref)) pDocDrawer(a.dataset.pdref); else toast('這張單據比較舊，沒有載入'); });
+  if (o.type === '訂購') pOrderBind(d, o);
   if ($('#pdPhotos', d)) pDocPhotoCard($('#pdPhotos', d), o);
   if ($('#pdPay', d)) $('#pdPay', d).onclick = () => pPayDrawer(PDOC_AR[o.type], pPartyKey(o), o.id);
   $$('[data-payvoid]', d).forEach(b => b.onclick = () => pPayVoid(b.dataset.payvoid, () => pDocDrawer(o.id)));
@@ -306,53 +310,66 @@ function pDocDrawer(id) {
 /** 建立單據的表單 */
 function pDocForm(type, pre = {}) {
   if (!P('edit_parts')) return;
+  const sell = pIsSell(type), ord = type === '訂購', edit = pre.order; // edit：修改已建立的訂購單
   const whs = pWhs();
-  const st = { date: localDay(), wh: pre.wh || (type === '調撥' ? whs[1] : whs[0]) || '', from: pre.from || whs[0], supplier: pre.supplier || '', customer: '', payNow: '', photos: [], phone: '', address: '', note: '', items: (pre.items || []).map(x => ({ ...x })) };
+  const st = { date: localDay(), wh: pre.wh || (type === '調撥' ? whs[1] : whs[0]) || '', from: pre.from || whs[0], supplier: pre.supplier || '', customer: '', payNow: '', photos: [], phone: '', address: '', note: '', items: (pre.items || []).map(x => ({ ...x })), due: '', deposit: '', depPay: '現金' };
+  if (edit) Object.assign(st, { date: edit.date, wh: edit.wh, customer: edit.customer, phone: edit.phone, address: edit.address, note: edit.note, due: edit.due, deposit: edit.deposit || '', depPay: edit.depPay || '現金', items: edit.items.map(x => ({ ...x })) });
   const reqId = 'pd' + Date.now() + Math.random().toString(36).slice(2, 8);
   const d = $('#drawer'); d.classList.add('wide');
   const sups = pPartyNames('廠商');
+  st.supNew = !!st.supplier && !sups.some(c => pNorm(c) === pNorm(st.supplier)); // 不在清單裡的名稱：直接顯示輸入框
+  const sum = () => type === '進貨' || sell ? st.items.reduce((t, it) => t + numv(it.qty) * numv(it.price), 0) : 0;
+  const lineP = it => pPart(it.pid) || { id: it.pid, name: it.name || '?', unit: it.unit || '' };
+  const lineInfo = it => { const p = lineP(it); return !it.pid ? '未建檔商品，不扣庫存' : type === '出貨' && numv(it.qty) > pQty(p.id, st.wh) ? `<b style="color:#e5484d">${esc(st.wh)} 只有 ${pQty(p.id, st.wh)}</b>` : type === '調撥' ? `${esc(st.from)} 現有 ${pQty(p.id, st.from)}` : `${esc(st.wh)} 現有 ${pQty(p.id, st.wh)}`; };
   const lineHTML = (it, j) => {
-    const p = pPart(it.pid) || { id: it.pid, name: '?', unit: '' };
-    const info = type === '出貨' && numv(it.qty) > pQty(p.id, st.wh) ? `<b style="color:#e5484d">${esc(st.wh)} 只有 ${pQty(p.id, st.wh)}</b>` : type === '調撥' ? `${esc(st.from)} 現有 ${pQty(p.id, st.from)}` : `${esc(st.wh)} 現有 ${pQty(p.id, st.wh)}`;
+    const p = lineP(it);
     return `<div class="pd-line">
-      <div><b class="num">${esc(p.id)}</b> ${esc(p.name)}<div class="sub small muted">${info} ${esc(p.unit)}</div></div>
+      <div><b class="num">${esc(p.id)}</b> ${esc(p.name)}<div class="sub small muted"><span data-pinfo="${j}">${lineInfo(it)}</span> ${it.pid ? esc(p.unit) : ''}</div></div>
       ${type === '盤點' ? `<label class="small">實盤 <input class="input num" data-pc="${j}" inputmode="numeric" value="${esc(it.counted ?? '')}" style="width:80px" placeholder="${pQty(p.id, st.wh)}"></label>`
         : `<label class="small">${type === '調整' ? '＋／−' : '數量'} <input class="input num" data-pqn="${j}" inputmode="${type === '調整' ? 'text' : 'numeric'}" value="${esc(it.qty ?? '')}" style="width:76px" placeholder="${type === '調整' ? '-1' : '1'}"></label>`}
-      ${type === '出貨' ? `<label class="small">售價 <input class="input num" data-pp="${j}" inputmode="numeric" value="${esc(it.price ?? '')}" style="width:86px"></label>`
+      ${sell ? `<label class="small">售價 <input class="input num" data-pp="${j}" inputmode="numeric" value="${esc(it.price ?? '')}" style="width:86px"></label>`
         : type === '進貨' && pCost() ? `<label class="small">單價 <input class="input num" data-pp="${j}" inputmode="numeric" value="${esc(it.price ?? '')}" style="width:86px"></label>`
         : type === '調整' ? `<select class="input" data-pr="${j}" style="width:120px"><option value="">原因…</option>${pData.reasons.map(r => `<option ${r === it.reason ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : '<span></span>'}
       <button type="button" class="ph-del static" data-pdel="${j}" aria-label="刪除">✕</button></div>`;
   };
   const draw = () => {
-    const total = type === '進貨' || type === '出貨' ? st.items.reduce((t, it) => t + numv(it.qty) * numv(it.price), 0) : 0;
     const cats = [...new Set(pData.parts.filter(p => !p.disabled).map(p => p.category).filter(Boolean))];
-    d.innerHTML = `<div class="d-head"><b>新增${type}單</b>${pBadge(type, PDOC_COLOR[type])}<button class="d-close" aria-label="關閉">✕</button></div>
+    d.innerHTML = `<div class="d-head"><b>${edit ? `修改訂購單 ${esc(edit.id)}` : `新增${type}單`}</b>${pBadge(type, PDOC_COLOR[type])}<button class="d-close" aria-label="關閉">✕</button></div>
     <div class="d-body"><div class="card">
       <div class="grid2"><label class="field"><span>單據日期</span><input class="input" type="date" id="pdDate" value="${esc(st.date)}"></label>
-      ${type === '出貨' ? `<label class="field"><span>客戶（店家或客人）</span><input class="input" id="pdCus" list="pdcus" value="${esc(st.customer)}" placeholder="例：○○通訊"><datalist id="pdcus">${pPartyNames('客戶').map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>`
-        : type === '進貨' ? `<label class="field"><span>廠商名稱 *</span><input class="input" id="pdSup" list="pdsups" value="${esc(st.supplier)}" placeholder="輸入或選擇廠商"><datalist id="pdsups">${sups.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>` : '<span></span>'}</div>
-      ${PDOC_AR[type] ? '<p class="small muted" id="pdPartyHint" style="margin:-4px 0 10px"></p>' : ''}
+      ${sell ? `<label class="field"><span>客戶（店家或客人）*</span><input class="input" id="pdCus" list="pdcus" value="${esc(st.customer)}" placeholder="例：○○通訊"><datalist id="pdcus">${pPartyNames('客戶').map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>`
+        : type === '進貨' ? `<div class="field"><span>廠商名稱 *</span><select class="input" id="pdSupSel" aria-label="廠商名稱"><option value="">請選擇廠商</option>${sups.map(c => `<option value="${esc(c)}" ${!st.supNew && pNorm(c) === pNorm(st.supplier) ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="__new" ${st.supNew ? 'selected' : ''}>＋ 新增廠商…</option></select>
+          <input class="input" id="pdSup" value="${esc(st.supplier)}" maxlength="40" placeholder="輸入新廠商名稱" aria-label="新廠商名稱" style="margin-top:8px" ${st.supNew ? '' : 'hidden'}></div>` : '<span></span>'}</div>
+      ${type === '進貨' || sell ? '<p class="small muted" id="pdPartyHint" style="margin:-4px 0 10px"></p>' : ''}
       ${type === '調撥' ? `<div class="grid2"><label class="field"><span>撥出倉（存檔立即扣）</span><select class="input" id="pdFrom">${whs.map(w => `<option ${w === st.from ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select></label>
         <label class="field"><span>撥入倉（驗收後入帳）</span><select class="input" id="pdWh">${whs.map(w => `<option ${w === st.wh ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select></label></div>`
-        : `${type === '出貨' ? `<div class="grid2"><label class="field"><span>客戶電話（選填）</span><input class="input num" id="pdPh" inputmode="tel" value="${esc(st.phone)}"></label>
+        : `${sell ? `<div class="grid2"><label class="field"><span>客戶電話（選填）</span><input class="input num" id="pdPh" inputmode="tel" value="${esc(st.phone)}"></label>
           <label class="field"><span>送貨地址（選填）</span><input class="input" id="pdAd" value="${esc(st.address)}"></label></div>` : ''}
-          <label class="field"><span>${type === '進貨' ? '入庫倉庫' : type === '出貨' ? '出貨倉庫（存檔立即扣）' : '倉庫'}</span><select class="input" id="pdWh">${whs.map(w => `<option ${w === st.wh ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select></label>`}
+          <label class="field"><span>${type === '進貨' ? '入庫倉庫' : type === '出貨' ? '出貨倉庫（存檔立即扣）' : ord ? '從哪個倉庫出貨' : '倉庫'}</span><select class="input" id="pdWh">${whs.map(w => `<option ${w === st.wh ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select></label>`}
+      ${ord ? `<label class="field"><span>預計到貨日（選填）</span><input class="input" type="date" id="pdDue" value="${esc(st.due)}"></label>` : ''}
       <label class="field"><span>備註</span><input class="input" id="pdNote" value="${esc(st.note)}"></label></div>
-      <div class="card"><h3>品項</h3>
-        <div style="display:flex;gap:8px"><input class="input" id="pdAdd" list="pdlist" placeholder="輸入編號／品名，或掃描條碼後按 Enter" style="flex:1"><button type="button" class="btn btn-ghost btn-sm" id="pdAddBtn">加入</button></div>
-        ${pPickList('pdlist')}
+      <div class="card"><h3>${ord ? '訂購商品' : '品項'}</h3>
+        <div style="display:flex;gap:8px"><input class="input" id="pdAdd" list="pdlist" placeholder="${ord ? '選零件，或直接輸入商品名稱' : '輸入編號／品名，或掃描條碼後按 Enter'}" style="flex:1"><button type="button" class="btn btn-ghost btn-sm" id="pdAddBtn">加入</button></div>
+        ${pPickList('pdlist')}${ord ? '<p class="small muted" style="margin:6px 0 0">清單沒有的商品直接打名稱按「加入」，例：iPhone 17 藍色 256G。</p>' : ''}
         ${type === '盤點' ? `<div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap"><span class="small muted">一次載入：</span><select class="input" id="pdCat" style="max-width:200px"><option value="">全部零件</option>${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select><button type="button" class="btn btn-ghost btn-sm" id="pdLoad">載入</button></div>
           <p class="small muted" style="margin:6px 0 0">實盤留空的品項不會存；存檔時以當下帳面數計算差異。</p>` : ''}
         <div id="pdLines" style="margin-top:8px">${st.items.length ? st.items.map(lineHTML).join('') : '<p class="small muted">還沒有品項</p>'}</div>
-        ${type === '出貨' || (type === '進貨' && pCost()) ? `<p style="text-align:right;margin:10px 0 0">合計 <b class="num">NT$ ${money(total)}</b></p>` : ''}</div>
+        ${sell || (type === '進貨' && pCost()) ? `<p style="text-align:right;margin:10px 0 0">合計 <b class="num" id="pdTotal"></b></p>` : ''}</div>
+      ${ord ? `<div class="card"><h3>訂金</h3><div class="grid2"><label class="field"><span>已收訂金（沒收就留空）</span><input class="input num" id="pdDep" inputmode="numeric" value="${esc(st.deposit)}"></label>
+        <label class="field"><span>付款方式</span><select class="input" id="pdDepPay">${pData.payMethods.map(m => `<option ${m === st.depPay ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label></div>
+        <p class="small muted" style="margin:0">尾款 <b class="num" id="pdRest"></b>　出貨時訂金會自動抵掉。這裡只記帳，不會動到門市現金或 POS。</p></div>` : ''}
       ${PDOC_AR[type] ? '<div class="card" id="pdPhotos"></div>' : ''}
       <div class="card">${PDOC_AR[type] && pCanPay(PDOC_AR[type]) ? `<label class="field"><span>${type === '進貨' ? '付款' : '收款'}</span><select class="input" id="pdPayNow"><option value="">還沒${type === '進貨' ? '付（記入應付帳款）' : '收（記入應收帳款）'}</option>${pData.payMethods.map(m => `<option value="${esc(m)}" ${m === st.payNow ? 'selected' : ''}>已${type === '進貨' ? '付' : '收'}清：${esc(m)}</option>`).join('')}</select></label>` : ''}
-        <button class="btn btn-dark btn-block" id="pdSave" >存檔（${{ '進貨': '立即入庫', '出貨': '立即扣庫存', '調撥': '撥出倉立即扣，對方驗收後入帳', '調整': '立即調整庫存', '盤點': '依差異調整庫存' }[type]}）</button><p class="err" id="pdErr"></p></div>
+        <button class="btn btn-dark btn-block" id="pdSave" >${ord ? (edit ? '儲存修改' : '存檔（不扣庫存）') : `存檔（${{ '進貨': '立即入庫', '出貨': '立即扣庫存', '調撥': '撥出倉立即扣，對方驗收後入帳', '調整': '立即調整庫存', '盤點': '依差異調整庫存' }[type]}）`}</button><p class="err" id="pdErr"></p></div>
     </div>`;
     d.classList.add('show'); $('#scrim').classList.add('show');
     $('.d-close', d).onclick = closeDrawer;
     const keep = () => { st.date = $('#pdDate', d).value; st.note = $('#pdNote', d).value; if ($('#pdSup', d)) st.supplier = $('#pdSup', d).value; if ($('#pdPayNow', d)) st.payNow = $('#pdPayNow', d).value;
-      if ($('#pdCus', d)) { st.customer = $('#pdCus', d).value; st.phone = $('#pdPh', d).value; st.address = $('#pdAd', d).value; } };
+      if ($('#pdCus', d)) { st.customer = $('#pdCus', d).value; st.phone = $('#pdPh', d).value; st.address = $('#pdAd', d).value; }
+      if (ord) { st.due = $('#pdDue', d).value; st.deposit = $('#pdDep', d).value; st.depPay = $('#pdDepPay', d).value; } };
+    const showSum = () => { const nt = v => 'NT$ ' + (v ? money(v) : 0); if ($('#pdTotal', d)) $('#pdTotal', d).textContent = nt(sum()); if (ord) $('#pdRest', d).textContent = nt(Math.max(0, sum() - numv($('#pdDep', d).value))); };
+    if (ord) $('#pdDep', d).oninput = showSum;
+    showSum();
     if ($('#pdPhotos', d)) pPhotoForm($('#pdPhotos', d), st, type);
     const nameIn = $('#pdSup', d) || $('#pdCus', d);
     if (nameIn) {
@@ -361,17 +378,23 @@ function pDocForm(type, pre = {}) {
       nameIn.addEventListener('input', hint);
       nameIn.addEventListener('change', () => { const p = kind === '客戶' && pPartyBy(kind, nameIn.value); if (p) { if (!$('#pdPh', d).value) $('#pdPh', d).value = p.phone || p.mobile || ''; if (!$('#pdAd', d).value) $('#pdAd', d).value = p.address || ''; } hint(); });
       hint();
+      if ($('#pdSupSel', d)) $('#pdSupSel', d).onchange = e => {
+        st.supNew = e.target.value === '__new';
+        nameIn.value = st.supNew ? '' : e.target.value; nameIn.hidden = !st.supNew; hint();
+        if (st.supNew) nameIn.focus();
+      };
     }
     $('#pdWh', d).onchange = e => { keep(); st.wh = e.target.value; draw(); };
     if ($('#pdFrom', d)) $('#pdFrom', d).onchange = e => { keep(); st.from = e.target.value; draw(); };
     const add = () => {
       const inp = $('#pdAdd', d), v = inp.value, p = pResolve(v);
       inp.value = ''; // 先清空：重畫時舊輸入框失焦觸發 change，不會再加一次
+      if (!p && ord && v.trim()) { keep(); st.items.push({ pid: '', name: v.trim().slice(0, 80), unit: '個', qty: 1, price: '' }); draw(); $('#pdAdd', d).focus(); return; }
       if (!p) { if (v.trim()) { toast('找不到這個零件'); inp.value = v; } return; }
       keep();
       const ex = st.items.find(it => it.pid === p.id);
       if (ex) { if (type !== '盤點') ex.qty = numv(ex.qty) + 1; }
-      else st.items.push(type === '盤點' ? { pid: p.id, counted: '' } : { pid: p.id, qty: type === '調整' ? '' : 1, price: type === '進貨' ? (p.cost ?? '') : type === '出貨' ? (p.price || '') : undefined, reason: '' });
+      else st.items.push(type === '盤點' ? { pid: p.id, counted: '' } : { pid: p.id, qty: type === '調整' ? '' : 1, price: type === '進貨' ? (p.cost ?? '') : sell ? (p.price || '') : undefined, reason: '' });
       draw(); $('#pdAdd', d).focus();
     };
     $('#pdAdd', d).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
@@ -382,9 +405,8 @@ function pDocForm(type, pre = {}) {
       pData.parts.filter(p => !p.disabled && (!c || p.category === c) && !st.items.some(it => it.pid === p.id)).forEach(p => st.items.push({ pid: p.id, counted: '' }));
       draw();
     };
-    $$('[data-pqn]', d).forEach(el => el.oninput = () => { st.items[+el.dataset.pqn].qty = el.value; });
-    $$('[data-pp]', d).forEach(el => el.oninput = () => { st.items[+el.dataset.pp].price = el.value; });
-    $$('[data-pp],[data-pqn]', d).forEach(el => el.onchange = () => { if (type === '進貨' || type === '出貨') { keep(); draw(); } });
+    $$('[data-pqn]', d).forEach(el => el.oninput = () => { const i = +el.dataset.pqn; st.items[i].qty = el.value; $(`[data-pinfo="${i}"]`, d).innerHTML = lineInfo(st.items[i]); showSum(); });
+    $$('[data-pp]', d).forEach(el => el.oninput = () => { st.items[+el.dataset.pp].price = el.value; showSum(); });
     $$('[data-pc]', d).forEach(el => el.oninput = () => { st.items[+el.dataset.pc].counted = el.value; });
     $$('[data-pr]', d).forEach(el => el.onchange = () => { st.items[+el.dataset.pr].reason = el.value; });
     $$('[data-pdel]', d).forEach(b => b.onclick = () => { keep(); st.items.splice(+b.dataset.pdel, 1); draw(); });
@@ -392,14 +414,15 @@ function pDocForm(type, pre = {}) {
       keep();
       const btn = e.currentTarget, perr = m => { $('#pdErr', d).textContent = m || ''; };
       const items = type === '盤點' ? st.items.filter(it => String(it.counted).trim() !== '').map(it => ({ pid: it.pid, counted: Number(it.counted) }))
-        : st.items.map(it => ({ pid: it.pid, qty: Number(String(it.qty).trim()), price: it.price, reason: it.reason }));
+        : st.items.map(it => ({ pid: it.pid, ...(it.pid ? {} : { name: it.name, unit: it.unit }), qty: Number(String(it.qty).trim()), price: it.price, reason: it.reason }));
       if (!items.length) return perr(type === '盤點' ? '請填寫至少一項實盤數量' : '請加入品項');
       const bad = items.find(it => type === '盤點' ? !(it.counted >= 0) || Math.round(it.counted) !== it.counted : !it.qty || Math.round(it.qty) !== it.qty || (type !== '調整' && it.qty < 0));
-      if (bad) return perr(`${(pPart(bad.pid) || {}).name || bad.pid}：數量要是${type === '調整' ? '非 0 的' : '正'}整數`);
+      if (bad) return perr(`${(pPart(bad.pid) || bad).name || bad.pid}：數量要是${type === '調整' ? '非 0 的' : '正'}整數`);
       if (type === '調整' && items.some(it => !it.reason)) return perr('每一項都要選調整原因');
-      if (type === '出貨' && !st.customer.trim()) return perr('請填寫客戶');
-      if (type === '進貨' && !st.supplier.trim()) return perr('請填寫廠商名稱');
-      if (type === '出貨' && items.some(it => String(it.price ?? '').trim() === '')) return perr('請填寫每一項的售價（免費請填 0）');
+      if (sell && !st.customer.trim()) return perr('請填寫客戶');
+      if (type === '進貨' && !st.supplier.trim()) return perr(st.supNew ? '請輸入新廠商名稱' : '請選擇廠商');
+      if (ord && numv(st.deposit) > sum()) return perr('訂金超過總額');
+      if (sell && items.some(it => String(it.price ?? '').trim() === '')) return perr('請填寫每一項的售價（免費請填 0）');
       if (type === '盤點') {
         const diffs = items.filter(it => it.counted !== pQty(it.pid, st.wh));
         if (!diffs.length) return perr('實盤數量和帳面都一樣，不用存檔');
@@ -412,6 +435,10 @@ function pDocForm(type, pre = {}) {
       }
       btn.disabled = true; btn.textContent = st.photos.length ? '上傳照片、存檔中…' : '存檔中…'; perr();
       try {
+        if (ord) {
+          const r = await api('partsOrderSave', { requestId: reqId, id: edit ? edit.id : '', doc: { date: st.date, due: st.due, wh: st.wh, customer: st.customer, phone: st.phone, address: st.address, note: st.note, deposit: numv(st.deposit), depPay: st.depPay, items } });
+          await pReload(); toast(edit ? '已儲存訂購單' : `已建立訂購單 ${r.doc.id}`); pDocDrawer(r.doc.id); pRerender(); return;
+        }
         const photos = await stagedList(st.photos);
         const r = await api('partsDocSave', { requestId: reqId, doc: { type, date: st.date, wh: st.wh, from: st.from, supplier: st.supplier, customer: st.customer, phone: st.phone, address: st.address, note: st.note, payNow: st.payNow, photos, items } });
         (r.doc.photos || []).forEach((id, i) => { if (st.photos[i]) photoCache[id] = st.photos[i]; });
@@ -429,15 +456,15 @@ function pPrintDoc(o) {
   const rows = o.items.map((it, i) => `<tr><td style="${td};text-align:center">${i + 1}</td><td style="${td}">${esc(it.pid)}</td><td style="${td}">${esc(it.name)}</td>
     <td style="${td};text-align:right">${o.type === '盤點' ? `${it.sys} → ${it.counted}` : (o.type === '調整' ? pSigned(it.qty) : it.qty) + ' ' + esc(it.unit || '')}</td>
     ${money2 ? `<td style="${td};text-align:right">${money(it.price)}</td><td style="${td};text-align:right">${money(it.price * it.qty)}</td>` : o.type === '調整' ? `<td style="${td}">${esc(it.reason || '')}</td>` : ''}</tr>`).join('');
-  const kv = [['單號', o.id], ['日期', o.date], o.type === '調撥' ? ['撥出 → 撥入', pDocWhText(o)] : ['倉庫', o.wh], o.supplier && ['廠商', o.supplier], o.customer && ['客戶', o.customer], o.phone && ['電話', o.phone], o.address && ['送貨地址', o.address], o.note && ['備註', o.note], ['經手人', o.by]].filter(Boolean);
-  const sign = o.type === '出貨' ? ['出貨人', '客戶簽收'] : o.type === '調撥' ? ['撥出人', '驗收人'] : ['經手人', '覆核'];
+  const kv = [['單號', o.id], ['日期', o.date], o.type === '調撥' ? ['撥出 → 撥入', pDocWhText(o)] : ['倉庫', o.wh], o.supplier && ['廠商', o.supplier], o.customer && ['客戶', o.customer], o.phone && ['電話', o.phone], o.address && ['送貨地址', o.address], o.due && ['預計到貨', o.due], o.ref && [o.type === '訂購' ? '出貨單號' : '訂購單號', o.ref], o.note && ['備註', o.note], ['經手人', o.by]].filter(Boolean);
+  const sign = o.type === '出貨' ? ['出貨人', '客戶簽收'] : o.type === '訂購' ? ['經手人', '客戶確認'] : o.type === '調撥' ? ['撥出人', '驗收人'] : ['經手人', '覆核'];
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(o.type)}單 ${esc(o.id)}</title><style>@page{size:A4;margin:14mm}body{font-family:-apple-system,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;color:#111}</style></head><body>
-    <table style="width:100%;border-collapse:collapse"><tr><td><div style="font-size:12px;color:#666">佛斯特先生 FirstFix</div><div style="font-size:24px;font-weight:800">零件${esc(o.type)}單</div></td>
-      <td style="text-align:right;vertical-align:bottom"><b style="font-size:16px">${esc(o.id)}</b>${o.status === '已作廢' ? '<div style="color:#e5484d;font-weight:700">已作廢</div>' : ''}</td></tr></table>
+    <table style="width:100%;border-collapse:collapse"><tr><td><div style="font-size:12px;color:#666">佛斯特先生 FirstFix</div><div style="font-size:24px;font-weight:800">${o.type === '訂購' ? '客戶訂購單' : `零件${esc(o.type)}單`}</div></td>
+      <td style="text-align:right;vertical-align:bottom"><b style="font-size:16px">${esc(o.id)}</b>${['已作廢', '已取消'].includes(o.status) ? `<div style="color:#e5484d;font-weight:700">${o.status}</div>` : ''}</td></tr></table>
     <table style="width:100%;border-collapse:collapse;margin:12px 0">${kv.map(([k, v]) => `<tr><th style="${td};background:#f5f5f7;text-align:left;width:110px">${esc(k)}</th><td style="${td}">${esc(v)}</td></tr>`).join('')}</table>
     <table style="width:100%;border-collapse:collapse"><thead><tr><th style="${td};background:#f5f5f7;width:32px">#</th><th style="${td};background:#f5f5f7;text-align:left">產品編號</th><th style="${td};background:#f5f5f7;text-align:left">品名</th><th style="${td};background:#f5f5f7;text-align:right">${o.type === '盤點' ? '帳面 → 實盤' : '數量'}</th>
-      ${money2 ? `<th style="${td};background:#f5f5f7;text-align:right">${o.type === '出貨' ? '售價' : '單價'}</th><th style="${td};background:#f5f5f7;text-align:right">小計</th>` : o.type === '調整' ? `<th style="${td};background:#f5f5f7;text-align:left">原因</th>` : ''}</tr></thead>
-      <tbody>${rows}${money2 ? `<tr><td colspan="5" style="${td};text-align:right"><b>合計</b></td><td style="${td};text-align:right"><b>NT$ ${money(o.total)}</b></td></tr>` : ''}</tbody></table>
+      ${money2 ? `<th style="${td};background:#f5f5f7;text-align:right">${pIsSell(o.type) ? '售價' : '單價'}</th><th style="${td};background:#f5f5f7;text-align:right">小計</th>` : o.type === '調整' ? `<th style="${td};background:#f5f5f7;text-align:left">原因</th>` : ''}</tr></thead>
+      <tbody>${rows}${money2 ? `<tr><td colspan="5" style="${td};text-align:right"><b>合計</b></td><td style="${td};text-align:right"><b>NT$ ${money(o.total)}</b></td></tr>` : ''}${o.type === '訂購' && o.deposit ? [[`已收訂金（${o.depPay}）`, o.deposit], ['尾款', o.total - o.deposit]].map(([k, v]) => `<tr><td colspan="5" style="${td};text-align:right"><b>${esc(k)}</b></td><td style="${td};text-align:right"><b>NT$ ${v ? money(v) : 0}</b></td></tr>`).join('') : ''}</tbody></table>
     <table style="width:100%;margin-top:40px"><tr>${sign.map(x => `<td style="width:50%;padding-right:24px"><div style="border-bottom:1px solid #111;height:48px"></div><div style="font-size:12px;margin-top:4px">${x}</div></td>`).join('')}</tr></table>
   </body></html>`;
   pPrintHTML(html);
@@ -448,6 +475,39 @@ function pPrintHTML(html) {
   document.body.appendChild(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
   setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 300);
+}
+
+/* ---------- 客戶訂購單 ---------- */
+function pOrderCard(o) {
+  const rest = o.total - o.deposit, m0 = v => 'NT$ ' + (v ? money(v) : 0), short = o.items.filter(it => it.pid && pQty(it.pid, o.wh) < it.qty), open = pOrderOpen(o);
+  return `<div class="card"><h3>訂金</h3><dl class="kv"><dt>總額</dt><dd class="num">${m0(o.total)}</dd><dt>訂金</dt><dd class="num">${o.deposit ? `${m0(o.deposit)}（${esc(o.depPay)}）${o.refund ? '・' + esc(o.refund) : ''}` : '沒有收'}</dd>${o.status !== '已取消' ? `<dt>尾款</dt><dd class="num"><b>${m0(rest)}</b></dd>` : ''}</dl></div>
+    ${open && P('edit_parts') ? `<div class="card"><h3>處理</h3>
+      ${short.length ? `<p class="small" style="color:#e5484d;margin:0 0 10px">${esc(o.wh)} 庫存不夠，還不能出貨：${short.map(it => `${esc(it.name)}（要 ${it.qty}、有 ${pQty(it.pid, o.wh)}）`).join('、')}</p>` : ''}
+      <button class="btn ${o.status === '訂購中' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soArr">${o.status === '訂購中' ? '📦 商品已到貨' : '改回訂購中'}</button>
+      <label class="field" style="margin-top:14px"><span>轉成出貨單：尾款 ${m0(rest)}</span><select class="input" id="soPay"><option value="">${rest > 0 ? '還沒收（記入應收帳款）' : '訂金已付清'}</option>${rest > 0 ? pData.payMethods.map(m => `<option value="${esc(m)}">已收清：${esc(m)}</option>`).join('') : ''}</select></label>
+      <button class="btn ${o.status === '已到貨' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soShip" ${short.length ? 'disabled' : ''}>🚚 轉成出貨單（扣庫存）</button>
+      <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-ghost btn-sm" id="soEdit" style="flex:1">修改訂購單</button><button class="btn btn-ghost btn-sm" id="soCancel" style="flex:1;color:#e5484d;border-color:#f3c2c2">取消訂購</button></div><p class="err" id="soErr"></p></div>` : ''}`;
+}
+function pOrderBind(d, o) {
+  if (!$('#soArr', d)) return;
+  const req = 'so' + Date.now() + Math.random().toString(36).slice(2, 8);
+  const go = async (body, msg) => {
+    const btns = $$('button', $('#soArr', d).parentNode), was = btns.map(b => b.disabled); btns.forEach(b => { b.disabled = true; }); $('#soErr', d).textContent = '儲存中…';
+    try { const r = await api('partsOrderAct', { id: o.id, ...body }); await pReload(); toast(msg(r.doc)); pDocDrawer(r.doc.id); pRerender(); }
+    catch (x) { if (x.auth) return start(); btns.forEach((b, i) => { b.disabled = was[i]; }); if ($('#soErr', d)) $('#soErr', d).textContent = x.message; }
+  };
+  $('#soArr', d).onclick = () => go({ act: o.status === '訂購中' ? 'arrive' : 'back' }, () => o.status === '訂購中' ? '已標示到貨' : '已改回訂購中');
+  $('#soEdit', d).onclick = () => pDocForm('訂購', { order: o });
+  $('#soShip', d).onclick = async () => {
+    const payNow = $('#soPay', d).value, rest = o.total - o.deposit;
+    if (await ask(`把訂購單 ${o.id} 轉成出貨單？\n\n${o.customer}\n${o.items.map(it => `${it.name} ×${it.qty}`).join('\n')}\n\n${o.wh} 會立即扣庫存。${o.deposit ? `\n訂金 NT$ ${money(o.deposit)} 自動抵收款。` : ''}${rest > 0 ? `\n尾款 NT$ ${money(rest)}：${payNow ? payNow + '收清' : '還沒收'}` : ''}`, '轉成出貨單')) go({ act: 'ship', requestId: req, payNow }, r => '已建立出貨單 ' + r.id);
+  };
+  $('#soCancel', d).onclick = async () => {
+    const reason = await askReason(`取消訂購單 ${o.id}？\n\n${o.customer}・總額 NT$ ${money(o.total)}`, '下一步'); if (!reason) return;
+    let refund = '';
+    if (o.deposit) refund = await ask(`已收的訂金 NT$ ${money(o.deposit)} 怎麼處理？`, '已退還客戶', '不退還') ? '已退還' : '不退還';
+    if (await ask(`確定取消訂購單 ${o.id}？${refund ? `\n\n訂金 NT$ ${money(o.deposit)}：${refund}` : ''}\n取消後不能恢復。`, '確定取消訂購', '返回')) go({ act: 'cancel', reason, refund }, () => '已取消訂購');
+  };
 }
 
 /* ---------- 單據照片 ---------- */
@@ -757,7 +817,7 @@ function mockPartsApi(action, d, need) {
   const party = (kind, name) => { let p = M.parties.find(x => x.kind === kind && pNorm(x.name) === pNorm(name)); if (!p) { let n = 1; const pre = kind === '廠商' ? 'V' : 'C'; while (M.parties.some(x => x.id === pre + String(n).padStart(3, '0'))) n++; p = { id: pre + String(n).padStart(3, '0'), kind, name, payTerm: '月結', payDay: 0, limit: 0, disabled: false }; M.parties.push(p); } if (p.disabled) throw new Error(`${kind}「${p.name}」已設為暫停往來`); return p; };
   const addPay = (s, x) => { const v = { id: (x.kind === '應付' ? 'PY' : 'PR') + localDay().slice(2).replace(/-/g, '') + String(M.pays.length + 1).padStart(3, '0'), note: '', at: now(), by: s.name, voidAt: '', voidBy: '', voidReason: '', ...x, amount: x.items.reduce((t, i) => t + i.amount, 0) }; M.pays.unshift(v); return v; };
   const savePics = l => (l || []).map(u => { if (/^stg:/.test(u)) return u.slice(4); const k = 'pd' + Date.now() + Math.random().toString(36).slice(2, 6); mockPhotos[k] = u; return k; });
-  const mask = (s, o) => { const c = JSON.parse(JSON.stringify(o)), see = s.perms.includes('view_cost') || o.type === '出貨'; c.photos = c.photos || []; c.photoCount = c.photos.length; c.paid = PDOC_AR[o.type] && see ? paid(o.id) : null; if (!see && o.type === '進貨') c.photos = []; if (!s.perms.includes('view_cost') && o.type !== '出貨') { c.total = null; c.items.forEach(it => { it.price = null; }); } return c; };
+  const mask = (s, o) => { const c = JSON.parse(JSON.stringify(o)), see = s.perms.includes('view_cost') || pIsSell(o.type); c.photos = c.photos || []; c.photoCount = c.photos.length; c.paid = PDOC_AR[o.type] && see ? paid(o.id) : null; if (!see && o.type === '進貨') c.photos = []; if (!s.perms.includes('view_cost') && !pIsSell(o.type)) { c.total = null; c.items.forEach(it => { it.price = null; }); } return c; };
   const move = (s, list) => list.filter(m => m.qty).forEach(m => M.moves.push({ at: now(), date: now().slice(0, 10), by: s.name, note: '', ...m }));
   const out = s => ({ ok: true, parts: M.parts.map(p => ({ ...p, cost: s.perms.includes('view_cost') ? p.cost : null, stdCost: s.perms.includes('view_cost') ? p.stdCost : null })), stock: stock(), transit: transit(), docs: M.docs.slice().reverse().map(o => mask(s, o)), parties: M.parties, pays: M.pays.filter(v => v.kind === '應收' || s.perms.includes('view_cost')), payMethods: ['現金', '匯款', '支票', '刷卡', '其他'], whs, units: ['組', '顆', '片', '個', '條', '台', '張'], cats: ['排線零件模組', '電池', '螢幕', '保護貼', '背蓋', '鏡頭', '外殼', '耗材', '其他'], reasons: ['報廢', '損壞', '盤差', '樣品／自用', '退回廠商', '其他'], repairWh: '永和門市', canCost: s.perms.includes('view_cost') });
   try {
@@ -797,6 +857,13 @@ function mockPartsApi(action, d, need) {
       }
       case 'partsReceive': { const s = need('edit_parts'), o = M.docs.find(x => x.id === d.id); if (o.status !== '在途') throw new Error('這張調撥單已經驗收過了'); move(s, o.items.map(it => ({ pid: it.pid, name: it.name, wh: o.wh, qty: it.qty, kind: '調撥入', ref: o.id, note: '來自 ' + o.from }))); Object.assign(o, { status: '已驗收', recvAt: now(), recvBy: s.name }); return { ok: true, doc: o }; }
       case 'partsDocVoid': { const s = need('edit_parts'), o = M.docs.find(x => x.id === d.id); if (!d.reason) throw new Error('請填寫作廢原因'); if (paid(o.id)) throw new Error('這張單據已經登記付款／收款，請先作廢沖帳單，再作廢單據'); const sum = {}; M.moves.filter(m => m.ref === o.id).forEach(m => { const k = m.pid + '|' + m.wh; sum[k] = sum[k] || { pid: m.pid, name: m.name, wh: m.wh, qty: 0 }; sum[k].qty += m.qty; }); move(s, Object.values(sum).map(m => ({ ...m, qty: -m.qty, kind: '作廢', ref: o.id, note: d.reason }))); Object.assign(o, { status: '已作廢', voidAt: now(), voidBy: s.name, voidReason: d.reason }); return { ok: true, doc: mask(s, o) }; }
+      case 'partsOrderSave': { const s = need('edit_parts'), x = d.doc; let o = d.id && M.docs.find(y => y.id === d.id); const items = x.items.map(r => { const p = r.pid && M.parts.find(q => q.id === r.pid); return { pid: r.pid || '', name: p ? p.name : r.name, unit: p ? p.unit : '個', qty: r.qty, price: Number(r.price) || 0 }; }), p = party('客戶', x.customer), v = { ...x, type: '訂購', items, partyId: p.id, customer: p.name, total: items.reduce((t, i) => t + i.qty * i.price, 0) }; if (o) Object.assign(o, v); else { o = { id: 'SO' + localDay().slice(2).replace(/-/g, '') + String(++M.seq).padStart(3, '0'), status: '訂購中', createdAt: now(), by: s.name, ref: '', ...v }; M.docs.push(o); } return { ok: true, doc: mask(s, o) }; }
+      case 'partsOrderAct': {
+        const s = need('edit_parts'), o = M.docs.find(x => x.id === d.id);
+        if (d.act === 'ship') { const st = stock(); o.items.filter(i => i.pid).forEach(i => { if (((st[i.pid] || {})[o.wh] || 0) < i.qty) throw new Error(`${i.name}：庫存不夠`); }); const n = { ...JSON.parse(JSON.stringify(o)), id: 'PS' + localDay().slice(2).replace(/-/g, '') + String(++M.seq).padStart(3, '0'), type: '出貨', status: '已出貨', date: localDay(), ref: o.id, due: '', deposit: 0 }; M.docs.push(n); move(s, n.items.filter(i => i.pid).map(i => ({ pid: i.pid, name: i.name, wh: n.wh, qty: -i.qty, kind: '出貨', ref: n.id, note: n.customer }))); const pay = (method, amount, note) => amount > 0 && addPay(s, { kind: '應收', date: localDay(), partyId: n.partyId, party: n.customer, method, note, items: [{ id: n.id, amount }] }); pay(o.depPay, o.deposit, '訂金（訂購單 ' + o.id + '）'); if (d.payNow) pay(d.payNow, o.total - o.deposit, ''); o.status = '已出貨'; o.ref = n.id; return { ok: true, doc: mask(s, n) }; }
+        if (d.act === 'cancel') Object.assign(o, { status: '已取消', refund: d.refund, voidAt: now(), voidBy: s.name, voidReason: d.reason }); else o.status = d.act === 'arrive' ? '已到貨' : '訂購中';
+        return { ok: true, doc: mask(s, o) };
+      }
       case 'partsDocPhotos': { const s = need('edit_parts'), o = M.docs.find(x => x.id === d.id); o.photos = (o.photos || []).filter(x => x !== d.del).concat(savePics(d.add)); return { ok: true, doc: mask(s, o) }; }
       case 'partySave': { const s = need(), x = { ...d.party, payDay: Number(d.party.payDay) || 0, limit: Number(d.party.limit) || 0 }; if (x.taxId && !/^\d{8}$/.test(x.taxId)) throw new Error('統一編號是 8 位數字'); if (M.parties.some(p => p.kind === x.kind && pNorm(p.name) === pNorm(x.name) && (d.isNew || p.id !== x.id))) throw new Error(`已經有${x.kind}「${x.name}」了`); if (d.isNew) { const p = party(x.kind, x.name); Object.assign(p, x, { id: x.id.toUpperCase() || p.id }); return { ok: true, party: { ...p } }; } const p = M.parties.find(y => y.id === x.id); Object.assign(p, x); return { ok: true, party: { ...p } }; }
       case 'partsPay': { const s = need(); d.items.forEach(i => { const o = M.docs.find(x => x.id === i.id); if (i.amount > o.total - paid(i.id)) throw new Error(`${i.id}：金額超過未沖餘額`); }); const o = M.docs.find(x => x.id === d.items[0].id); return { ok: true, pay: addPay(s, { kind: d.kind, date: d.date, partyId: o.partyId, party: o.supplier || o.customer, method: d.method, note: d.note, items: d.items }) }; }
