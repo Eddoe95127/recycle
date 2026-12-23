@@ -92,7 +92,7 @@ function partsStockPage() {
     $('#ptbl').innerHTML = `<table class="table"><thead><tr><th>零件</th><th class="hide-m">類別</th>${cols.map(w => `<th class="num">${esc(w)}</th>`).join('')}<th class="num">在途</th>${pWh ? '' : '<th class="num">合計</th>'}${pCost() ? '<th class="num">成本金額</th>' : ''}</tr></thead><tbody>
       ${list.map(p => { const tot = pWh ? pQty(p.id, pWh) : pTotal(p.id), tr = pWh ? pTr(p.id, pWh) : pTrTotal(p.id);
         const lowAt = w => { const s = Number((p.safety || {})[w]) || 0; return s && pQty(p.id, w) + pTr(p.id, w) < s; };
-        return `<tr data-pid="${esc(p.id)}"><td><b class="num">${esc(p.id)}</b>${p.disabled ? ' ' + pBadge('停用') : ''}<div class="sub">${esc(p.name)}</div></td><td class="hide-m">${esc(p.category || '—')}</td>
+        return `<tr data-pid="${esc(p.id)}"><td><span class="num pt-id">${esc(p.id)}</span>${p.disabled ? ' ' + pBadge('停用') : ''}<div class="pt-name">${esc(p.name)}</div></td><td class="hide-m">${esc(p.category || '—')}</td>
         ${cols.map(w => `<td class="num" style="${lowAt(w) ? 'color:#e5484d;font-weight:700' : pQty(p.id, w) < 0 ? 'color:#e5484d' : ''}"><span class="sub" style="display:none">${esc(w)} </span>${pQty(p.id, w)}${(p.safety || {})[w] ? `<span class="sub"> / ${p.safety[w]}</span>` : ''}</td>`).join('')}
         <td class="num">${tr || '<span class="sub">—</span>'}</td>${pWh ? '' : `<td class="num"><b>${pTotal(p.id)}</b> <span class="sub">${esc(p.unit)}</span></td>`}
         ${pCost() ? `<td class="num">$${money(Math.max(0, tot) * (p.cost || 0))}</td>` : ''}</tr>`; }).join('')}</tbody></table>
@@ -121,7 +121,7 @@ function partsLowPage() {
     ${rows.length ? names.map(n => `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${esc(n)}<span class="small muted">・${groups[n].length} 項</span></h3>
         ${P('edit_parts') ? `<button class="btn btn-dark btn-sm" data-plbuy="${esc(n)}">＋ 依此建立進貨單</button>` : ''}</div>
       <table class="table" style="box-shadow:none;margin-top:8px"><thead><tr><th>零件</th><th>倉庫</th><th class="num">現有</th><th class="num">在途</th><th class="num">安全存量</th><th class="num">建議叫貨</th></tr></thead><tbody>
-      ${groups[n].map(r => `<tr data-pid="${esc(r.p.id)}"><td><b class="num">${esc(r.p.id)}</b><div class="sub">${esc(r.p.name)}</div></td><td>${esc(r.wh)}</td><td class="num">${r.have}</td><td class="num">${r.tr || '—'}</td><td class="num">${r.safe}</td><td class="num" style="color:#e5484d;font-weight:700">${r.short} ${esc(r.p.unit)}</td></tr>`).join('')}</tbody></table></div>`).join('')
+      ${groups[n].map(r => `<tr data-pid="${esc(r.p.id)}"><td><span class="num pt-id">${esc(r.p.id)}</span><div class="pt-name">${esc(r.p.name)}</div></td><td>${esc(r.wh)}</td><td class="num">${r.have}</td><td class="num">${r.tr || '—'}</td><td class="num">${r.safe}</td><td class="num" style="color:#e5484d;font-weight:700">${r.short} ${esc(r.p.unit)}</td></tr>`).join('')}</tbody></table></div>`).join('')
       : '<div class="card empty">👍 目前沒有低於安全存量的零件<div class="small muted" style="margin-top:6px">在「零件主檔」設定各倉的安全存量後，這裡會自動列出要叫貨的品項。</div></div>'}`;
   $$('tbody tr[data-pid]').forEach(tr => tr.onclick = () => partDrawer(tr.dataset.pid));
   if ($('#plcsv')) $('#plcsv').onclick = () => csvDownload(`叫貨單_${localDay()}.csv`, ['主供應商', '產品編號', '品名', '單位', '倉庫', '現有', '在途', '安全存量', '建議叫貨'],
@@ -174,7 +174,7 @@ function partsItemsPage() {
     const list = pFilterParts();
     if (!list.length) { $('#ptbl').innerHTML = `<div class="card empty">${pData.parts.length ? '沒有符合的零件' : '還沒有零件，按右上「＋ 新增零件」開始建立'}</div>`; return; }
     $('#ptbl').innerHTML = `<table class="table"><thead><tr><th>產品編號／品名</th><th>單位</th><th class="hide-m">類別</th><th class="hide-m">主供應商</th><th class="hide-m">廠牌</th>${pCost() ? '<th class="num">進價</th>' : ''}<th class="num">售價</th><th class="hide-m">安全存量</th></tr></thead><tbody>
-      ${list.map(p => `<tr data-pid="${esc(p.id)}"><td><b class="num">${esc(p.id)}</b>${p.disabled ? ' ' + pBadge('停用') : ''}<div class="sub">${esc(p.name)}</div></td><td>${esc(p.unit)}</td><td class="hide-m">${esc(p.category || '—')}</td>
+      ${list.map(p => `<tr data-pid="${esc(p.id)}"><td><span class="num pt-id">${esc(p.id)}</span>${p.disabled ? ' ' + pBadge('停用') : ''}<div class="pt-name">${esc(p.name)}</div></td><td>${esc(p.unit)}</td><td class="hide-m">${esc(p.category || '—')}</td>
         <td class="hide-m">${esc(p.supplier || '—')}</td><td class="hide-m">${esc(p.brand || '—')}</td>${pCost() ? `<td class="num">$${money(p.cost)}</td>` : ''}<td class="num">${p.price ? '$' + money(p.price) : '<span class="sub">—</span>'}</td>
         <td class="hide-m small">${pWhs().map(w => (p.safety || {})[w] ? `${esc(w)} ${p.safety[w]}` : '').filter(Boolean).join('、') || '<span class="sub">—</span>'}</td></tr>`).join('')}</tbody></table>`;
     $$('#ptbl tbody tr').forEach(tr => tr.onclick = () => P('edit_parts') ? partForm(pPart(tr.dataset.pid)) : partDrawer(tr.dataset.pid));

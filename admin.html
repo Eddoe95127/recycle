@@ -50,6 +50,8 @@
   .table tbody tr:hover { background: #f8f8fa; }
   .table tbody tr.sel { background: #eef5ff; }
   .table .sub { color: var(--muted); font-size: 12px; }
+  .table .pt-id { color: var(--muted); font-size: 13px; font-weight: 400; } /* 零件編號 */
+  .table .pt-name { color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.4; margin-top: 3px; overflow-wrap: anywhere; } /* 零件名稱 */
   .num { font-variant-numeric: tabular-nums; }
   @media (max-width: 760px) {
     .table thead { display: none; }
@@ -601,7 +603,7 @@
 <body>
 <header class="nav">
   <div class="wrap">
-    <a class="logo" href="admin.html"><span class="logo-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 5h3"/></svg></span><span id="shopName">iPhone收購中心</span><span class="tag">後台</span></a>
+    <a class="logo" href="admin.html"><span class="logo-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 5h3"/></svg></span><span id="shopName">佛斯特 ERP</span><span class="tag">後台</span></a>
     <div class="nav-right"><span id="who"></span><button class="btn btn-ghost btn-sm" id="refresh" hidden style="display:none">↻ 更新資料</button><!-- 已合併到「🔄 重新整理」，保留元素讓各頁程式不用改 --><button class="btn btn-ghost btn-sm" id="reloadApp" title="重新載入整個系統，並更新到最新版本">🔄 重新整理</button><button class="link" id="logout" hidden onclick="logout()">登出</button></div>
   </div>
 </header>
@@ -621,7 +623,7 @@
 <script src="hr.js?v=20261207d"></script>
 <script src="repair.js?v=20261222c"></script>
 <script src="weborder.js?v=20261220a"></script>
-<script src="parts.js?v=20261221a"></script>
+<script src="parts.js?v=20261223a"></script>
 <script src="pos.js?v=20261222a"></script>
 <script>
 const app = $('#app');
@@ -723,7 +725,7 @@ let lineNotBound = '';
 let loginMe = null;    // 登入時一起拿到的身分權限（省一次 adminWhoami）
 let lineClick = false; // 剛按了「用 LINE 登入」
 (async function init() {
-  $('#shopName').textContent = CFG.SHOP_NAME;
+  $('#shopName').textContent = '佛斯特 ERP';
   // 員工帳號已登入：不用等 LINE 載入，直接開始（LINE 在背景載入）
   if (auth.session) { initLine().catch(() => {}); start(); return; }
   const q0 = new URLSearchParams(location.search);
@@ -841,7 +843,7 @@ async function start() {
 
 function route() {
   const page = location.hash.slice(1);
-  $('#shopName').textContent = page.startsWith('repair') ? '佛斯特先生-獨立維修中心' : CFG.SHOP_NAME; // 維修作業頁顯示維修中心名稱
+  $('#shopName').textContent = page.startsWith('repair') ? '佛斯特先生-獨立維修中心' : '佛斯特 ERP'; // 維修作業頁顯示維修中心名稱
   closeDrawer();
   if (SHOP && !SHOP_PAGES.includes(page) && !(page === 'viewas' && canViewAs())) {
     if (P('create_intake') || canStoreView()) { location.hash = '#intake'; return; }
