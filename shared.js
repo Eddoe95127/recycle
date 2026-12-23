@@ -527,7 +527,7 @@ const NO_AUTH = ['loginGoogle', 'emailStart', 'emailVerify', 'staffLogin', 'line
 /** 免登入的客人：正在看的那筆訂單的憑證（只能看這一筆） */
 let GUEST_TOKEN = null;
 /** 檢閱視角（後台）：{ label, role, perms }；只能看，修改資料的動作一律擋下 */
-const VIEW_READS = ['adminWhoami', 'adminList', 'getOrder', 'listOrders', 'photo', 'adminUsers', 'intakeList', 'stockList', 'repairList', 'auditList', 'adminPrices', 'repairPrices', 'priceLog', 'saleTable', 'webOrderList', 'hrMe', 'hrMyPayslip', 'hrRequests', 'hrAttendance', 'hrStaff', 'hrSettings', 'hrRoster', 'payrollList', 'partsData', 'partsMoves', 'posData', 'posSales', 'posShifts', 'posMembers', 'posRestockList', 'posRestockSuggest'];
+const VIEW_READS = ['adminWhoami', 'adminList', 'getOrder', 'listOrders', 'photo', 'adminUsers', 'intakeList', 'stockList', 'repairList', 'auditList', 'adminPrices', 'repairPrices', 'priceLog', 'saleTable', 'webOrderList', 'hrMe', 'hrMyPayslip', 'hrRequests', 'hrAttendance', 'hrStaff', 'hrSettings', 'hrRoster', 'payrollList', 'partsData', 'partsMoves', 'stampGet', 'posData', 'posSales', 'posShifts', 'posMembers', 'posRestockList', 'posRestockSuggest'];
 let VIEW_AS = null;
 /* ---------- 照片先在背景上傳：拍完就傳，送出單據時只送檔案代號，按儲存不用等照片 ---------- */
 const stageMap = new Map();
@@ -1201,7 +1201,7 @@ async function mockApiInner(action, d) {
     case 'hrMe': case 'hrClock': case 'hrRequest': case 'hrCancel': case 'hrMyPayslip': case 'hrRequests': case 'hrDecide': case 'hrAttendance':
     case 'hrClockAdd': case 'hrClockDelete': case 'hrStaff': case 'hrStaffSave': case 'hrSettings': case 'hrSettingsSave': case 'hrRoster': case 'hrRosterSave': case 'hrShiftsSave':
     case 'payrollList': case 'payrollCompute': case 'payrollSave': case 'payrollSaveAll': case 'payrollConfirm': return mockHrApi(action, d, need, me);
-    case 'partsData': case 'partsMoves': case 'partSave': case 'partsDocSave': case 'partsReceive': case 'partsDocVoid': case 'partsDocPhotos': case 'partsOrderSave': case 'partsOrderAct': case 'partySave': case 'partsPay': case 'partsPayVoid': return mockPartsApi(action, d, need);
+    case 'partsData': case 'partsMoves': case 'partSave': case 'partsDocSave': case 'partsReceive': case 'partsDocVoid': case 'partsDocPhotos': case 'partsOrderSave': case 'partsOrderAct': case 'partsOrderMail': case 'stampGet': case 'stampSave': case 'partySave': case 'partsPay': case 'partsPayVoid': return mockPartsApi(action, d, need);
     case 'posData': case 'posSale': case 'posReturn': case 'posVoid': case 'posSales': case 'posShifts': case 'posShiftOpen': case 'posShiftClose': case 'posMembers': case 'posMemberSave':
     case 'posRestockList': case 'posRestockSuggest': case 'posRestockSave': case 'posRestockConvert': case 'posRestockCancel': case 'posSettingsSave': return mockPosApi(action, d, need);
     case 'stockList': { const s = need(); if (!storeOk(s)) throw new Error('您沒有這項權限'); return { ok: true, items: mockStock.filter(r => r.status !== '已刪除').reverse().map(r => stOut(r, s)), cardFee: mockFee }; }
