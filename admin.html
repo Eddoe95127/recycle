@@ -53,6 +53,10 @@
   .table .pt-id { color: var(--muted); font-size: 13px; font-weight: 400; } /* 零件編號 */
   .table .pt-name { color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.4; margin-top: 3px; overflow-wrap: anywhere; } /* 零件名稱 */
   .num { font-variant-numeric: tabular-nums; }
+  .pd-line { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid #f0f0f2; }
+  #pdPhotos .ph-grid { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); }
+  #pdPhotos .ph-add { min-height: 0; font-size: 14px; } #pdPhotos .ph img { height: auto; }
+  @media (max-width: 760px) { .pd-line { grid-template-columns: auto auto 1fr; align-items: end; padding: 12px 0; } .pd-line > div:first-child { grid-column: 1 / -1; } .pd-line > button { justify-self: end; margin-bottom: 8px; } }
   @media (max-width: 760px) {
     .table thead { display: none; }
     .table, .table tbody, .table tr, .table td { display: block; }
@@ -60,6 +64,8 @@
     .table td { padding: 2px 0; border: 0; }
     .table td.hide-m { display: none; }
     .table td.c { text-align: left; }
+    .table td[data-l] { display: flex; align-items: baseline; gap: 4px; padding: 3px 0; } /* 手機沒有表頭：左邊標欄位名稱、右邊放數字 */
+    .table td[data-l]::before { content: attr(data-l); margin-right: auto; color: var(--muted); font-size: 13px; font-weight: 400; }
   }
   .st-ck { width: 34px; text-align: center; } .st-ck input { width: 18px; height: 18px; cursor: pointer; }
   .table tr.sel td { background: #f1f6ff; }
@@ -615,7 +621,7 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261222a"></script>
+<script src="shared.js?v=20261223a"></script>
 <script src="store.js?v=20261222f"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
@@ -623,7 +629,7 @@
 <script src="hr.js?v=20261207d"></script>
 <script src="repair.js?v=20261222c"></script>
 <script src="weborder.js?v=20261220a"></script>
-<script src="parts.js?v=20261223a"></script>
+<script src="parts.js?v=20261223d"></script>
 <script src="pos.js?v=20261222a"></script>
 <script>
 const app = $('#app');
@@ -867,7 +873,7 @@ function route() {
 function stockKinds(shop) {
   return [
     ['dev', '📱', '手機・平板・電腦', '收購來的機器：在庫、整理中、售出', [canStoreView() && ['stock', '機器庫存'], canStoreView() && ['stock/price', '建議售價'], !shop && !P('edit_prices') && P('edit_stock') && ['prices', '建議售價表']]],
-    ['part', '🔩', '維修零件', '螢幕、電池、尾插等維修用料', [canPartsView() && ['parts', '零件庫存'], canPartsView() && ['parts/low', '低於安全存量'], (shop ? P('edit_parts') : canPartsView()) && ['parts/docs', '進貨／調撥／盤點'], !shop && canPartsView() && ['parts/items', '零件主檔'], !shop && canPartsView() && ['parts/moves', '異動明細']]],
+    ['part', '🔩', '維修零件', '螢幕、電池、尾插等維修用料', [canPartsView() && ['parts', '零件庫存'], canPartsView() && ['parts/low', '低於安全存量'], (shop ? P('edit_parts') : canPartsView()) && ['parts/docs', '進貨／調撥／盤點'], !shop && (P('edit_parts') || P('view_cost')) && ['parts/pay', '應收／應付'], !shop && (P('edit_parts') || P('edit_payment') || P('view_cost')) && ['parts/party', '客戶／廠商'], !shop && canPartsView() && ['parts/items', '零件主檔'], !shop && canPartsView() && ['parts/moves', '異動明細']]],
   ].map(x => [x[0], x[1], x[2], x[3], x[4].filter(Boolean)]).filter(x => x[4].length);
 }
 function subNavHTML(cur, group) {
