@@ -9,6 +9,7 @@ const PDOC_STATUS_COLOR = { '訂購中': '#FF9500', '已到貨': '#0A84FF', '已
 const PMOVE_KINDS = ['進貨', '出貨', '調撥出', '調撥入', '調整', '盤點', '維修', 'POS銷售', 'POS退貨', 'POS作廢', '作廢'];
 const isPartsRoute = page => page === 'parts' || page === 'orders' || String(page).startsWith('parts/');
 const canPartsView = () => ['edit_parts', 'repair', 'view_cost'].some(P);
+const canOrder = () => P('edit_parts') || (canPartsView() && (P('create_intake') || P('use_pos'))); // 門市人員也能開訂購單；轉出貨、取消要 edit_parts
 const pCost = () => !!pData && pData.canCost && !SHOP;
 const pWhs = () => (pData && pData.whs) || ['總倉', '永和門市'];
 const pPart = id => pData && pData.parts.find(p => p.id === id);
@@ -245,7 +246,7 @@ function pDocWhText(o) { return o.type === '調撥' ? `${o.from} → ${o.wh}` : 
 function partsDocsPage(ord) {
   const types = ['進貨', '出貨', '調撥', '調整', '盤點'], all = pData.docs.filter(o => (o.type === '訂購') === !!ord), nTr = pData.docs.filter(o => o.type === '調撥' && o.status === '在途').length;
   app.innerHTML = `${pagesNav(ord ? 'orders' : 'parts/docs')}
-    ${ord ? `${P('edit_parts') ? '<div style="margin-top:18px"><button class="btn btn-dark" data-pnew="訂購">＋ 新增訂購單</button></div>' : ''}
+    ${ord ? `${canOrder() ? '<div style="margin-top:18px"><button class="btn btn-dark" data-pnew="訂購">＋ 新增訂購單</button></div>' : ''}
     <div class="toolbar" style="margin-top:14px"><input class="input" id="pdq" placeholder="搜尋 單號／客戶／電話／商品" value="${esc(pSoQuery)}">
       <div class="tabs">${['', '訂購中', '已到貨', '已出貨', '已取消'].map(t => { const n = ['訂購中', '已到貨'].includes(t) ? all.filter(o => o.status === t).length : 0; return `<button data-pdt="${t}" class="${pSoTab === t ? 'on' : ''}">${t || '全部'}${n ? `<i>${n}</i>` : ''}</button>`; }).join('')}</div></div>` : `${P('edit_parts') ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">${types.map(t => `<button class="btn btn-dark btn-sm" data-pnew="${t}" style="background:${PDOC_COLOR[t]};border-color:${PDOC_COLOR[t]}">＋ ${t}單</button>`).join('')}</div>` : ''}
     <div class="toolbar" style="margin-top:14px"><input class="input" id="pdq" placeholder="搜尋 單號／廠商／客戶／零件" value="${esc(pDocQuery)}">
@@ -316,10 +317,11 @@ function pDocDrawer(id) {
 }
 /** 建立單據的表單 */
 function pDocForm(type, pre = {}) {
-  if (!P('edit_parts')) return;
+  if (!(type === '訂購' ? canOrder() : P('edit_parts'))) return;
   const sell = pIsSell(type), ord = type === '訂購', edit = pre.order; // edit：修改已建立的訂購單
   const whs = pWhs();
   const st = { date: localDay(), wh: pre.wh || (type === '調撥' ? whs[1] : whs[0]) || '', from: pre.from || whs[0], supplier: pre.supplier || '', customer: '', payNow: '', photos: [], phone: '', address: '', note: '', items: (pre.items || []).map(x => ({ ...x })), due: '', deposit: '', depPay: '現金', kind: '訂購' };
+  if (ord && SHOP && whs.includes(CFG.STORE_NAME)) st.wh = CFG.STORE_NAME; // 門市工作台開單：預設從門市出貨
   if (edit) Object.assign(st, { date: edit.date, wh: edit.wh, customer: edit.customer, phone: edit.phone, address: edit.address, note: edit.note, kind: edit.kind || '訂購', due: edit.due, deposit: edit.deposit || '', depPay: edit.depPay || '現金', items: edit.items.map(x => ({ ...x })) });
   const reqId = 'pd' + Date.now() + Math.random().toString(36).slice(2, 8);
   const d = $('#drawer'); d.classList.add('wide');
@@ -536,12 +538,12 @@ function orderPreview(o, kind) {
 function pOrderCard(o) {
   const rest = o.total - o.deposit, m0 = v => 'NT$ ' + (v ? money(v) : 0), short = o.items.filter(it => it.pid && pQty(it.pid, o.wh) < it.qty), open = pOrderOpen(o);
   return `<div class="card"><h3>訂金</h3><dl class="kv"><dt>總額</dt><dd class="num">${m0(o.total)}</dd><dt>訂金</dt><dd class="num">${o.deposit ? `${m0(o.deposit)}（${esc(o.depPay)}）${o.refund ? '・' + esc(o.refund) : ''}` : '沒有收'}</dd>${o.status !== '已取消' ? `<dt>尾款</dt><dd class="num"><b>${m0(rest)}</b></dd>` : ''}</dl></div>
-    ${open && P('edit_parts') ? `<div class="card"><h3>處理</h3>
+    ${open && canOrder() ? `<div class="card"><h3>處理</h3>
       ${short.length ? `<p class="small" style="color:#e5484d;margin:0 0 10px">${esc(o.wh)} 庫存不夠，還不能出貨：${short.map(it => `${esc(it.name)}（要 ${it.qty}、有 ${pQty(it.pid, o.wh)}）`).join('、')}</p>` : ''}
       <button class="btn ${o.status === '訂購中' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soArr">${o.status === '訂購中' ? '📦 商品已到貨' : '改回訂購中'}</button>
-      <label class="field" style="margin-top:14px"><span>轉成出貨單：尾款 ${m0(rest)}</span><select class="input" id="soPay"><option value="">${rest > 0 ? '還沒收（記入應收帳款）' : '訂金已付清'}</option>${rest > 0 ? pData.payMethods.map(m => `<option value="${esc(m)}">已收清：${esc(m)}</option>`).join('') : ''}</select></label>
-      <button class="btn ${o.status === '已到貨' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soShip" ${short.length ? 'disabled' : ''}>🚚 轉成出貨單（扣庫存）</button>
-      <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-ghost btn-sm" id="soEdit" style="flex:1">修改訂購單</button><button class="btn btn-ghost btn-sm" id="soCancel" style="flex:1;color:#e5484d;border-color:#f3c2c2">取消訂購</button></div><p class="err" id="soErr"></p></div>` : ''}`;
+      ${P('edit_parts') ? `<label class="field" style="margin-top:14px"><span>轉成出貨單：尾款 ${m0(rest)}</span><select class="input" id="soPay"><option value="">${rest > 0 ? '還沒收（記入應收帳款）' : '訂金已付清'}</option>${rest > 0 ? pData.payMethods.map(m => `<option value="${esc(m)}">已收清：${esc(m)}</option>`).join('') : ''}</select></label>
+      <button class="btn ${o.status === '已到貨' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soShip" ${short.length ? 'disabled' : ''}>🚚 轉成出貨單（扣庫存）</button>` : ''}
+      <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-ghost btn-sm" id="soEdit" style="flex:1">修改訂購單</button>${P('edit_parts') ? '<button class="btn btn-ghost btn-sm" id="soCancel" style="flex:1;color:#e5484d;border-color:#f3c2c2">取消訂購</button>' : ''}</div>${P('edit_parts') ? '' : '<p class="small muted" style="margin:10px 0 0">轉出貨、取消訂購請找店長處理。</p>'}<p class="err" id="soErr"></p></div>` : ''}`;
 }
 function pOrderBind(d, o) {
   if (!$('#soArr', d)) return;
@@ -553,6 +555,7 @@ function pOrderBind(d, o) {
   };
   $('#soArr', d).onclick = () => go({ act: o.status === '訂購中' ? 'arrive' : 'back' }, () => o.status === '訂購中' ? '已標示到貨' : '已改回訂購中');
   $('#soEdit', d).onclick = () => pDocForm('訂購', { order: o });
+  if (!$('#soShip', d)) return;
   $('#soShip', d).onclick = async () => {
     const payNow = $('#soPay', d).value, rest = o.total - o.deposit;
     if (await ask(`把訂購單 ${o.id} 轉成出貨單？\n\n${o.customer}\n${o.items.map(it => `${it.name} ×${it.qty}`).join('\n')}\n\n${o.wh} 會立即扣庫存。${o.deposit ? `\n訂金 NT$ ${money(o.deposit)} 自動抵收款。` : ''}${rest > 0 ? `\n尾款 NT$ ${money(rest)}：${payNow ? payNow + '收清' : '還沒收'}` : ''}`, '轉成出貨單')) go({ act: 'ship', requestId: req, payNow }, r => '已建立出貨單 ' + r.id);
@@ -871,6 +874,7 @@ function mockPartsApi(action, d, need) {
   const paid = id => M.pays.filter(v => !v.voidAt).reduce((t, v) => t + v.items.filter(i => i.id === id).reduce((a, i) => a + i.amount, 0), 0);
   const party = (kind, name) => { let p = M.parties.find(x => x.kind === kind && pNorm(x.name) === pNorm(name)); if (!p) { let n = 1; const pre = kind === '廠商' ? 'V' : 'C'; while (M.parties.some(x => x.id === pre + String(n).padStart(3, '0'))) n++; p = { id: pre + String(n).padStart(3, '0'), kind, name, payTerm: '月結', payDay: 0, limit: 0, disabled: false }; M.parties.push(p); } if (p.disabled) throw new Error(`${kind}「${p.name}」已設為暫停往來`); return p; };
   const addPay = (s, x) => { const v = { id: (x.kind === '應付' ? 'PY' : 'PR') + localDay().slice(2).replace(/-/g, '') + String(M.pays.length + 1).padStart(3, '0'), note: '', at: now(), by: s.name, voidAt: '', voidBy: '', voidReason: '', ...x, amount: x.items.reduce((t, i) => t + i.amount, 0) }; M.pays.unshift(v); return v; };
+  const needOrder = () => { const s = need(); if (!s.perms.includes('edit_parts') && !(s.perms.includes('repair') && (s.perms.includes('create_intake') || s.perms.includes('use_pos')))) throw new Error('您沒有這項權限'); return s; };
   const savePics = l => (l || []).map(u => { if (/^stg:/.test(u)) return u.slice(4); const k = 'pd' + Date.now() + Math.random().toString(36).slice(2, 6); mockPhotos[k] = u; return k; });
   const mask = (s, o) => { const c = JSON.parse(JSON.stringify(o)), see = s.perms.includes('view_cost') || pIsSell(o.type); c.photos = c.photos || []; c.photoCount = c.photos.length; c.paid = PDOC_AR[o.type] && see ? paid(o.id) : null; if (!see && o.type === '進貨') c.photos = []; if (!s.perms.includes('view_cost') && !pIsSell(o.type)) { c.total = null; c.items.forEach(it => { it.price = null; }); } return c; };
   const move = (s, list) => list.filter(m => m.qty).forEach(m => M.moves.push({ at: now(), date: now().slice(0, 10), by: s.name, note: '', ...m }));
@@ -912,9 +916,9 @@ function mockPartsApi(action, d, need) {
       }
       case 'partsReceive': { const s = need('edit_parts'), o = M.docs.find(x => x.id === d.id); if (o.status !== '在途') throw new Error('這張調撥單已經驗收過了'); move(s, o.items.map(it => ({ pid: it.pid, name: it.name, wh: o.wh, qty: it.qty, kind: '調撥入', ref: o.id, note: '來自 ' + o.from }))); Object.assign(o, { status: '已驗收', recvAt: now(), recvBy: s.name }); return { ok: true, doc: o }; }
       case 'partsDocVoid': { const s = need('edit_parts'), o = M.docs.find(x => x.id === d.id); if (!d.reason) throw new Error('請填寫作廢原因'); if (paid(o.id)) throw new Error('這張單據已經登記付款／收款，請先作廢沖帳單，再作廢單據'); const sum = {}; M.moves.filter(m => m.ref === o.id).forEach(m => { const k = m.pid + '|' + m.wh; sum[k] = sum[k] || { pid: m.pid, name: m.name, wh: m.wh, qty: 0 }; sum[k].qty += m.qty; }); move(s, Object.values(sum).map(m => ({ ...m, qty: -m.qty, kind: '作廢', ref: o.id, note: d.reason }))); Object.assign(o, { status: '已作廢', voidAt: now(), voidBy: s.name, voidReason: d.reason }); return { ok: true, doc: mask(s, o) }; }
-      case 'partsOrderSave': { const s = need('edit_parts'), x = d.doc; let o = d.id && M.docs.find(y => y.id === d.id); const items = x.items.map(r => { const p = r.pid && M.parts.find(q => q.id === r.pid); return { pid: r.pid || '', name: p ? p.name : r.name, unit: p ? p.unit : '個', qty: r.qty, price: Number(r.price) || 0 }; }), p = party('客戶', x.customer), v = { ...x, type: '訂購', kind: x.kind === '預購' ? '預購' : '訂購', items, partyId: p.id, customer: p.name, total: items.reduce((t, i) => t + i.qty * i.price, 0) }; if (o) Object.assign(o, v); else { o = { id: 'SO' + localDay().slice(2).replace(/-/g, '') + String(++M.seq).padStart(3, '0'), status: '訂購中', createdAt: now(), by: s.name, ref: '', ...v }; M.docs.push(o); } return { ok: true, doc: mask(s, o) }; }
+      case 'partsOrderSave': { const s = needOrder(), x = d.doc; let o = d.id && M.docs.find(y => y.id === d.id); const items = x.items.map(r => { const p = r.pid && M.parts.find(q => q.id === r.pid); return { pid: r.pid || '', name: p ? p.name : r.name, unit: p ? p.unit : '個', qty: r.qty, price: Number(r.price) || 0 }; }), p = party('客戶', x.customer), v = { ...x, type: '訂購', kind: x.kind === '預購' ? '預購' : '訂購', items, partyId: p.id, customer: p.name, total: items.reduce((t, i) => t + i.qty * i.price, 0) }; if (o) Object.assign(o, v); else { o = { id: 'SO' + localDay().slice(2).replace(/-/g, '') + String(++M.seq).padStart(3, '0'), status: '訂購中', createdAt: now(), by: s.name, ref: '', ...v }; M.docs.push(o); } return { ok: true, doc: mask(s, o) }; }
       case 'partsOrderAct': {
-        const s = need('edit_parts'), o = M.docs.find(x => x.id === d.id);
+        const s = ['ship', 'cancel'].includes(d.act) ? need('edit_parts') : needOrder(), o = M.docs.find(x => x.id === d.id);
         if (d.act === 'ship') { const st = stock(); o.items.filter(i => i.pid).forEach(i => { if (((st[i.pid] || {})[o.wh] || 0) < i.qty) throw new Error(`${i.name}：庫存不夠`); }); const n = { ...JSON.parse(JSON.stringify(o)), id: 'PS' + localDay().slice(2).replace(/-/g, '') + String(++M.seq).padStart(3, '0'), type: '出貨', status: '已出貨', date: localDay(), ref: o.id, due: '', deposit: 0 }; M.docs.push(n); move(s, n.items.filter(i => i.pid).map(i => ({ pid: i.pid, name: i.name, wh: n.wh, qty: -i.qty, kind: '出貨', ref: n.id, note: n.customer }))); const pay = (method, amount, note) => amount > 0 && addPay(s, { kind: '應收', date: localDay(), partyId: n.partyId, party: n.customer, method, note, items: [{ id: n.id, amount }] }); pay(o.depPay, o.deposit, '訂金（訂購單 ' + o.id + '）'); if (d.payNow) pay(d.payNow, o.total - o.deposit, ''); o.status = '已出貨'; o.ref = n.id; return { ok: true, doc: mask(s, n) }; }
         if (d.act === 'cancel') Object.assign(o, { status: '已取消', refund: d.refund, voidAt: now(), voidBy: s.name, voidReason: d.reason }); else o.status = d.act === 'arrive' ? '已到貨' : '訂購中';
         return { ok: true, doc: mask(s, o) };
