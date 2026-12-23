@@ -630,7 +630,7 @@
 <script src="hr.js?v=20261207d"></script>
 <script src="repair.js?v=20261222c"></script>
 <script src="weborder.js?v=20261220a"></script>
-<script src="parts.js?v=20261224b"></script>
+<script src="parts.js?v=20261224c"></script>
 <script src="pos.js?v=20261222a"></script>
 <script>
 const app = $('#app');
@@ -702,7 +702,7 @@ async function viewAsPage() {
   if ($('#vaEnd')) $('#vaEnd').onclick = () => setView(null);
 }
 const SHOP = new URLSearchParams(location.search).has('shop'); // 門市工作台模式
-const SHOP_PAGES = ['intake', 'intake/new', 'repair', 'repair/new', 'pos', 'pos/sales', 'pos/shift', 'pos/restock', 'pos/members', 'orders', 'stock', 'stock/price', 'account', 'hr/clock', 'hr/me'];
+const SHOP_PAGES = ['intake', 'intake/new', 'repair', 'repair/new', 'pos', 'pos/sales', 'pos/shift', 'pos/restock', 'pos/members', 'orders', 'stock', 'stock/price', 'parts', 'parts/low', 'parts/docs', 'account', 'hr/clock', 'hr/me'];
 if (SHOP) {
   document.body.classList.add('shop');
   document.title = '門市工作台｜iPhone收購中心';

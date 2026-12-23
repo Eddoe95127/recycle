@@ -9,7 +9,7 @@ const PDOC_STATUS_COLOR = { '訂購中': '#FF9500', '已到貨': '#0A84FF', '已
 const PMOVE_KINDS = ['進貨', '出貨', '調撥出', '調撥入', '調整', '盤點', '維修', 'POS銷售', 'POS退貨', 'POS作廢', '作廢'];
 const isPartsRoute = page => page === 'parts' || page === 'orders' || String(page).startsWith('parts/');
 const canPartsView = () => ['edit_parts', 'repair', 'view_cost'].some(P);
-const canOrder = () => P('edit_parts') || (canPartsView() && (P('create_intake') || P('use_pos'))); // 門市人員也能開訂購單；轉出貨、取消要 edit_parts
+const canOrder = () => P('edit_parts') || (canPartsView() && (P('create_intake') || P('use_pos'))); // 門市人員也能開訂購單、取貨結單；取消要 edit_parts
 const pCost = () => !!pData && pData.canCost && !SHOP;
 const pWhs = () => (pData && pData.whs) || ['總倉', '永和門市'];
 const pPart = id => pData && pData.parts.find(p => p.id === id);
@@ -40,6 +40,7 @@ function pLowRows() {
 
 async function partsRoute(page, refresh) {
   if (!canPartsView()) { location.hash = '#'; return; }
+  if (SHOP && page === 'parts/docs' && !P('edit_parts')) { location.hash = '#parts'; return; } // 選單沒有這一頁
   $('#refresh').onclick = () => partsRoute(page, true);
   if (!pData || refresh) {
     if (!pData) app.innerHTML = pagesNav(page) + '<div class="spinner"></div>';
@@ -85,14 +86,14 @@ function partsStockPage() {
       <div class="stat" style="--c:#34C759"><div class="n">${qtyAll.toLocaleString()}</div><div class="l">庫存總數量</div></div>
       ${pCost() ? `<div class="stat" style="--c:#5E5CE6"><div class="n" style="font-size:24px">$${money(amt)}</div><div class="l">庫存成本金額</div></div>` : ''}
       <a class="stat ${low.length ? 'hot' : ''}" style="--c:#FF3B30;text-decoration:none" href="#parts/low"><div class="n">${low.length}</div><div class="l">低於安全存量 ›</div></a>
-      <a class="stat ${transitDocs.length ? 'hot' : ''}" style="--c:#FF9500;text-decoration:none" href="#parts/docs" data-transit><div class="n">${transitDocs.length}</div><div class="l">調撥在途待驗收 ›</div></a>
+      <a class="stat ${transitDocs.length ? 'hot' : ''}" style="--c:#FF9500;text-decoration:none" ${SHOP && !P('edit_parts') ? '' : 'href="#parts/docs"'} data-transit><div class="n">${transitDocs.length}</div><div class="l">調撥在途待驗收${SHOP && !P('edit_parts') ? '' : ' ›'}</div></a>
     </div>
     ${pToolbar(`<div class="tabs"><button data-pw="" class="${!pWh ? 'on' : ''}">全部倉庫</button>${whs.map(w => `<button data-pw="${esc(w)}" class="${pWh === w ? 'on' : ''}">${esc(w)}</button>`).join('')}</div>
       <button class="btn btn-ghost btn-sm" id="pcsv" style="margin-left:auto">⬇ 匯出 CSV</button>`)}
     <div id="ptbl"></div>`;
   const draw = () => {
     const list = pFilterParts(), cols = pWh ? [pWh] : whs;
-    if (!pData.parts.length) { $('#ptbl').innerHTML = `<div class="card empty">還沒有零件。${P('edit_parts') ? '<a href="#parts/items">到「零件主檔」新增 ›</a>' : ''}</div>`; return; }
+    if (!pData.parts.length) { $('#ptbl').innerHTML = `<div class="card empty">還沒有零件。${P('edit_parts') && !SHOP ? '<a href="#parts/items">到「零件主檔」新增 ›</a>' : ''}</div>`; return; }
     if (!list.length) { $('#ptbl').innerHTML = '<div class="card empty">沒有符合的零件</div>'; return; }
     $('#ptbl').innerHTML = `<table class="table"><thead><tr><th>零件</th><th class="hide-m">類別</th>${cols.map(w => `<th class="num">${esc(w)}</th>`).join('')}<th class="num">在途</th>${pWh ? '' : '<th class="num">合計</th>'}${pCost() ? '<th class="num">成本金額</th>' : ''}</tr></thead><tbody>
       ${list.map(p => { const tot = pWh ? pQty(p.id, pWh) : pTotal(p.id), tr = pWh ? pTr(p.id, pWh) : pTrTotal(p.id);
@@ -541,9 +542,9 @@ function pOrderCard(o) {
     ${open && canOrder() ? `<div class="card"><h3>處理</h3>
       ${short.length ? `<p class="small" style="color:#e5484d;margin:0 0 10px">${esc(o.wh)} 庫存不夠，還不能出貨：${short.map(it => `${esc(it.name)}（要 ${it.qty}、有 ${pQty(it.pid, o.wh)}）`).join('、')}</p>` : ''}
       <button class="btn ${o.status === '訂購中' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soArr">${o.status === '訂購中' ? '📦 商品已到貨' : '改回訂購中'}</button>
-      ${P('edit_parts') ? `<label class="field" style="margin-top:14px"><span>轉成出貨單：尾款 ${m0(rest)}</span><select class="input" id="soPay"><option value="">${rest > 0 ? '還沒收（記入應收帳款）' : '訂金已付清'}</option>${rest > 0 ? pData.payMethods.map(m => `<option value="${esc(m)}">已收清：${esc(m)}</option>`).join('') : ''}</select></label>
-      <button class="btn ${o.status === '已到貨' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soShip" ${short.length ? 'disabled' : ''}>🚚 轉成出貨單（扣庫存）</button>` : ''}
-      <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-ghost btn-sm" id="soEdit" style="flex:1">修改訂購單</button>${P('edit_parts') ? '<button class="btn btn-ghost btn-sm" id="soCancel" style="flex:1;color:#e5484d;border-color:#f3c2c2">取消訂購</button>' : ''}</div>${P('edit_parts') ? '' : '<p class="small muted" style="margin:10px 0 0">轉出貨、取消訂購請找店長處理。</p>'}<p class="err" id="soErr"></p></div>` : ''}`;
+      <label class="field" style="margin-top:14px"><span>${SHOP ? '客人取貨結單' : '轉成出貨單'}：尾款 ${m0(rest)}</span><select class="input" id="soPay"><option value="">${rest > 0 ? '還沒收（記入應收帳款）' : '訂金已付清'}</option>${rest > 0 ? pData.payMethods.map(m => `<option value="${esc(m)}">已收清：${esc(m)}</option>`).join('') : ''}</select></label>
+      <button class="btn ${o.status === '已到貨' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soShip" ${short.length ? 'disabled' : ''}>🚚 ${SHOP ? '取貨結單' : '轉成出貨單'}（扣庫存）</button>
+      <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-ghost btn-sm" id="soEdit" style="flex:1">修改訂購單</button>${P('edit_parts') ? '<button class="btn btn-ghost btn-sm" id="soCancel" style="flex:1;color:#e5484d;border-color:#f3c2c2">取消訂購</button>' : ''}</div>${P('edit_parts') ? '' : '<p class="small muted" style="margin:10px 0 0">取消訂購請找店長處理。</p>'}<p class="err" id="soErr"></p></div>` : ''}`;
 }
 function pOrderBind(d, o) {
   if (!$('#soArr', d)) return;
@@ -555,12 +556,11 @@ function pOrderBind(d, o) {
   };
   $('#soArr', d).onclick = () => go({ act: o.status === '訂購中' ? 'arrive' : 'back' }, () => o.status === '訂購中' ? '已標示到貨' : '已改回訂購中');
   $('#soEdit', d).onclick = () => pDocForm('訂購', { order: o });
-  if (!$('#soShip', d)) return;
   $('#soShip', d).onclick = async () => {
     const payNow = $('#soPay', d).value, rest = o.total - o.deposit;
     if (await ask(`把訂購單 ${o.id} 轉成出貨單？\n\n${o.customer}\n${o.items.map(it => `${it.name} ×${it.qty}`).join('\n')}\n\n${o.wh} 會立即扣庫存。${o.deposit ? `\n訂金 NT$ ${money(o.deposit)} 自動抵收款。` : ''}${rest > 0 ? `\n尾款 NT$ ${money(rest)}：${payNow ? payNow + '收清' : '還沒收'}` : ''}`, '轉成出貨單')) go({ act: 'ship', requestId: req, payNow }, r => '已建立出貨單 ' + r.id);
   };
-  $('#soCancel', d).onclick = async () => {
+  if ($('#soCancel', d)) $('#soCancel', d).onclick = async () => {
     const reason = await askReason(`取消訂購單 ${o.id}？\n\n${o.customer}・總額 NT$ ${money(o.total)}`, '下一步'); if (!reason) return;
     let refund = '';
     if (o.deposit) refund = await ask(`已收的訂金 NT$ ${money(o.deposit)} 怎麼處理？`, '已退還客戶', '不退還') ? '已退還' : '不退還';
@@ -918,7 +918,7 @@ function mockPartsApi(action, d, need) {
       case 'partsDocVoid': { const s = need('edit_parts'), o = M.docs.find(x => x.id === d.id); if (!d.reason) throw new Error('請填寫作廢原因'); if (paid(o.id)) throw new Error('這張單據已經登記付款／收款，請先作廢沖帳單，再作廢單據'); const sum = {}; M.moves.filter(m => m.ref === o.id).forEach(m => { const k = m.pid + '|' + m.wh; sum[k] = sum[k] || { pid: m.pid, name: m.name, wh: m.wh, qty: 0 }; sum[k].qty += m.qty; }); move(s, Object.values(sum).map(m => ({ ...m, qty: -m.qty, kind: '作廢', ref: o.id, note: d.reason }))); Object.assign(o, { status: '已作廢', voidAt: now(), voidBy: s.name, voidReason: d.reason }); return { ok: true, doc: mask(s, o) }; }
       case 'partsOrderSave': { const s = needOrder(), x = d.doc; let o = d.id && M.docs.find(y => y.id === d.id); const items = x.items.map(r => { const p = r.pid && M.parts.find(q => q.id === r.pid); return { pid: r.pid || '', name: p ? p.name : r.name, unit: p ? p.unit : '個', qty: r.qty, price: Number(r.price) || 0 }; }), p = party('客戶', x.customer), v = { ...x, type: '訂購', kind: x.kind === '預購' ? '預購' : '訂購', items, partyId: p.id, customer: p.name, total: items.reduce((t, i) => t + i.qty * i.price, 0) }; if (o) Object.assign(o, v); else { o = { id: 'SO' + localDay().slice(2).replace(/-/g, '') + String(++M.seq).padStart(3, '0'), status: '訂購中', createdAt: now(), by: s.name, ref: '', ...v }; M.docs.push(o); } return { ok: true, doc: mask(s, o) }; }
       case 'partsOrderAct': {
-        const s = ['ship', 'cancel'].includes(d.act) ? need('edit_parts') : needOrder(), o = M.docs.find(x => x.id === d.id);
+        const s = d.act === 'cancel' ? need('edit_parts') : needOrder(), o = M.docs.find(x => x.id === d.id);
         if (d.act === 'ship') { const st = stock(); o.items.filter(i => i.pid).forEach(i => { if (((st[i.pid] || {})[o.wh] || 0) < i.qty) throw new Error(`${i.name}：庫存不夠`); }); const n = { ...JSON.parse(JSON.stringify(o)), id: 'PS' + localDay().slice(2).replace(/-/g, '') + String(++M.seq).padStart(3, '0'), type: '出貨', status: '已出貨', date: localDay(), ref: o.id, due: '', deposit: 0 }; M.docs.push(n); move(s, n.items.filter(i => i.pid).map(i => ({ pid: i.pid, name: i.name, wh: n.wh, qty: -i.qty, kind: '出貨', ref: n.id, note: n.customer }))); const pay = (method, amount, note) => amount > 0 && addPay(s, { kind: '應收', date: localDay(), partyId: n.partyId, party: n.customer, method, note, items: [{ id: n.id, amount }] }); pay(o.depPay, o.deposit, '訂金（訂購單 ' + o.id + '）'); if (d.payNow) pay(d.payNow, o.total - o.deposit, ''); o.status = '已出貨'; o.ref = n.id; return { ok: true, doc: mask(s, n) }; }
         if (d.act === 'cancel') Object.assign(o, { status: '已取消', refund: d.refund, voidAt: now(), voidBy: s.name, voidReason: d.reason }); else o.status = d.act === 'arrive' ? '已到貨' : '訂購中';
         return { ok: true, doc: mask(s, o) };
