@@ -159,11 +159,17 @@ const CHECK_DEDUCT = { screen: '螢幕刮傷', body: '邊框刮傷／掉漆', ba
   repair: '維修過', lock: '帳號鎖未解除' };
 const numv = v => Math.max(0, Math.round(Number(String(v ?? '').replace(/[^\d.]/g, '')) || 0));
 function computeReport(rep) {
+  rep.items.forEach(it => { if (it.acc && noCharger(it.title)) delete it.acc.charger; });
   rep.items.forEach(it => { it.subtotal = Math.max(0, numv(it.base) - (it.deductions || []).reduce((s, d) => s + numv(d.amount), 0)); });
   rep.total = rep.items.reduce((s, it) => s + it.subtotal, 0);
   return rep;
 }
 
+/** 檢測報告的配件（後端 REPORT_ACC_ 同一份） */
+const REPORT_ACC = { box: '原盒', cable: '傳輸線', charger: '充電器' };
+/** iPhone 12（含）以後原廠不附充電器，不用選（後端 noCharger_ 同一份） */
+const noCharger = t => { t = String(t || ''); const m = t.match(/iphone\s*(\d+)/i); return m ? +m[1] >= 12 : /iphone\s*(air|se\s*[(（]?\s*(3|2022|第三代|第3代))/i.test(t); };
+const accKeys = it => Object.keys(REPORT_ACC).filter(k => k !== 'charger' || !noCharger(it.title));
 /** 客戶看的檢測報告（網站與後台預覽共用） */
 function reportHTML(rep) {
   if (!rep || !rep.items || !rep.items.length) return '';
@@ -177,6 +183,7 @@ function reportHTML(rep) {
         <div class="rep-tags">
           ${it.grade ? `<span class="tag">外觀 ${esc(it.grade)}・${esc(GRADE_TEXT[it.grade] || '')}</span>` : ''}
           ${it.battery ? `<span class="tag">電池 ${esc(it.battery)}%</span>` : ''}
+          ${Object.entries(REPORT_ACC).map(([k, l]) => { const v = (it.acc || {})[k]; return v ? `<span class="tag">${v === '有' ? '附' : '無'}${l}</span>` : ''; }).join('')}
           <span class="tag ${bad ? 'bad' : 'ok'}">${bad ? bad + ' 項異常' : '功能檢測皆正常'}</span>
         </div>
         ${it.photos.length ? `<div class="rep-photos">${it.photos.map(p => `<figure><img data-photo="${esc(p.id)}" alt="${esc(p.caption)}"><figcaption>${esc(p.caption)}</figcaption></figure>`).join('')}</div>` : ''}
@@ -753,7 +760,7 @@ async function mockApiInner(action, d) {
     const was = agreed(o.status), is = agreed(s), old = mockStock.filter(r => r.ref === o.id);
     if (was && !is) { if (old.some(r => r.status === '已售出')) throw new Error('這張訂單的商品已經售出，不能改狀態；請先到庫存改回「在庫」'); mockStock.splice(0, mockStock.length, ...mockStock.filter(r => r.ref !== o.id)); }
     if (is && !old.length) o.items.forEach((it, i) => mockStock.push({ sku: o.id + '-' + (i + 1), source: '宅配', ref: o.id, inAt: now(), category: { iPhone: '手機', iPad: '平板', Mac: '筆電' }[it.category] || '其他商品',
-      model: itemTitle(it), capacity: it.capacity || '', color: it.color || '', serial: it.imei || it.serial || '', notes: '', cost: i ? 0 : Number(o.quote) || 0, status: '整理中', warehouse: '永和門市', saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: by || '客戶', photos: [] }));
+      model: itemTitle(it), capacity: it.capacity || '', color: it.color || '', serial: it.imei || it.serial || '', notes: ['cable', 'charger'].map(k => { const v = (((((o.report || {}).sent || {}).items || [])[i] || {}).acc || {})[k]; return v && (v === '有' ? '附' : '無') + REPORT_ACC[k]; }).filter(Boolean).join('、'), box: ((((((o.report || {}).sent || {}).items || [])[i] || {}).acc || {}).box) || '無', cost: i ? 0 : Number(o.quote) || 0, status: '整理中', warehouse: '永和門市', saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: by || '客戶', photos: [] }));
     o.status = s; o.updatedAt = now(); o.history.push({ time: o.updatedAt, status: s, by: by || '客戶' }); } };
   const me = () => { const s = me0(); return d && d.viewAs ? { ...s, role: d.viewAs.role, perms: d.viewAs.perms.filter(p => s.perms.includes(p)), preview: true } : s; };
   const me0 = () => { const u = mockUsers.find(x => x.username === mockMe); return u ? { ...u, via: 'Staff' } : { username: '', name: mockOwnerName, role: '老闆', via: 'LINE', perms: Object.keys(MOCK_PERMS), mustChange: false }; };
