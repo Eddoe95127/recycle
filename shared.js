@@ -108,6 +108,137 @@ const WAREHOUSES = ['總倉', '永和門市']; // 庫存倉庫
 /** 搜尋不分大小寫、忽略空格：「iPhone15」也找得到「iPhone 15」 */
 const qNorm = v => String(v == null ? '' : v).toLowerCase().replace(/\s+/g, '');
 const qHit = (hay, q) => qNorm(hay).includes(qNorm(q));
+/* Mac 規格：年份＋處理器、RAM、硬碟分開點選，存成一行「2023 M3 Pro / 18GB / 512GB」（單據、庫存都用這一行） */
+const MAC_CPUS = {
+  'MacBook Neo 13吋': ['2026 A18 Pro'],
+  'MacBook Air 13吋': ['2018 Intel i5', '2019 Intel i5', '2020 Intel i3', '2020 Intel i5', '2020 Intel i7', '2020 M1', '2022 M2', '2024 M3', '2025 M4', '2026 M5'],
+  'MacBook Air 15吋': ['2023 M2', '2024 M3', '2025 M4', '2026 M5'],
+  'MacBook Pro 13吋': ['2016 Intel i5', '2016 Intel i7', '2017 Intel i5', '2017 Intel i7', '2018 Intel i5', '2018 Intel i7', '2019 Intel i5', '2019 Intel i7', '2020 Intel i5', '2020 Intel i7', '2020 M1', '2022 M2'],
+  'MacBook Pro 14吋': ['2021 M1 Pro', '2021 M1 Max', '2023 M2 Pro', '2023 M2 Max', '2023 M3', '2023 M3 Pro', '2023 M3 Max', '2024 M4', '2024 M4 Pro', '2024 M4 Max', '2025 M5', '2026 M5 Pro', '2026 M5 Max'],
+  'MacBook Pro 15吋': ['2016 Intel i7', '2017 Intel i7', '2018 Intel i7', '2018 Intel i9', '2019 Intel i7', '2019 Intel i9'],
+  'MacBook Pro 16吋': ['2019 Intel i7', '2019 Intel i9', '2021 M1 Pro', '2021 M1 Max', '2023 M2 Pro', '2023 M2 Max', '2023 M3 Pro', '2023 M3 Max', '2024 M4 Pro', '2024 M4 Max', '2026 M5 Pro', '2026 M5 Max'],
+  'iMac 24吋': ['2021 M1 2埠', '2021 M1 4埠', '2023 M3', '2024 M4'],
+  'iMac 27吋': ['2015 5K i5', '2015 5K i7', '2017 5K i5', '2017 5K i7', '2019 5K i5', '2019 5K i9', '2020 5K i5', '2020 5K i7', '2020 5K i9'],
+  'Mac mini': ['2018 Intel i3', '2018 Intel i5', '2018 Intel i7', '2020 M1', '2023 M2', '2023 M2 Pro', '2024 M4', '2024 M4 Pro', '2026 M6'],
+  'Mac Studio': ['2022 M1 Max', '2022 M1 Ultra', '2023 M2 Max', '2023 M2 Ultra', '2025 M4 Max', '2025 M3 Ultra'],
+  'Studio Display': ['標準玻璃 第一代', '奈米紋理玻璃 第一代', '標準玻璃 第二代', '奈米紋理玻璃 第二代'],
+};
+const MAC_MODELS = Object.keys(MAC_CPUS);
+/* 維修單的型號帶 A 編號：依編號列處理器 */
+const macYears = (years, chips) => years.flatMap(y => chips.map(c => `${y} ${/^i\d|^m\d/.test(c) ? 'Intel ' : ''}${c}`));
+const I57 = ['i5', 'i7'], MAC_A = {
+  A1369: ['2010 Core 2 Duo', '2011 Intel i5', '2011 Intel i7'], A1370: ['2010 Core 2 Duo', '2011 Intel i5', '2011 Intel i7'],
+  A1465: macYears([2012, 2013, 2014, 2015], I57), A1466: macYears([2012, 2013, 2014, 2015, 2017], I57),
+  A1534: ['2015 Intel M', '2016 Intel m3', '2016 Intel m5', '2016 Intel m7', '2017 Intel m3', '2017 Intel i5', '2017 Intel i7'],
+  A1932: macYears([2018, 2019], ['i5']), A2179: macYears([2020], ['i3', 'i5', 'i7']), A2337: ['2020 M1'], A2681: ['2022 M2'], A3113: ['2024 M3'],
+  A1278: ['2009 Core 2 Duo', '2010 Core 2 Duo', ...macYears([2011, 2012], I57)], A1286: ['2009 Core 2 Duo', '2010 Intel i5', '2010 Intel i7', '2011 Intel i7', '2012 Intel i7'],
+  A1398: macYears([2012, 2013, 2014, 2015], ['i7']), A1425: macYears([2012, 2013], I57), A1502: macYears([2013, 2014, 2015], I57),
+  A1706: macYears([2016, 2017], I57), A1708: macYears([2016, 2017], I57), A1707: macYears([2016, 2017], ['i7']),
+  A1989: macYears([2018, 2019], I57), A1990: macYears([2018, 2019], ['i7', 'i9']), A2159: macYears([2019], I57), A2251: macYears([2020], I57), A2289: macYears([2020], I57),
+  A2338: ['2020 M1', '2022 M2'], A2141: macYears([2019], ['i7', 'i9']),
+  A2442: ['2021 M1 Pro', '2021 M1 Max'], A2779: ['2023 M2 Pro', '2023 M2 Max'], A2918: ['2023 M3', '2023 M3 Pro', '2023 M3 Max'], A2992: ['2023 M3', '2023 M3 Pro', '2023 M3 Max'],
+  A2485: ['2021 M1 Pro', '2021 M1 Max'], A2780: ['2023 M2 Pro', '2023 M2 Max'], A2991: ['2023 M3 Pro', '2023 M3 Max'],
+  A3112: ['2024 M4', '2024 M4 Pro', '2024 M4 Max'], A3185: ['2024 M4', '2024 M4 Pro', '2024 M4 Max'], A3401: ['2024 M4', '2024 M4 Pro', '2024 M4 Max'],
+  'iMac 21.5吋（厚型）': ['2009 Core 2 Duo', '2010 Intel i3', '2010 Intel i5', '2010 Intel i7', '2011 Intel i5', '2011 Intel i7'],
+  'iMac 27吋（厚型）': ['2009 Core 2 Duo', '2009 Intel i5', '2009 Intel i7', '2010 Intel i3', '2010 Intel i5', '2010 Intel i7', '2011 Intel i5', '2011 Intel i7'],
+  'iMac 21.5吋（薄型）': [...macYears([2012, 2013], I57), '2014 Intel i5', ...macYears([2015, 2017], I57), '2019 Intel i3', '2019 Intel i5', '2019 Intel i7'],
+  'iMac 27吋（薄型）': [...macYears([2012, 2013], I57), '2014 5K i5', '2014 5K i7', '2015 5K i5', '2015 5K i7', '2017 5K i5', '2017 5K i7', '2019 5K i5', '2019 5K i9', '2020 5K i5', '2020 5K i7', '2020 5K i9'],
+};
+const macCpus = model => {
+  const m = String(model || '').trim(), a = (m.match(/A\d{4}/g) || []).filter(x => MAC_A[x]);
+  const n = qNorm(m), hit = Object.keys(MAC_CPUS).find(k => n.includes(qNorm(k))); // 前後多打年份、狀況也認得
+  return a.length ? [...new Set(a.flatMap(x => MAC_A[x]))] : MAC_CPUS[m] || MAC_A[m] || MAC_CPUS[hit] || [];
+};
+const MAC_RAMS = { 'A18 Pro': [8], M1: [8, 16], M2: [8, 16, 24], M3: [8, 16, 24], M4: [16, 24, 32], M5: [16, 24, 32],
+  'M1 Pro': [16, 32], 'M2 Pro': [16, 32], 'M3 Pro': [18, 36], 'M4 Pro': [24, 48, 64], 'M5 Pro': [24, 48, 64],
+  'M1 Max': [32, 64], 'M2 Max': [32, 64, 96], 'M3 Max': [36, 48, 64, 96, 128], 'M4 Max': [36, 48, 64, 128], 'M5 Max': [36, 48, 64, 128],
+  'M1 Ultra': [64, 128], 'M2 Ultra': [64, 128, 192], 'M3 Ultra': [96, 256, 512] };
+const MAC_SSDS = ['128GB', '256GB', '512GB', '1TB', '2TB', '4TB', '8TB'];
+const macRams = (model, cpu) => {
+  const known = macCpus(model).includes(cpu), chip = (cpu.match(/A18 Pro|M\d(?: (?:Pro|Max|Ultra))?/) || [])[0];
+  return ((known && (/Core 2/.test(cpu) ? [2, 4, 8, 16] : / (?:i\d|m\d|M)$/.test(cpu) ? (parseInt(cpu, 10) <= 2015 ? [4, 8, 16, 32] : [8, 16, 32, 64]) : MAC_RAMS[chip])) || [8, 16, 18, 24, 32, 36, 48, 64]).map(n => n + 'GB');
+};
+/** 拆開規格文字；估價表的「2018/2019」是年份不拆。只有一個容量又沒標示時，128GB 以上當硬碟 */
+const splitMac = c => {
+  const r = { cpu: '', ram: '', ssd: '' }, sizes = [], names = [];
+  String(c || '').split(/\s*\/(?!\s*\d{4}(?![\dGT]))\s*/i).map(x => x.trim()).filter(Boolean).forEach(x => {
+    const m = x.match(/^(RAM|SSD)?\s*(\d+)\s*([GT])B?$/i);
+    if (!m) return names.push(x);
+    const v = m[2] + m[3].toUpperCase() + 'B';
+    if (m[1]) r[m[1].toLowerCase()] = v; else sizes.push(v);
+  });
+  r.cpu = names.join('/');
+  if (sizes.length > 1) [r.ram, r.ssd] = sizes;
+  else if (sizes.length) r[/TB/.test(sizes[0]) || parseInt(sizes[0], 10) >= 128 ? 'ssd' : 'ram'] = sizes[0];
+  return r;
+};
+const joinMac = ({ cpu, ram, ssd }) => [cpu, ram && !ssd ? 'RAM ' + ram : ram, ssd && !ram ? 'SSD ' + ssd : ssd].filter(Boolean).join(' / ');
+const macSize = v => { const m = String(v || '').trim().match(/^(\d+)\s*([GT])?B?$/i); return m && +m[1] ? m[1] + (m[2] || 'G').toUpperCase() + 'B' : ''; }; // 只打數字＝GB
+/** Mac 規格區塊（處理器依型號、RAM 依處理器列出選項）；收購單、手動入庫、維修單共用，用 macBox 放進表單 */
+function macSpecHTML(it, i) {
+  const v = splitMac(it.capacity), m = it._m || {}, cpus = macCpus(it.model), disp = it.model === 'Studio Display';
+  const row = (key, label, list, ph, max) => {
+    const cur = v[key], man = m['mac_' + key] || !list.length, extra = !man && cur && !list.includes(cur) ? [cur] : [];
+    const chip = (val, text, on) => `<label class="chip"><input type="radio" name="mac_${key}${i}" data-mac="${key}" value="${esc(val)}" ${on ? 'checked' : ''}><span>${esc(text)}</span></label>`;
+    return `<div class="field" data-macf="${key}"><span>${label}</span>
+      ${list.length ? `<div class="chips">${[...extra, ...list].map(o => chip(o, o, !man && cur === o)).join('')}${chip(OTHER_OPT, '其他', man)}</div>` : ''}
+      ${man ? `<input class="input" data-mact="${key}" value="${esc(cur)}" maxlength="${max}" placeholder="${ph}" aria-label="${label}" ${list.length ? 'style="margin-top:8px"' : ''}>` : ''}
+      ${key === 'cpu' && extra.length && !disp ? `<p class="small" style="margin:6px 0 0;color:#8a5300">目前是「${esc(cur)}」，請點選這台實際的處理器</p>` : ''}</div>`;
+  };
+  return `<div class="mac-spec">
+    ${!it.model && !m.model ? '<p class="small muted" style="margin:0 0 12px">先選型號，這裡會列出該機型的處理器</p>' : row('cpu', disp ? '玻璃／世代' : '年份／處理器', cpus, '例：2023 M3 Pro', 14)}
+    ${disp ? '' : row('ram', 'RAM（執行記憶體）', macRams(it.model, v.cpu), '例：16GB', 6) + row('ssd', '儲存容量（硬碟 SSD）', MAC_SSDS, '例：512GB', 6)}
+    <p class="small" data-macsum ${it.capacity ? '' : 'hidden'}>規格顯示：<b>${esc(it.capacity)}</b></p></div>`;
+}
+/** 換 Mac 型號：不屬於新型號的處理器清掉，RAM、硬碟留著 */
+function macModel(it) {
+  const v = splitMac(it.capacity), list = macCpus(it.model);
+  if (!list.includes(v.cpu) && (list.length || !(it._m || {}).mac_cpu)) v.cpu = '';
+  if (it.model === 'Studio Display') v.ram = v.ssd = '';
+  it._m = it._m || {}; it._m.mac_cpu = it._m.mac_ram = it._m.mac_ssd = false; it.capacity = joinMac(v);
+}
+/** 把規格區塊畫進 box（類別不是筆電就清空）；點選後只重畫這一塊，畫面不會跳。uid：同頁不重複；onSet：規格改變時呼叫 */
+function macBox(box, it, uid, onSet) {
+  if (!box) return;
+  box.innerHTML = it.category === '筆電' ? macSpecHTML(it, uid) : '';
+  const set = (k, val) => {
+    const v = splitMac(it.capacity); v[k] = val;
+    if (k === 'cpu' && v.ram && !(it._m || {}).mac_ram && !macRams(it.model, val).includes(v.ram)) v.ram = ''; // 換處理器：不可能的 RAM 清掉
+    it.capacity = joinMac(v); if (onSet) onSet();
+  };
+  $$('[data-mac]', box).forEach(r => r.onchange = () => {
+    const k = r.dataset.mac, other = r.value === OTHER_OPT;
+    it._m = it._m || {}; it._m['mac_' + k] = other; set(k, other ? '' : r.value); macBox(box, it, uid, onSet);
+    $(other ? `[data-mact="${k}"]` : `[data-mac="${k}"]:checked`, box)?.focus({ preventScroll: true });
+  });
+  $$('[data-mact]', box).forEach(el => {
+    const k = el.dataset.mact;
+    el.oninput = () => {
+      set(k, k === 'cpu' ? el.value.trim().replace(/\s*\/\s*/g, ' ') : macSize(el.value));
+      const p = $('[data-macsum]', box); p.hidden = !it.capacity; $('b', p).textContent = it.capacity;
+    };
+    el.onblur = () => {
+      if (k === 'cpu' || !el.value.trim()) return;
+      const z = macSize(el.value); el.value = z;
+      if (!z) toast('容量請填數字加單位，例如 16GB、1TB');
+    };
+  });
+}
+/** 修改表單（收購單、維修單、庫存資料卡）的 Mac 規格：筆電改成點選，結果寫回原本的容量欄 capIn；沒動就不改原本的文字 */
+function macEdit({ box, capWrap, capIn, catIn, modelIn, category, uid }) {
+  if (!box || !capIn) return;
+  const mac = { category: catIn ? catIn.value : category, model: modelIn.value.trim(), capacity: capIn.value, _m: {} };
+  const draw = () => { const on = mac.category === '筆電'; capWrap.hidden = on; box.hidden = !on; macBox(box, mac, uid, () => { capIn.value = mac.capacity; }); };
+  if (catIn) catIn.onchange = () => { mac.category = catIn.value; mac.capacity = capIn.value; draw(); };
+  modelIn.onchange = () => {
+    const was = macCpus(mac.model), now = macCpus(modelIn.value), v = splitMac(mac.capacity);
+    mac.model = modelIn.value.trim();
+    if (mac.category !== '筆電') return;
+    if (now.length && was.includes(v.cpu) && !now.includes(v.cpu)) { v.cpu = ''; mac.capacity = capIn.value = joinMac(v); } // 換成別的型號：原本的處理器不適用就清掉；只是改錯字則保留
+    draw();
+  };
+  draw();
+}
 /** iPhone 15 Pro 以上：設定裡看得到電池循環次數，表單多一格可填 */
 const hasCycles = model => { const i = IPHONE_MODELS.indexOf(String(model || '').trim()); return i >= IPHONE_MODELS.indexOf('iPhone 15 Pro'); };
 const SLOTS = ['上午 09-12', '下午 13-18', '不指定'];
@@ -134,12 +265,13 @@ function itemSummary(it) {
   const parts = {
     iPhone: [it.model, it.capacity, it.color, it.newOrUsed, it.appearance, (it.issues || []).join('、'), it.imei && 'IMEI ' + it.imei, it.issueNote && '補充：' + it.issueNote],
     iPad: [it.model, it.connectivity, it.capacity, it.color, it.newOrUsed, cond],
-    Mac: [it.year, it.model, it.spec, it.newOrUsed, it.serial && 'S/N ' + it.serial, cond],
+    Mac: [macYear(it), it.model, it.spec, it.newOrUsed, it.serial && 'S/N ' + it.serial, cond],
     '其他': [it.name, it.issueNote],
   }[it.category] || [];
   return parts.filter(Boolean).join('｜');
 }
-const itemTitle = it => it.category === '其他' ? (it.name || '其他商品').split(/[，,\s]/)[0] : (it.category === 'Mac' ? [it.year, it.model].filter(Boolean).join(' ') : [it.model, it.capacity].filter(Boolean).join(' ')) || it.category;
+const macYear = it => it.year && !String(it.spec || '').includes(it.year) ? it.year : ''; // 規格裡已經有年份就不重複
+const itemTitle = it => it.category === '其他' ? (it.name || '其他商品').split(/[，,\s]/)[0] : (it.category === 'Mac' ? [macYear(it), it.model].filter(Boolean).join(' ') : [it.model, it.capacity].filter(Boolean).join(' ')) || it.category;
 
 /* ---------- 檢測報告 ---------- */
 const CHECK_ITEMS = [
@@ -179,7 +311,7 @@ function reportHTML(rep) {
     ${rep.items.map((it, i) => {
       const bad = it.checks.filter(c => c.r === 'bad').length;
       return `<div class="rep-item">
-        <div class="rep-title">${rep.items.length > 1 ? (i + 1) + '. ' : ''}${esc(it.title)}</div>
+        <div class="rep-title">${rep.items.length > 1 ? (i + 1) + '. ' : ''}${esc([it.title, it.spec].filter(Boolean).join(' '))}</div>
         <div class="rep-tags">
           ${it.grade ? `<span class="tag">外觀 ${esc(it.grade)}・${esc(GRADE_TEXT[it.grade] || '')}</span>` : ''}
           ${it.battery ? `<span class="tag">電池 ${esc(it.battery)}%</span>` : ''}
@@ -760,7 +892,7 @@ async function mockApiInner(action, d) {
     const was = agreed(o.status), is = agreed(s), old = mockStock.filter(r => r.ref === o.id);
     if (was && !is) { if (old.some(r => r.status === '已售出')) throw new Error('這張訂單的商品已經售出，不能改狀態；請先到庫存改回「在庫」'); mockStock.splice(0, mockStock.length, ...mockStock.filter(r => r.ref !== o.id)); }
     if (is && !old.length) o.items.forEach((it, i) => mockStock.push({ sku: o.id + '-' + (i + 1), source: '宅配', ref: o.id, inAt: now(), category: { iPhone: '手機', iPad: '平板', Mac: '筆電' }[it.category] || '其他商品',
-      model: itemTitle(it), capacity: it.capacity || '', color: it.color || '', serial: it.imei || it.serial || '', notes: ['cable', 'charger'].map(k => { const v = (((((o.report || {}).sent || {}).items || [])[i] || {}).acc || {})[k]; return v && (v === '有' ? '附' : '無') + REPORT_ACC[k]; }).filter(Boolean).join('、'), box: ((((((o.report || {}).sent || {}).items || [])[i] || {}).acc || {}).box) || '無', cost: i ? 0 : Number(o.quote) || 0, status: '整理中', warehouse: '永和門市', saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: by || '客戶', photos: [] }));
+      model: itemTitle(it), capacity: ((((o.report || {}).sent || {}).items || [])[i] || {}).spec || it.capacity || it.spec || '', color: it.color || '', serial: it.imei || it.serial || '', notes: ['cable', 'charger'].map(k => { const v = (((((o.report || {}).sent || {}).items || [])[i] || {}).acc || {})[k]; return v && (v === '有' ? '附' : '無') + REPORT_ACC[k]; }).filter(Boolean).join('、'), box: ((((((o.report || {}).sent || {}).items || [])[i] || {}).acc || {}).box) || '無', cost: i ? 0 : Number(o.quote) || 0, status: '整理中', warehouse: '永和門市', saleDate: '', channel: '', salePrice: '', updatedAt: now(), updatedBy: by || '客戶', photos: [] }));
     o.status = s; o.updatedAt = now(); o.history.push({ time: o.updatedAt, status: s, by: by || '客戶' }); } };
   const me = () => { const s = me0(); return d && d.viewAs ? { ...s, role: d.viewAs.role, perms: d.viewAs.perms.filter(p => s.perms.includes(p)), preview: true } : s; };
   const me0 = () => { const u = mockUsers.find(x => x.username === mockMe); return u ? { ...u, via: 'Staff' } : { username: '', name: mockOwnerName, role: '老闆', via: 'LINE', perms: Object.keys(MOCK_PERMS), mustChange: false }; };
@@ -897,7 +1029,7 @@ async function mockApiInner(action, d) {
       if (!d.name) throw new Error('請填寫姓名');
       if (!/^09\d{8}$/.test(String(d.phone || '').replace(/[\s-]/g, ''))) throw new Error('手機號碼格式不正確');
       if (!d.city || String(d.address || '').length < 5) throw new Error('請填寫完整收件地址');
-      const its = (d.items || []).map(x => x.category === '其他' ? { category: '其他', name: x.text } : { category: x.category, model: x.text });
+      const its = (d.items || []).map(x => x.category === '其他' ? { category: '其他', name: x.text } : { category: x.category, model: x.text, spec: x.category === 'Mac' ? x.spec || '' : '' });
       if (!its.length || (d.items || []).some(x => !x.text)) throw new Error('請至少新增一項回收商品，並填寫型號／容量／狀況');
       const o = { name: d.name, phone: d.phone, email: d.email || '', city: d.city, address: d.address, slot: d.slot || '不指定', pickDate: d.pickDate || '', note: d.note || '', items: its,
         id: 'AR261119' + String(mockDB.length + 1).padStart(3, '0'), createdAt: now(), status: '已預約', history: [{ time: now(), status: '已預約' }], updatedAt: now(),

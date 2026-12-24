@@ -220,6 +220,8 @@
   .st-sum .sub { color: var(--muted); font-size: 12px; }
   .st-sum th.c, .st-sum td.c { text-align: center; width: 64px; }
   .st-sum tbody tr[data-model] { cursor: pointer; } .st-sum tbody tr[data-model]:hover { background: #f8f8fa; }
+  .st-fams { margin: 0 0 10px; flex-wrap: wrap; } .st-fams .num { opacity: .6; font-weight: 500; }
+  .st-sum .st-famrow td { background: #f5f5f7; padding-top: 9px; padding-bottom: 9px; }
   .st-sum .st-tot td { background: #f5f5f7; border-top: 2px solid var(--ink, #1d1d1f); border-bottom: 0; }
   @media (max-width: 760px) { .st-sum .hide-m { display: none; } .st-sum th.c, .st-sum td.c { width: 52px; padding: 10px 4px; } }
   .st-price { max-width: 880px; }
@@ -625,8 +627,8 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261224h"></script>
-<script src="store.js?v=20261224d"></script>
+<script src="shared.js?v=20261224j"></script>
+<script src="store.js?v=20261224e"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
@@ -1383,8 +1385,8 @@ function openDrawer(id) {
 function manualOrderForm() {
   closeDrawer();
   const d = $('#drawer');
-  const itemRow = () => `<div class="mo-item" style="display:flex;gap:8px;margin-bottom:8px"><select class="input" data-mc style="max-width:110px">${opts(['iPhone', 'iPad', 'Mac', '其他'], 'iPhone')}</select>
-    <input class="input" data-mt placeholder="型號／容量／狀況，例：iPhone 15 Pro 256GB 電池 88%" style="flex:1"><button type="button" class="link" data-mdel aria-label="刪除這項">✕</button></div>`;
+  const itemRow = () => `<div class="mo-item" style="margin-bottom:8px"><div style="display:flex;gap:8px"><select class="input" data-mc style="max-width:110px">${opts(['iPhone', 'iPad', 'Mac', '其他'], 'iPhone')}</select>
+    <input class="input" data-mt placeholder="型號／容量／狀況，例：iPhone 15 Pro 256GB 電池 88%" style="flex:1"><button type="button" class="link" data-mdel aria-label="刪除這項">✕</button></div><div data-macbox style="margin-top:12px" hidden></div></div>`;
   d.innerHTML = `
     <div class="d-head"><b>＋ 手動新增宅配單</b><button class="d-close" aria-label="關閉">✕</button></div>
     <div class="d-body">
@@ -1397,7 +1399,7 @@ function manualOrderForm() {
         <div class="grid2"><label class="field"><span>收件日期</span><input class="input" type="date" id="moDate"></label>
           <label class="field"><span>收件時段</span><select class="input" id="moSlot">${opts(SLOTS, '不指定')}</select></label></div>
         <p class="small muted" style="margin:-4px 0 10px">後台建單不限日期，但黑貓週日不收件。</p></div>
-      <div class="card"><h3>回收商品 *</h3><div id="moItems">${itemRow()}</div>
+      <div class="card"><h3>回收商品 *</h3><datalist id="moMacs">${MAC_MODELS.map(m => `<option value="${esc(m)}">`).join('')}</datalist><div id="moItems">${itemRow()}</div>
         <button type="button" class="link" id="moAdd">＋ 再加一項</button></div>
       <div class="card"><h3>匯款帳戶（選填）</h3>
         <div class="grid2"><label class="field"><span>銀行</span><input class="input" id="moBank" list="moBanks" placeholder="例：822 中國信託"><datalist id="moBanks">${(typeof BANKS !== 'undefined' ? BANKS : []).map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
@@ -1415,10 +1417,19 @@ function manualOrderForm() {
   const box = $('#moItems', d);
   $('#moAdd', d).onclick = () => { if ($$('.mo-item', box).length < 10) box.insertAdjacentHTML('beforeend', itemRow()); };
   box.onclick = e => { const x = e.target.closest('[data-mdel]'); if (x && $$('.mo-item', box).length > 1) x.closest('.mo-item').remove(); };
+  box.onchange = e => { // Mac：型號從清單選，規格用點選
+    if (!e.target.matches('[data-mc], [data-mt]')) return;
+    const r = e.target.closest('.mo-item'), t = $('[data-mt]', r), mb = $('[data-macbox]', r), on = $('[data-mc]', r).value === 'Mac';
+    const m = r._mac = r._mac || { category: '筆電', model: '', capacity: '', _m: {}, uid: 'mo' + Math.random().toString(36).slice(2) };
+    mb.hidden = !on; t.placeholder = on ? '選擇或輸入型號，例：MacBook Pro 14吋' : '型號／容量／狀況，例：iPhone 15 Pro 256GB 電池 88%';
+    if (on) t.setAttribute('list', 'moMacs'); else t.removeAttribute('list');
+    if (!on) return;
+    m.model = t.value.trim(); macModel(m); macBox(mb, m, m.uid);
+  };
   $('#moSave', d).onclick = async e => {
     const btn = e.currentTarget, v = id => $(id, d).value.trim();
     const body = { name: v('#moName'), phone: v('#moPhone').replace(/[\s-]/g, ''), email: v('#moEmail'), city: v('#moCity'), address: v('#moAddr'), pickDate: v('#moDate'), slot: v('#moSlot'),
-      items: $$('.mo-item', box).map(r => ({ category: $('[data-mc]', r).value, text: $('[data-mt]', r).value.trim() })).filter(x => x.text),
+      items: $$('.mo-item', box).map(r => ({ category: $('[data-mc]', r).value, text: $('[data-mt]', r).value.trim(), spec: $('[data-mc]', r).value === 'Mac' && r._mac ? r._mac.capacity : '' })).filter(x => x.text),
       bank: { bankName: v('#moBank'), bankBranch: v('#moBranch'), bankAccount: v('#moAcct'), bankHolder: v('#moHolder') },
       note: v('#moNote'), internal: v('#moInternal'), notify: $('#moNotify', d).checked };
     const err = !body.name ? '請填寫姓名' : !/^09\d{8}$/.test(body.phone) ? '手機號碼格式不正確' : !body.city || body.address.length < 5 ? '請填寫完整收件地址' : !body.items.length ? '請至少填一項回收商品' : '';
@@ -1478,6 +1489,7 @@ function newReport(o) {
     summary: '',
     items: (o.items.length ? o.items : [{ category: '其他', name: '商品' }]).map(it => ({
       title: it.category === '其他' ? (it.name || '其他商品') : itemTitle(it),
+      ...(it.category === 'Mac' ? { spec: it.spec || '' } : {}),
       serial: it.imei || it.serial || '', // 客戶預約時填的 IMEI，檢測時核對
       grade: '', battery: '', acc: {}, base: '', deductions: [], photos: [],
       checks: CHECK_ITEMS.map(c => ({ k: c.k, label: c.label, r: 'ok', note: '' })),
@@ -1485,10 +1497,11 @@ function newReport(o) {
   };
 }
 
+const isMacItem = (o, i) => !!o.items[i] && o.items[i].category === 'Mac';
 function openReport(o) {
   repOrder = o;
   rep = o.report ? JSON.parse(JSON.stringify(o.report)) : newReport(o);
-  rep.items.forEach((x, i) => { if (!x.serial && o.items[i]) x.serial = o.items[i].imei || o.items[i].serial || ''; }); // 舊報告沒有序號：先帶客戶填的
+  rep.items.forEach((x, i) => { if (!x.serial && o.items[i]) x.serial = o.items[i].imei || o.items[i].serial || ''; if (isMacItem(o, i) && x.spec == null) x.spec = o.items[i].spec || ''; }); // 舊報告沒有序號：先帶客戶填的
   let ed = $('#repEd');
   if (!ed) { ed = document.createElement('div'); ed.id = 'repEd'; ed.className = 'rep-ed'; document.body.appendChild(ed); }
   drawReport();
@@ -1507,6 +1520,7 @@ function drawReport() {
       <datalist id="dedList">${DEDUCT_SUGGEST.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
       ${rep.items.map((it, i) => `<div class="card" data-i="${i}">
         <label class="field"><span>商品 ${rep.items.length > 1 ? i + 1 : ''}</span><input class="input" data-f="title" value="${esc(it.title)}"></label>
+        ${isMacItem(o, i) ? '<div data-macbox></div>' : ''}
         <label class="field"><span>IMEI／序號 <small class="muted" style="font-weight:400">${o.items[i] && o.items[i].imei ? `客戶填的：${esc(o.items[i].imei)}，請核對實機` : '請填實機上的 IMEI 或序號'}</small></span>
           <input class="input num" data-f="serial" value="${esc(it.serial || '')}" placeholder="${/mac/i.test(it.title || '') ? '左上角蘋果選單 → 關於這台 Mac → 序號' : '設定 → 一般 → 關於本機，或撥 *#06#'}" autocomplete="off" spellcheck="false"></label>
         <div class="grid2">
@@ -1549,6 +1563,11 @@ function drawReport() {
       <button class="btn btn-ghost" id="reSave">儲存草稿</button>
       ${canSubmit ? `<button class="btn btn-dark" id="reSubmit">${o.status === '已報價' ? '更新並重寄報價' : '送出報價給客戶'}</button>` : ''}
     </div>`;
+  rep.items.forEach((it, i) => { // Mac 規格：先帶客人填的，核對實機後點選（印在報告上，入庫也用這個）
+    const box = $(`[data-i="${i}"] [data-macbox]`, ed); if (!box) return;
+    const m = { category: '筆電', model: it.title, capacity: it.spec || '', _m: {} };
+    macBox(box, m, 'rep' + i, () => { it.spec = m.capacity; });
+  });
   $('.rep-ed-body', ed).scrollTop = keep;
   loadPhotos(ed);
   $('#reClose').onclick = closeReport;
