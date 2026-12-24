@@ -176,18 +176,92 @@ function pNextId(id) {
 /* ---------- 零件主檔 ---------- */
 function partsItemsPage() {
   app.innerHTML = `${pagesNav('parts/items')}${pToolbar(P('edit_parts') ? '<button class="btn btn-dark btn-sm" id="pnew" style="margin-left:auto">＋ 新增零件</button>' : '')}<div id="ptbl"></div>`;
+  const bat = P('edit_parts');
   const draw = () => {
     const list = pFilterParts();
-    if (!list.length) { $('#ptbl').innerHTML = `<div class="card empty">${pData.parts.length ? '沒有符合的零件' : '還沒有零件，按右上「＋ 新增零件」開始建立'}</div>`; return; }
-    $('#ptbl').innerHTML = `<table class="table"><thead><tr><th>產品編號／品名</th><th>單位</th><th class="hide-m">類別</th><th class="hide-m">主供應商</th><th class="hide-m">廠牌</th>${pCost() ? '<th class="num">進價</th>' : ''}<th class="num">售價</th><th class="hide-m">安全存量</th></tr></thead><tbody>
-      ${list.map(p => `<tr data-pid="${esc(p.id)}"><td><span class="num pt-id">${esc(p.id)}</span>${p.disabled ? ' ' + pBadge('停用') : ''}<div class="pt-name">${esc(p.name)}</div></td><td data-l="單位">${esc(p.unit)}</td><td class="hide-m">${esc(p.category || '—')}</td>
+    pSel.forEach(id => { if (!pPart(id)) pSel.delete(id); });
+    if (!list.length) { pBatchBar(list, draw); $('#ptbl').innerHTML = `<div class="card empty">${pData.parts.length ? '沒有符合的零件' : '還沒有零件，按右上「＋ 新增零件」開始建立'}</div>`; return; }
+    $('#ptbl').innerHTML = `${bat ? `<label class="pt-all"><input type="checkbox" data-pall> 全選目前 ${list.length} 項</label>` : ''}<table class="table pt-items"><thead><tr>${bat ? '<th class="st-ck"><label><input type="checkbox" data-pall aria-label="全選"></label></th>' : ''}<th>產品編號／品名</th><th>單位</th><th class="hide-m">類別</th><th class="hide-m">主供應商</th><th class="hide-m">廠牌</th>${pCost() ? '<th class="num">進價</th>' : ''}<th class="num">售價</th><th class="hide-m">安全存量</th></tr></thead><tbody>
+      ${list.map(p => `<tr data-pid="${esc(p.id)}" class="${bat && pSel.has(p.id) ? 'sel' : ''}">${bat ? `<td class="st-ck"><label><input type="checkbox" data-pck aria-label="勾選 ${esc(p.id)}" ${pSel.has(p.id) ? 'checked' : ''}></label></td>` : ''}<td><span class="num pt-id">${esc(p.id)}</span>${p.disabled ? ' ' + pBadge('停用') : ''}<div class="pt-name">${esc(p.name)}</div></td><td data-l="單位">${esc(p.unit)}</td><td class="hide-m">${esc(p.category || '—')}</td>
         <td class="hide-m">${esc(p.supplier || '—')}</td><td class="hide-m">${esc(p.brand || '—')}</td>${pCost() ? `<td class="num" data-l="進價">$${money(p.cost)}</td>` : ''}<td class="num" data-l="售價">${p.price ? '$' + money(p.price) : '<span class="sub">—</span>'}</td>
         <td class="hide-m small">${pWhs().map(w => (p.safety || {})[w] ? `${esc(w)} ${p.safety[w]}` : '').filter(Boolean).join('、') || '<span class="sub">—</span>'}</td></tr>`).join('')}</tbody></table>`;
-    $$('#ptbl tbody tr').forEach(tr => tr.onclick = () => P('edit_parts') ? partForm(pPart(tr.dataset.pid)) : partDrawer(tr.dataset.pid));
+    $$('#ptbl tbody tr').forEach(tr => tr.onclick = e => { if (e.target.closest('.st-ck')) return; P('edit_parts') ? partForm(pPart(tr.dataset.pid)) : partDrawer(tr.dataset.pid); });
+    if (!bat) return;
+    const all = $$('[data-pall]'), boxes = $$('[data-pck]');
+    const sync = () => { const on = list.filter(p => pSel.has(p.id)).length; all.forEach(a => { a.checked = on === list.length; a.indeterminate = on > 0 && on < list.length; }); pBatchBar(list, draw); };
+    const put = (c, on) => { const tr = c.closest('tr'); c.checked = on; tr.classList.toggle('sel', on); on ? pSel.add(tr.dataset.pid) : pSel.delete(tr.dataset.pid); };
+    boxes.forEach(c => c.onchange = () => { put(c, c.checked); sync(); });
+    all.forEach(a => a.onchange = () => { const on = a.checked; boxes.forEach(c => put(c, on)); sync(); });
+    sync();
   };
   pBindToolbar(draw);
   if ($('#pnew')) $('#pnew').onclick = () => partForm(null, true);
   draw();
+}
+/* ---------- 零件主檔批次：勾選後下方出現操作列 ---------- */
+const pSel = new Set();
+function pBarOff() { const b = $('#ptBar'); if (b) { b.remove(); document.body.style.paddingBottom = ''; } }
+window.addEventListener('hashchange', () => { if (location.hash !== '#parts/items') { pSel.clear(); pBarOff(); } });
+function pBatchBar(list, draw) {
+  if (!pSel.size) return pBarOff();
+  let bar = $('#ptBar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'ptBar'; bar.className = 'st-bar'; document.body.appendChild(bar); }
+  document.body.style.paddingBottom = '170px';
+  const seen = new Set(list.map(p => p.id)), out = [...pSel].filter(id => !seen.has(id)).length, sel = [...pSel].map(pPart).filter(Boolean);
+  const B = (a, t, c = '') => `<button type="button" class="btn btn-sm ${c}" data-pb="${a}">${t}</button>`;
+  bar.innerHTML = `<b>已選 ${pSel.size} 項${out ? `（${out} 項不在目前畫面）` : ''}</b>${B('category', '改類別')}${B('supplier', '改供應商')}${B('brand', '改廠牌')}${B('price', '改售價')}${B('safety', '安全存量')}${sel.some(p => !p.disabled) ? B('off', '停用') : ''}${sel.some(p => p.disabled) ? B('on', '恢復使用') : ''}${canManualIn() ? B('del', '刪除', 'st-bar-del') : ''}
+    <button type="button" class="link st-bar-x" data-pb="clear">取消選取</button>`;
+  $$('[data-pb]', bar).forEach(b => b.onclick = () => pBatchDo(b.dataset.pb, draw));
+}
+/** 批次修改的輸入框：body 是內容 HTML，read(w) 回傳要改的欄位，或回傳字串＝錯誤訊息 */
+function pBatchAsk(title, body, read) {
+  return new Promise(res => {
+    const w = document.createElement('div'); w.className = 'ask-wrap';
+    w.innerHTML = `<div class="ask-box" role="dialog" aria-modal="true"><p><b>${esc(title)}</b></p>${body}<p class="err" style="margin:6px 0 10px"></p>
+      <div class="ask-btns"><button type="button" class="btn btn-ghost" data-x>取消</button><button type="button" class="btn btn-dark" data-ok>套用</button></div></div>`;
+    const sel = $('select', w), own = $('[data-own]', w);
+    if (sel) sel.onchange = () => { own.hidden = sel.value !== '＋'; if (!own.hidden) own.focus(); };
+    w.onclick = e => {
+      if (e.target === w || e.target.closest('[data-x]')) { w.remove(); return res(null); }
+      if (!e.target.closest('[data-ok]')) return;
+      const v = read(w); if (typeof v === 'string') { $('.err', w).textContent = v; return; }
+      w.remove(); res(v);
+    };
+    document.body.appendChild(w);
+  });
+}
+async function pBatchDo(act, draw) {
+  if (act === 'clear') { pSel.clear(); return draw(); }
+  const ids = [...pSel], n = ids.length, names = { category: '類別', supplier: '主供應商', brand: '廠牌' };
+  let body = null;
+  if (names[act]) {
+    const L = names[act], opts = [...new Set([...(act === 'category' ? pData.cats : act === 'supplier' ? pPartyNames('廠商') : []), ...pData.parts.map(p => p[act])].filter(Boolean))];
+    const change = await pBatchAsk(`把 ${n} 項的${L}改成：`, `<select class="input" style="margin:8px 0"><option value="">請選擇</option>${opts.map(o => `<option value="=${esc(o)}">${esc(o)}</option>`).join('')}<option value="＋">＋ 自己輸入…</option>${act === 'category' ? '' : '<option value="-">（清空）</option>'}</select><input class="input" data-own hidden maxlength="${act === 'category' ? 20 : act === 'brand' ? 30 : 40}" placeholder="輸入${L}">`,
+      w => { const s = $('select', w).value, v = s === '＋' ? $('[data-own]', w).value.trim() : s === '-' ? '' : s.slice(1); return !s || (!v && s !== '-') ? `請選擇或輸入${L}` : { [act]: v }; });
+    if (!change) return; body = { change };
+  } else if (act === 'price') {
+    const change = await pBatchAsk(`把 ${n} 項的售價都改成：`, '<input class="input num" inputmode="numeric" placeholder="例：590；填 0＝清空售價" style="margin:8px 0">', w => { const v = $('input', w).value.trim(); return /^[\d,]+$/.test(v) ? { price: numv(v) } : '請填寫售價'; });
+    if (!change) return; body = { change };
+  } else if (act === 'safety') {
+    const change = await pBatchAsk(`設定 ${n} 項的安全存量`, `<p class="small muted" style="margin:0 0 8px">空白＝不更動，填 0＝取消</p>${pWhs().map(x => `<label class="small" style="display:flex;gap:10px;align-items:center;margin:6px 0"><span style="min-width:5em;text-align:left">${esc(x)}</span><input class="input num" data-w="${esc(x)}" inputmode="numeric" style="flex:1"></label>`).join('')}`,
+      w => { const s = {}; $$('[data-w]', w).forEach(i => { if (i.value.trim() !== '') s[i.dataset.w] = numv(i.value); }); return Object.keys(s).length ? { safety: s } : '請至少填一個倉庫'; });
+    if (!change) return; body = { change };
+  } else if (act === 'off' || act === 'on') {
+    if (!(await ask(act === 'off' ? `停用勾選的 ${n} 項零件？\n\n停用後選單和 POS 不會出現，庫存與紀錄都保留，之後可以恢復。` : `恢復使用勾選的 ${n} 項零件？`, act === 'off' ? '停用' : '恢復'))) return;
+    body = { change: { disabled: act === 'off' } };
+  } else if (act === 'del') {
+    const reason = await askReason(`刪除勾選的 ${n} 項零件？\n\n${ids.slice(0, 6).map(id => `${id} ${(pPart(id) || {}).name || ''}`).join('\n')}${n > 6 ? `\n…等 ${n} 項` : ''}\n\n有進出紀錄的零件不會刪除，請改用「停用」。`, `刪除 ${n} 項`);
+    if (!reason) return; body = { del: true, reason };
+  }
+  if (!body) return;
+  const btns = $$('#ptBar button'); btns.forEach(b => { b.disabled = true; }); const t = $('#ptBar b'); if (t) t.textContent = `處理 ${n} 項中…`;
+  try {
+    const r = await api('partsBatch', { ids, ...body }), m = new Map(r.parts.map(p => [p.id, p])), gone = new Set(r.deleted);
+    pData.parts = pData.parts.filter(p => !gone.has(p.id)).map(p => m.get(p.id) || p);
+    pSel.clear(); (r.skipped || []).forEach(id => pSel.add(id)); // 沒刪掉的留著勾選，可以直接改按停用
+    toast(!r.count ? (r.skipped.length ? `這 ${r.skipped.length} 項有進出紀錄，不能刪除，可以改用「停用」` : '沒有變動') : `已${body.del ? '刪除' : '更新'} ${r.count} 項` + (r.skipped.length ? `；${r.skipped.length} 項有進出紀錄沒刪` : ''));
+    if (location.hash === '#parts/items') partsItemsPage(); else { pSel.clear(); pBarOff(); }
+  } catch (x) { if (x.auth) { pBarOff(); return start(); } toast(x.message); draw(); }
 }
 function partForm(p, isNew) {
   if (!P('edit_parts')) return;
@@ -978,6 +1052,16 @@ function mockPartsApi(action, d, need) {
         const n = { ...x, id }; if (!s.perms.includes('view_cost')) { delete n.cost; delete n.stdCost; }
         if (p) Object.assign(p, n); else { p = { cost: 0, stdCost: 0, ...n }; M.parts.push(p); }
         return { ok: true, part: { ...p } };
+      }
+      case 'partsBatch': {
+        const s = need('edit_parts'), used = new Set([...M.moves.map(m => m.pid), ...M.docs.flatMap(o => o.items.map(i => i.pid))]), skipped = [], done = [];
+        M.parts.filter(p => d.ids.includes(p.id)).forEach(p => {
+          if (d.del) return used.has(p.id) ? skipped.push(p.id) : done.push(p);
+          const { safety, ...c } = d.change; Object.assign(p, c); if (safety) { p.safety = { ...p.safety, ...safety }; Object.keys(p.safety).forEach(w => { if (!p.safety[w]) delete p.safety[w]; }); } done.push(p);
+        });
+        if (d.del) M.parts = M.parts.filter(p => !done.includes(p));
+        mockPartsSave();
+        return { ok: true, parts: d.del ? [] : done.map(p => ({ ...p })), deleted: d.del ? done.map(p => p.id) : [], count: done.length, skipped };
       }
       case 'partsDocSave': {
         const s = need('edit_parts'), x = d.doc, type = x.type, st = stock();
