@@ -31,14 +31,38 @@ const MAC_CPUS = {
   'Mac Studio': ['2022 M1 Max', '2022 M1 Ultra', '2023 M2 Max', '2023 M2 Ultra', '2025 M4 Max', '2025 M3 Ultra'],
   'Studio Display': ['標準玻璃 第一代', '奈米紋理玻璃 第一代', '標準玻璃 第二代', '奈米紋理玻璃 第二代'],
 };
+/* 維修單的型號帶 A 編號：依編號列處理器 */
+const macYears = (years, chips) => years.flatMap(y => chips.map(c => `${y} ${/^i\d|^m\d/.test(c) ? 'Intel ' : ''}${c}`));
+const I57 = ['i5', 'i7'], MAC_A = {
+  A1369: ['2010 Core 2 Duo', '2011 Intel i5', '2011 Intel i7'], A1370: ['2010 Core 2 Duo', '2011 Intel i5', '2011 Intel i7'],
+  A1465: macYears([2012, 2013, 2014, 2015], I57), A1466: macYears([2012, 2013, 2014, 2015, 2017], I57),
+  A1534: ['2015 Intel M', '2016 Intel m3', '2016 Intel m5', '2016 Intel m7', '2017 Intel m3', '2017 Intel i5', '2017 Intel i7'],
+  A1932: macYears([2018, 2019], ['i5']), A2179: macYears([2020], ['i3', 'i5', 'i7']), A2337: ['2020 M1'], A2681: ['2022 M2'], A3113: ['2024 M3'],
+  A1278: ['2009 Core 2 Duo', '2010 Core 2 Duo', ...macYears([2011, 2012], I57)], A1286: ['2009 Core 2 Duo', '2010 Intel i5', '2010 Intel i7', '2011 Intel i7', '2012 Intel i7'],
+  A1398: macYears([2012, 2013, 2014, 2015], ['i7']), A1425: macYears([2012, 2013], I57), A1502: macYears([2013, 2014, 2015], I57),
+  A1706: macYears([2016, 2017], I57), A1708: macYears([2016, 2017], I57), A1707: macYears([2016, 2017], ['i7']),
+  A1989: macYears([2018, 2019], I57), A1990: macYears([2018, 2019], ['i7', 'i9']), A2159: macYears([2019], I57), A2251: macYears([2020], I57), A2289: macYears([2020], I57),
+  A2338: ['2020 M1', '2022 M2'], A2141: macYears([2019], ['i7', 'i9']),
+  A2442: ['2021 M1 Pro', '2021 M1 Max'], A2779: ['2023 M2 Pro', '2023 M2 Max'], A2918: ['2023 M3', '2023 M3 Pro', '2023 M3 Max'], A2992: ['2023 M3', '2023 M3 Pro', '2023 M3 Max'],
+  A2485: ['2021 M1 Pro', '2021 M1 Max'], A2780: ['2023 M2 Pro', '2023 M2 Max'], A2991: ['2023 M3 Pro', '2023 M3 Max'],
+  A3112: ['2024 M4', '2024 M4 Pro', '2024 M4 Max'], A3185: ['2024 M4', '2024 M4 Pro', '2024 M4 Max'], A3401: ['2024 M4', '2024 M4 Pro', '2024 M4 Max'],
+  'iMac 21.5吋（厚型）': ['2009 Core 2 Duo', '2010 Intel i3', '2010 Intel i5', '2010 Intel i7', '2011 Intel i5', '2011 Intel i7'],
+  'iMac 27吋（厚型）': ['2009 Core 2 Duo', '2009 Intel i5', '2009 Intel i7', '2010 Intel i3', '2010 Intel i5', '2010 Intel i7', '2011 Intel i5', '2011 Intel i7'],
+  'iMac 21.5吋（薄型）': [...macYears([2012, 2013], I57), '2014 Intel i5', ...macYears([2015, 2017], I57), '2019 Intel i3', '2019 Intel i5', '2019 Intel i7'],
+  'iMac 27吋（薄型）': [...macYears([2012, 2013], I57), '2014 5K i5', '2014 5K i7', '2015 5K i5', '2015 5K i7', '2017 5K i5', '2017 5K i7', '2019 5K i5', '2019 5K i9', '2020 5K i5', '2020 5K i7', '2020 5K i9'],
+};
+const macCpus = model => {
+  const m = String(model || '').trim(), a = (m.match(/A\d{4}/g) || []).filter(x => MAC_A[x]);
+  return a.length ? [...new Set(a.flatMap(x => MAC_A[x]))] : MAC_CPUS[m] || MAC_A[m] || MAC_CPUS[m.replace(/\s+吋/, '吋')] || [];
+};
 const MAC_RAMS = { 'A18 Pro': [8], M1: [8, 16], M2: [8, 16, 24], M3: [8, 16, 24], M4: [16, 24, 32], M5: [16, 24, 32],
   'M1 Pro': [16, 32], 'M2 Pro': [16, 32], 'M3 Pro': [18, 36], 'M4 Pro': [24, 48, 64], 'M5 Pro': [24, 48, 64],
   'M1 Max': [32, 64], 'M2 Max': [32, 64, 96], 'M3 Max': [36, 48, 64, 96, 128], 'M4 Max': [36, 48, 64, 128], 'M5 Max': [36, 48, 64, 128],
   'M1 Ultra': [64, 128], 'M2 Ultra': [64, 128, 192], 'M3 Ultra': [96, 256, 512] };
 const MAC_SSDS = ['128GB', '256GB', '512GB', '1TB', '2TB', '4TB', '8TB'];
 const macRams = (model, cpu) => {
-  const known = (MAC_CPUS[model] || []).includes(cpu), chip = (cpu.match(/A18 Pro|M\d(?: (?:Pro|Max|Ultra))?/) || [])[0];
-  return ((known && (/i\d$/.test(cpu) ? [8, 16, 32, 64] : MAC_RAMS[chip])) || [8, 16, 18, 24, 32, 36, 48, 64]).map(n => n + 'GB');
+  const known = macCpus(model).includes(cpu), chip = (cpu.match(/A18 Pro|M\d(?: (?:Pro|Max|Ultra))?/) || [])[0];
+  return ((known && (/Core 2/.test(cpu) ? [2, 4, 8, 16] : / (?:i\d|m\d|M)$/.test(cpu) ? (parseInt(cpu, 10) <= 2015 ? [4, 8, 16, 32] : [8, 16, 32, 64]) : MAC_RAMS[chip])) || [8, 16, 18, 24, 32, 36, 48, 64]).map(n => n + 'GB');
 };
 /** 拆開規格文字；估價表的「2018/2019」是年份不拆。只有一個容量又沒標示時，128GB 以上當硬碟 */
 const splitMac = c => {
@@ -56,9 +80,9 @@ const splitMac = c => {
 };
 const joinMac = ({ cpu, ram, ssd }) => [cpu, ram && !ssd ? 'RAM ' + ram : ram, ssd && !ram ? 'SSD ' + ssd : ssd].filter(Boolean).join(' / ');
 const macSize = v => { const m = String(v || '').trim().match(/^(\d+)\s*([GT])?B?$/i); return m && +m[1] ? m[1] + (m[2] || 'G').toUpperCase() + 'B' : ''; }; // 只打數字＝GB
-/** 收購單的 Mac 規格區塊（處理器依型號、RAM 依處理器列出選項） */
+/** Mac 規格區塊（處理器依型號、RAM 依處理器列出選項）；收購單、手動入庫、維修單共用，用 macBox 放進表單 */
 function macSpecHTML(it, i) {
-  const v = splitMac(it.capacity), m = it._m || {}, cpus = MAC_CPUS[it.model] || [], disp = it.model === 'Studio Display';
+  const v = splitMac(it.capacity), m = it._m || {}, cpus = macCpus(it.model), disp = it.model === 'Studio Display';
   const row = (key, label, list, ph, max) => {
     const cur = v[key], man = m['mac_' + key] || !list.length, extra = !man && cur && !list.includes(cur) ? [cur] : [];
     const chip = (val, text, on) => `<label class="chip"><input type="radio" name="mac_${key}${i}" data-mac="${key}" value="${esc(val)}" ${on ? 'checked' : ''}><span>${esc(text)}</span></label>`;
@@ -70,24 +94,34 @@ function macSpecHTML(it, i) {
   return `<div class="mac-spec">
     ${!it.model && !m.model ? '<p class="small muted" style="margin:0 0 12px">先選型號，這裡會列出該機型的處理器</p>' : row('cpu', disp ? '玻璃／世代' : '年份／處理器', cpus, '例：2023 M3 Pro', 14)}
     ${disp ? '' : row('ram', 'RAM（執行記憶體）', macRams(it.model, v.cpu), '例：16GB', 6) + row('ssd', '儲存容量（硬碟 SSD）', MAC_SSDS, '例：512GB', 6)}
-    <p class="small" data-macsum ${it.capacity ? '' : 'hidden'}>單據顯示：<b>${esc(it.capacity)}</b></p></div>`;
+    <p class="small" data-macsum ${it.capacity ? '' : 'hidden'}>規格顯示：<b>${esc(it.capacity)}</b></p></div>`;
 }
-function bindMac(card, it) {
+/** 換 Mac 型號：不屬於新型號的處理器清掉，RAM、硬碟留著 */
+function macModel(it) {
+  const v = splitMac(it.capacity), list = macCpus(it.model);
+  if (!list.includes(v.cpu) && (list.length || !(it._m || {}).mac_cpu)) v.cpu = '';
+  if (it.model === 'Studio Display') v.ram = v.ssd = '';
+  it._m = it._m || {}; it._m.mac_cpu = it._m.mac_ram = it._m.mac_ssd = false; it.capacity = joinMac(v);
+}
+/** 把規格區塊畫進 box（類別不是筆電就清空）；點選後只重畫這一塊，畫面不會跳。uid：同頁不重複；onSet：規格改變時呼叫 */
+function macBox(box, it, uid, onSet) {
+  if (!box) return;
+  box.innerHTML = it.category === '筆電' ? macSpecHTML(it, uid) : '';
   const set = (k, val) => {
     const v = splitMac(it.capacity); v[k] = val;
     if (k === 'cpu' && v.ram && !(it._m || {}).mac_ram && !macRams(it.model, val).includes(v.ram)) v.ram = ''; // 換處理器：不可能的 RAM 清掉
-    it.capacity = joinMac(v);
+    it.capacity = joinMac(v); if (onSet) onSet();
   };
-  $$('[data-mac]', card).forEach(r => r.onchange = () => {
+  $$('[data-mac]', box).forEach(r => r.onchange = () => {
     const k = r.dataset.mac, other = r.value === IN_OTHER;
-    it._m = it._m || {}; it._m['mac_' + k] = other; set(k, other ? '' : r.value); drawForm();
-    $(`[data-i="${card.dataset.i}"] ` + (other ? `[data-mact="${k}"]` : `[data-mac="${k}"]:checked`))?.focus({ preventScroll: true });
+    it._m = it._m || {}; it._m['mac_' + k] = other; set(k, other ? '' : r.value); macBox(box, it, uid, onSet);
+    $(other ? `[data-mact="${k}"]` : `[data-mac="${k}"]:checked`, box)?.focus({ preventScroll: true });
   });
-  $$('[data-mact]', card).forEach(el => {
+  $$('[data-mact]', box).forEach(el => {
     const k = el.dataset.mact;
     el.oninput = () => {
       set(k, k === 'cpu' ? el.value.trim().replace(/\s*\/\s*/g, ' ') : macSize(el.value));
-      const p = $('[data-macsum]', card); p.hidden = !it.capacity; $('b', p).textContent = it.capacity;
+      const p = $('[data-macsum]', box); p.hidden = !it.capacity; $('b', p).textContent = it.capacity;
     };
     el.onblur = () => {
       if (k === 'cpu' || !el.value.trim()) return;
@@ -798,7 +832,7 @@ function stepItems() {
           : it.category === '筆電' ? '' : pickField('容量／規格', 'data-f="capacity"', it.capacity, IN_CAPS, it._m && it._m.capacity)}
         ${pickField('顏色', 'data-f="color"', it.color, it.category === '手機' || it.category === '平板' || it.category === '筆電' ? colorsFor(it.model) : IN_COLORS, it._m && it._m.color)}
       </div>
-      ${it.category === '筆電' ? macSpecHTML(it, i) : ''}
+      <div data-macbox></div>
       <div class="field" data-boxf><span>原盒 *</span><div class="chips">${['有', '無'].map(v => `<label class="chip"><input type="radio" name="box${i}" data-box value="${v}" ${it.box === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>
       ${it.category === '平板' ? `<div class="field" data-netf><span>網路版本 *</span><div class="chips">${IN_NETS.map(([v, l]) => `<label class="chip"><input type="radio" name="net${i}" data-net value="${v}" ${splitNet(it.capacity).net === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>` : ''}
       <div class="field"><span style="display:flex;justify-content:space-between;align-items:center">IMEI／序號
@@ -872,12 +906,7 @@ function bindForm() {
       const f = el.dataset.f, other = el.value === IN_OTHER;
       it._m = it._m || {}; it._m[f] = other; it[f] = other ? '' : el.value;
       if (f === 'capgb') it.capacity = joinNet(it.capgb, splitNet(it.capacity).net);
-      if (f === 'model' && it.category === '筆電') { // 換 Mac 型號：不屬於新型號的處理器清掉，RAM、硬碟留著
-        const v = splitMac(it.capacity);
-        if (!(MAC_CPUS[it.model] || []).includes(v.cpu)) v.cpu = '';
-        if (it.model === 'Studio Display') v.ram = v.ssd = '';
-        it._m.mac_cpu = it._m.mac_ram = it._m.mac_ssd = false; it.capacity = joinMac(v);
-      }
+      if (f === 'model' && it.category === '筆電') macModel(it);
       if (other) { drawForm(); $(`[data-i="${card.dataset.i}"] input[data-f="${f}"][data-manual]`)?.focus(); }
       else if (f === 'model') drawForm(); // 換型號：顏色選項跟著換
     });
@@ -889,7 +918,7 @@ function bindForm() {
     $$('[data-net]', card).forEach(r => r.onchange = () => { it.capacity = joinNet(splitNet(it.capacity).gb, r.value); err(); });
     $$('[data-f]:not(select)', card).forEach(el => el.oninput = () => { it[el.dataset.f] = el.value; if (el.dataset.f === 'capgb') it.capacity = joinNet(el.value.trim(), splitNet(it.capacity).net); if (el.dataset.f === 'base') updPrice(); if (el.dataset.f === 'battery') batHint(it, card); });
     batHint(it, card);
-    bindMac(card, it);
+    macBox($('[data-macbox]', card), it, card.dataset.i);
     $$('[data-grade]', card).forEach(r => r.onchange = () => { it.grade = r.value; });
     const ckSum = () => {
       const bad = it.checks.filter(c => c.r === 'bad').length, na = it.checks.filter(c => c.r === 'na').length, s = $('[data-cksum]', card);
@@ -1903,8 +1932,9 @@ function manualInDrawer() {
         <div class="chips" style="margin-bottom:8px">${MN_CATS.map(c => `<label class="chip"><input type="radio" name="mc${i}" data-mc value="${c}" ${r.category === c ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div>
         <div class="grid2">
           <label class="field"><span>型號 *</span><input class="input" data-mf="model" list="mnModels" value="${esc(r.model)}" placeholder="例：iPhone 13 Pro"></label>
-          <label class="field"><span>容量／規格</span><input class="input" data-mf="capacity" value="${esc(r.capacity)}" placeholder="例：256GB、256GB LTE"></label>
+          <label class="field" data-capf ${r.category === '筆電' ? 'hidden' : ''}><span>容量／規格</span><input class="input" data-mf="capacity" value="${esc(r.capacity)}" placeholder="例：256GB、256GB LTE"></label>
           <label class="field"><span>顏色</span><input class="input" data-mf="color" value="${esc(r.color)}"></label>
+          <div data-macbox style="grid-column:1/-1" hidden></div>
           <label class="field"><span>IMEI／序號</span><input class="input num" data-mf="serial" value="${esc(r.serial)}" autocomplete="off" spellcheck="false"></label>
           <label class="field"><span>電池健康度（%）</span><input class="input num" data-mf="battery" inputmode="numeric" maxlength="3" value="${esc(r.battery)}" placeholder="例：86"></label>
           <div class="field"><span>原盒</span><div class="chips">${['有', '無'].map(v => `<label class="chip"><input type="radio" name="mbox${i}" data-mbox value="${v}" ${r.box === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>
@@ -1922,13 +1952,17 @@ function manualInDrawer() {
     const cnt = () => { const k = mn.rows.filter(r => r.model.trim() || r.serial.trim()).length; const b = $('#mnSave', d); b.textContent = `入庫 ${k} 台`; b.disabled = !k; };
     $$('[data-mi]', d).forEach(card => {
       const r = mn.rows[+card.dataset.mi];
+      const spec = () => { macBox($('[data-macbox]', card), r, 'mn' + card.dataset.mi); $('[data-capf]', card).hidden = r.category === '筆電'; $('[data-macbox]', card).hidden = r.category !== '筆電'; $('[data-mf=capacity]', card).value = r.capacity; };
+      spec();
+      $('[data-mf=model]', card).onchange = () => { if (r.category === '筆電') { macModel(r); spec(); } }; // 型號打完／選好
       $$('[data-mf]', card).forEach(el => el.oninput = () => {
         const f = el.dataset.mf; const numF = ['cost', 'battery', 'cycles'].includes(f); r[f] = numF ? el.value.replace(/[^\d]/g, '') : el.value; if (numF && el.value !== r[f]) el.value = r[f];
         if (f === 'model') { const cf = $('[data-cycf]', card); if (cf) cf.hidden = !(hasCycles(r.model) || r.cycles); }
-        if (f === 'model' && !r._catSet) { const g = mnGuess(r.model); if (g !== r.category) { r.category = g; $$('[data-mc]', card).forEach(x => { x.checked = x.value === g; }); } }
+        if (f === 'model' && !r._catSet) { const g = mnGuess(r.model); if (g !== r.category) { r.category = g; $$('[data-mc]', card).forEach(x => { x.checked = x.value === g; }); spec(); } }
+        if (f === 'model' && r.category === '筆電') spec();
         cnt();
       });
-      $$('[data-mc]', card).forEach(x => x.onchange = () => { r.category = x.value; r._catSet = 1; });
+      $$('[data-mc]', card).forEach(x => x.onchange = () => { r.category = x.value; r._catSet = 1; spec(); });
       $$('[data-mbox]', card).forEach(x => x.onchange = () => { r.box = x.value; });
     });
     $$('[data-mdel]', d).forEach(b => b.onclick = () => { mn.rows.splice(+b.dataset.mdel, 1); draw(); });

@@ -158,9 +158,10 @@ function drawRepairForm() {
       <div class="chips" style="margin-bottom:10px">${Object.keys(IN_CATS).map(c => `<label class="chip"><input type="radio" name="rpcat" data-rcat value="${c}" ${rp.category === c ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div>
       <div class="grid2">
         ${repairModelsOf(rp.category).length ? pickField('型號 *', 'data-rf="model"', rp.model, repairModelsOf(rp.category), rp._m.model, '輸入完整型號') : `<label class="field"><span>型號 *</span><input class="input" data-rf="model" value="${esc(rp.model)}" placeholder="例：AirPods Pro 2、Switch"></label>`}
-        ${pickField('容量／規格', 'data-rf="capacity"', rp.capacity, rp.category === '筆電' ? [] : IN_CAPS, rp._m.capacity)}
+        ${rp.category === '筆電' ? '' : pickField('容量／規格', 'data-rf="capacity"', rp.capacity, IN_CAPS, rp._m.capacity)}
         ${pickField('顏色', 'data-rf="color"', rp.color, ['手機', '平板', '筆電'].includes(rp.category) ? colorsFor(rp.model) : IN_COLORS, rp._m.color)}
       </div>
+      <div id="rpMac"></div>
       <div class="field"><span style="display:flex;justify-content:space-between;align-items:center">IMEI／序號
         <button type="button" class="link" style="font-size:15px;padding:6px 0" id="rpScan">📷 掃描自動辨識</button></span>
         <input class="input num" data-r="serial" value="${esc(rp.serial)}" autocomplete="off" spellcheck="false" aria-label="IMEI／序號"></div>
@@ -246,9 +247,11 @@ function bindRepairForm() {
   $$('select[data-pick][data-rf]').forEach(el => el.onchange = () => {
     const f = el.dataset.rf, other = el.value === IN_OTHER;
     rp._m[f] = other; rp[f] = other ? '' : el.value;
+    if (f === 'model' && rp.category === '筆電') macModel(rp);
     if (other || f === 'model') { drawRepairForm(); if (other) $(`input[data-rf="${f}"][data-manual]`)?.focus(); }
   });
   $$('input[data-rf]').forEach(el => el.oninput = () => { rp[el.dataset.rf] = el.value; });
+  macBox($('#rpMac'), rp, 'rp');
   $('#rpScan').onclick = () => scanDevice(rp, () => drawRepairForm());
   const addText = (key, field) => $$(`[data-add-${key}]`).forEach(b => b.onclick = () => {
     const v = b.getAttribute(`data-add-${key}`);
@@ -603,7 +606,8 @@ function repairEdit(o) {
     <div class="card"><h3>裝置</h3>
       <label class="field"><span>類別</span><select class="input" data-ef="category">${opts(Object.keys(IN_CATS), o.category)}</select></label>
       ${inp('型號 *', 'model')}
-      <div class="grid2">${inp('容量／規格', 'capacity')}${inp('顏色', 'color')}</div>
+      <div class="grid2"><div id="efCap">${inp('容量／規格', 'capacity')}</div>${inp('顏色', 'color')}</div>
+      <div id="efMac"></div>
       ${inp('IMEI／序號', 'serial')}
       <label class="field"><span>故障描述 *</span><textarea class="input" data-ef="issue" rows="3">${esc(o.issue)}</textarea></label>
       <label class="field"><span>外觀與配件</span><textarea class="input" data-ef="condition" rows="2">${esc(o.condition)}</textarea></label>
@@ -614,6 +618,11 @@ function repairEdit(o) {
       <div style="display:flex;gap:8px"><button class="btn btn-ghost" id="efCancel" style="flex:1">取消</button><button class="btn btn-dark" id="efSave" style="flex:2">儲存修改</button></div>
       <p class="err" id="efErr"></p></div>`;
   $('.d-body', d).scrollTop = 0;
+  const mac = { category: o.category, model: o.model, capacity: o.capacity || '', _m: {} }, capIn = $('[data-ef=capacity]', d); // 筆電：規格用點選，寫回容量欄
+  const macDraw = () => { $('#efCap', d).hidden = mac.category === '筆電'; macBox($('#efMac', d), mac, 'ef', () => { capIn.value = mac.capacity; }); };
+  macDraw();
+  $('[data-ef=category]', d).onchange = e => { mac.category = e.target.value; mac.capacity = capIn.value; macDraw(); };
+  $('[data-ef=model]', d).onchange = e => { mac.model = e.target.value.trim(); if (mac.category === '筆電') { macModel(mac); capIn.value = mac.capacity; macDraw(); } };
   $('#efInspect', d).onchange = e => { $('#efFeeBox', d).hidden = !e.target.checked; };
   $('#efCancel', d).onclick = () => repairDrawer(o);
   $('#efSave', d).onclick = async e => {
