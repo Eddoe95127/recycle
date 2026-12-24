@@ -130,6 +130,21 @@ function macBox(box, it, uid, onSet) {
     };
   });
 }
+/** 修改表單（收購單、維修單、庫存資料卡）的 Mac 規格：筆電改成點選，結果寫回原本的容量欄 capIn；沒動就不改原本的文字 */
+function macEdit({ box, capWrap, capIn, catIn, modelIn, category, uid }) {
+  if (!box || !capIn) return;
+  const mac = { category: catIn ? catIn.value : category, model: modelIn.value.trim(), capacity: capIn.value, _m: {} };
+  const draw = () => { const on = mac.category === '筆電'; capWrap.hidden = on; box.hidden = !on; macBox(box, mac, uid, () => { capIn.value = mac.capacity; }); };
+  if (catIn) catIn.onchange = () => { mac.category = catIn.value; mac.capacity = capIn.value; draw(); };
+  modelIn.onchange = () => {
+    const was = macCpus(mac.model), now = macCpus(modelIn.value), v = splitMac(mac.capacity);
+    mac.model = modelIn.value.trim();
+    if (mac.category !== '筆電') return;
+    if (now.length && was.includes(v.cpu) && !now.includes(v.cpu)) { v.cpu = ''; mac.capacity = capIn.value = joinMac(v); } // 換成別的型號：原本的處理器不適用就清掉；只是改錯字則保留
+    draw();
+  };
+  draw();
+}
 const IN_COLORS = ['黑色', '白色', '銀色', '灰色', '金色', '藍色', '綠色', '粉紅色', '紫色', '紅色', '原色鈦金屬', '沙漠色鈦金屬'];
 const IN_NOTES = [ // 門市收購「狀況／配件」的預選：會印在收購單的狀況欄、帶進庫存備註，用短詞、不要含「、」
   ['整體', ['功能正常', '外觀近全新', '輕微使用痕跡', '明顯刮傷']],
@@ -517,7 +532,8 @@ function intakeEdit(o) {
         <div class="grid2"><label class="field"><span>匯款期限</span><select class="input" data-ef="period">${opts(IN_PERIODS, o.period)}</select></label>${inp('指定日期', 'data-ef="payDate" type="date"', o.payDate)}</div></div></div>
     ${o.items.map((it, i) => `<div class="card"><h3>商品 ${i + 1}</h3>
       ${inp('品名／型號 *', `data-ei="${i}" data-k="model"`, it.model)}
-      <div class="grid2">${inp('容量／規格', `data-ei="${i}" data-k="capacity"`, it.capacity)}${inp('顏色', `data-ei="${i}" data-k="color"`, it.color)}</div>
+      <div class="grid2"><div data-efcap="${i}">${inp('容量／規格', `data-ei="${i}" data-k="capacity"`, it.capacity)}</div>${inp('顏色', `data-ei="${i}" data-k="color"`, it.color)}</div>
+      <div data-efmac="${i}"></div>
       ${inp('IMEI／序號', `data-ei="${i}" data-k="serial"`, it.serial)}
       ${inp('狀況說明', `data-ei="${i}" data-k="notes"`, it.notes)}
       ${cost ? inp('收購金額（NT$）', `data-ei="${i}" data-k="price" inputmode="numeric"`, it.price) : ''}</div>`).join('')}
@@ -525,6 +541,7 @@ function intakeEdit(o) {
       <div style="display:flex;gap:8px"><button class="btn btn-ghost" id="efCancel" style="flex:1">取消</button><button class="btn btn-dark" id="efSave" style="flex:2">儲存修改</button></div>
       <p class="err" id="efErr"></p></div>`;
   $('.d-body', d).scrollTop = 0;
+  o.items.forEach((it, i) => macEdit({ box: $(`[data-efmac="${i}"]`, d), capWrap: $(`[data-efcap="${i}"]`, d), capIn: $(`[data-ei="${i}"][data-k=capacity]`, d), modelIn: $(`[data-ei="${i}"][data-k=model]`, d), category: it.category, uid: 'ei' + i }));
   $$('input[name=efpay]', d).forEach(r => r.onchange = () => { $('#efBank', d).hidden = r.value !== '轉帳'; });
   $('#efCancel', d).onclick = () => intakeDrawer(o);
   $('#efSave', d).onclick = async e => {
@@ -1814,6 +1831,7 @@ function stockDrawer(r) {
   bindSuggest(d, r, it => { stockDrawer(it); if ($('#stTbl')) drawStock(); });
   bindPrep(d, r);
   if ($('#seOpen', d)) {
+    macEdit({ box: $('#seMac', d), capWrap: $('#seCapW', d), capIn: $('#seCap', d), catIn: $('#seCat', d), modelIn: $('#seModel', d), uid: 'se' });
     $('#seOpen', d).onclick = () => { const f = $('#seForm', d); f.hidden = !f.hidden; if (!f.hidden) f.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
     $('#seCancel', d).onclick = () => { $('#seForm', d).hidden = true; };
     const putBack = it => { const i = stockCache.findIndex(x => x.sku === it.sku); if (i >= 0) stockCache[i] = it; };
@@ -2019,8 +2037,9 @@ function seFormHTML(r) {
     <div class="grid2">
       ${f('型號 *', 'seModel', r.model, 'list="seModels"')}
       <label class="field"><span>類別</span><select class="input" id="seCat">${cats.map(c => `<option ${r.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-      ${f('容量／規格', 'seCap', r.capacity)}
+      <div id="seCapW">${f('容量／規格', 'seCap', r.capacity)}</div>
       ${f('顏色', 'seColor', r.color)}
+      <div id="seMac" style="grid-column:1/-1"></div>
       ${f('IMEI／序號', 'seSerial', r.serial, 'autocomplete="off" spellcheck="false"')}
       <label class="field"><span>倉庫</span><select class="input" id="seWh"><option value="">未指定</option>${WAREHOUSES.map(w => `<option ${r.warehouse === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label>
       ${f('電池健康度（%）', 'seBat', r.battery, 'inputmode="numeric" maxlength="3"')}

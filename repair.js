@@ -618,11 +618,7 @@ function repairEdit(o) {
       <div style="display:flex;gap:8px"><button class="btn btn-ghost" id="efCancel" style="flex:1">取消</button><button class="btn btn-dark" id="efSave" style="flex:2">儲存修改</button></div>
       <p class="err" id="efErr"></p></div>`;
   $('.d-body', d).scrollTop = 0;
-  const mac = { category: o.category, model: o.model, capacity: o.capacity || '', _m: {} }, capIn = $('[data-ef=capacity]', d); // 筆電：規格用點選，寫回容量欄
-  const macDraw = () => { $('#efCap', d).hidden = mac.category === '筆電'; macBox($('#efMac', d), mac, 'ef', () => { capIn.value = mac.capacity; }); };
-  macDraw();
-  $('[data-ef=category]', d).onchange = e => { mac.category = e.target.value; mac.capacity = capIn.value; macDraw(); };
-  $('[data-ef=model]', d).onchange = e => { mac.model = e.target.value.trim(); if (mac.category === '筆電') { macModel(mac); capIn.value = mac.capacity; macDraw(); } };
+  macEdit({ box: $('#efMac', d), capWrap: $('#efCap', d), capIn: $('[data-ef=capacity]', d), catIn: $('[data-ef=category]', d), modelIn: $('[data-ef=model]', d), uid: 'ef' });
   $('#efInspect', d).onchange = e => { $('#efFeeBox', d).hidden = !e.target.checked; };
   $('#efCancel', d).onclick = () => repairDrawer(o);
   $('#efSave', d).onclick = async e => {
