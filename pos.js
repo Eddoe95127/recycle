@@ -18,7 +18,9 @@ const posLineNet = it => Math.max(0, numv(it.qty) * numv(it.price) - numv(it.dis
 const posGross = () => posCart.items.reduce((t, it) => t + posLineNet(it), 0);
 const posTotal = () => Math.max(0, posGross() - Math.min(numv(posCart.discount), posGross()));
 const posDevLabel = d => [d.model, d.capacity, d.color].filter(Boolean).join(' ');
-const posKindText = { part: '零件／配件', dev: '二手機', misc: '手動品項' };
+const posKindText = { part: '零件／配件', dev: '二手機', misc: '手動品項', rep: '維修' };
+let posPendingRep = ''; // 從維修單按「帶到 POS」時，進收銀畫面後自動帶入
+const posRepSub = it => it.kind === 'rep' ? `維修單 ${it.rid}${it.dev ? '・' + it.dev : ''}` : '';
 function posTabs(cur) { return pagesNav(cur); }
 
 async function posRoute(page, refresh) {
@@ -80,7 +82,7 @@ function posQuickList() {
 }
 function posCashierPage() {
   const sh = posD.shift, set = posD.settings;
-  const shiftBar = sh ? `<div class="pos-shift on"><span>🟢 營業中 <b class="num">${esc(sh.id)}</b>・${esc(sh.openBy)} ${esc(sh.openAt.slice(11))} 開班・今日 ${sh.sum.count} 筆 <b class="num">NT$ ${pm(sh.sum.net)}</b></span><a class="btn btn-ghost btn-sm" href="#pos/shift">日結／交班</a></div>`
+  const shiftBar = sh ? `<div class="pos-shift on"><span>🟢 營業中 <b class="num">${esc(sh.id)}</b>・${esc(sh.openBy)} ${esc(sh.openAt.slice(11))} 開班・今日 ${sh.sum.count} 筆 <b class="num">NT$ ${pm(sh.sum.net)}</b>${sh.sum.cost ? `・雜支 <b class="num">$${pm(sh.sum.cost)}</b>` : ''}</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-sm" id="posCost" ${P('use_pos') ? '' : 'disabled'}>＋ 當日雜支</button><a class="btn btn-ghost btn-sm" href="#pos/shift">日結／交班</a></span></div>`
     : `<div class="pos-shift"><span>⚪ ${esc(posWh)} 還沒開班</span></div>`;
   app.innerHTML = `${posTabs('pos')}
     <div class="pos-top">${!SHOP ? `<select class="input" id="posWh" style="max-width:160px;border-radius:999px">${posD.whs.map(w => `<option ${w === posWh ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select>` : ''}${shiftBar}</div>
@@ -90,6 +92,7 @@ function posCashierPage() {
     <div class="pos-wrap">
       <div class="pos-left">
         <div class="pos-search"><input class="input" id="posQ" placeholder="掃條碼，或輸入品名／編號／IMEI 搜尋" autocomplete="off"><button class="btn btn-ghost" id="posMisc" type="button">＋ 手動品項</button></div>
+        <button class="btn btn-ghost btn-block" id="posRep" type="button" style="margin-top:10px">🔧 帶入維修單收款</button>
         <div id="posHits"></div>
         ${posQuickList().length ? `<div class="pos-quick">${posQuickList().map((q, i) => `<button type="button" data-q="${i}"><b>${esc(q.label)}</b><small>${esc(q.sub)}</small></button>`).join('')}</div>`
           : `<p class="small muted" style="margin:14px 4px">${P('manage_pos') ? '到「收銀設定」可以加常賣品項的快捷按鈕。' : '常賣品項的快捷按鈕可以請管理員在「收銀設定」新增。'}</p>`}
@@ -97,6 +100,7 @@ function posCashierPage() {
       <div class="pos-cart card" id="posCart"></div>
     </div>`;
   if ($('#posWh')) $('#posWh').onchange = async e => { posWh = e.target.value; app.innerHTML = posTabs('pos') + '<div class="spinner"></div>'; if (await posLoad()) posCashierPage(); };
+  if ($('#posCost')) $('#posCost').onclick = () => posCostForm(() => { toast('已登記雜支'); posCashierPage(); });
   if ($('#posOpen')) $('#posOpen').onclick = async e => {
     const btn = e.currentTarget; btn.disabled = true;
     try { await api('posShiftOpen', { wh: posWh, float: $('#posFloat').value }); await posLoad(); toast('已開班'); posCashierPage(); }
@@ -120,8 +124,52 @@ function posCashierPage() {
   };
   $$('[data-q]').forEach(b => b.onclick = () => { posAdd(posQuickList()[+b.dataset.q].hit); posDrawCart(); });
   $('#posMisc').onclick = () => posMiscDialog();
+  $('#posRep').onclick = () => posRepairDialog();
   posDrawCart();
+  if (posPendingRep) { const id = posPendingRep; posPendingRep = ''; posRepairPull(id); }
   if (sh && !('ontouchstart' in window)) q.focus();
+}
+/* ---------- 帶入維修單 ---------- */
+function posRepairAdd(r) {
+  if (posCart.items.some(it => it.rid === r.id)) { toast('這張維修單已經在購物車裡了'); return; }
+  r.lines.forEach((l, ri) => posCart.items.push({ kind: 'rep', rid: r.id, ri, dev: r.dev, name: l.name, qty: 1, price: l.price, disc: '' }));
+  posCartSave(); posDrawCart(); toast(`已帶入 ${r.customer} 的維修單`);
+}
+async function posRepairPull(id) {
+  try { const r = (await api('posRepairs', {})).list.find(x => x.id === id); if (r) posRepairAdd(r); else toast('這張維修單沒有要收的款項，或已經付款了'); }
+  catch (x) { if (x.auth) return start(); toast(x.message); }
+}
+/** 挑選還沒付款的維修單：待取件排最前面 */
+async function posRepairDialog() {
+  const w = document.createElement('div'); w.className = 'ask-wrap';
+  w.innerHTML = `<div class="ask-box pos-box" role="dialog" aria-modal="true" aria-label="帶入維修單" style="text-align:left"><b style="font-size:18px">帶入維修單</b><p class="small muted" style="margin:4px 0 10px">只列出還沒付款、有金額的維修單</p>
+    <input class="input" id="prQ" placeholder="搜尋 姓名／電話／單號／機型" autocomplete="off"><div id="prL" style="max-height:52vh;overflow:auto;margin:10px 0"><div class="spinner"></div></div>
+    <div class="ask-btns"><button type="button" class="btn btn-ghost" data-v="0">關閉</button></div></div>`;
+  document.body.appendChild(w);
+  w.onclick = e => { if (e.target === w || (e.target.dataset && e.target.dataset.v === '0')) w.remove(); };
+  let list = null;
+  const rank = { '待取件': 0, '無法維修': 1, '已取件': 2 }, col = { '待取件': '#34C759', '無法維修': '#8E8E93', '已取件': '#FF9500' };
+  const draw = () => {
+    if (!list) return;
+    const q = $('#prQ', w).value, L = list.filter(r => !q.trim() || qHit([r.id, r.customer, r.phone, r.dev, r.serial].join(' '), q));
+    $('#prL', w).innerHTML = L.length ? `<div class="pos-hits" style="position:static;margin:0">${L.map(r => `<button type="button" data-r="${esc(r.id)}"><span><b>${esc(r.customer)}・${esc(r.dev)}</b> ${pBadge(r.status === '已取件' ? '已取件未付款' : r.status, col[r.status] || '#0A84FF')}<small class="num">${esc(r.id)}・${esc(r.phone)}</small><small>${esc(r.lines.map(l => l.name).join('、'))}</small></span><b class="num">$${pm(r.total)}</b></button>`).join('')}</div>`
+      : `<p class="small muted" style="text-align:center;padding:20px 0">${list.length ? '找不到符合的維修單' : '目前沒有待收款的維修單'}</p>`;
+    $$('[data-r]', w).forEach(b => b.onclick = () => { w.remove(); posRepairAdd(list.find(r => r.id === b.dataset.r)); });
+  };
+  $('#prQ', w).oninput = draw;
+  try { list = (await api('posRepairs', {})).list.map((r, i) => ({ r, i })).sort((a, b) => (rank[a.r.status] ?? 3) - (rank[b.r.status] ?? 3) || a.i - b.i).map(x => x.r); draw(); }
+  catch (x) { if (x.auth) { w.remove(); return start(); } $('#prL', w).innerHTML = `<p class="err">${esc(x.message)}</p>`; }
+}
+/** POS 收款、退貨、作廢後，維修單清單要重新抓 */
+function posRepairsStale(items) {
+  if (!items.some(it => it.kind === 'rep') || !(P('repair') || P('view_cost'))) return;
+  repairs = []; if (typeof listStale !== 'undefined') listStale.repairs = 1;
+  loadRepairs().catch(() => {});
+}
+async function posOpenRepair(rid) {
+  location.hash = '#repair';
+  try { if (!repairs.some(o => o.id === rid)) await loadRepairs(); } catch (x) { if (x.auth) return start(); return toast(x.message); }
+  setTimeout(() => { const o = repairs.find(x => x.id === rid); if (o) repairDrawer(o); else toast('找不到這張維修單，請重新整理'); }, 80);
 }
 function posMiscDialog() {
   const w = document.createElement('div'); w.className = 'ask-wrap';
@@ -146,9 +194,9 @@ function posDrawCart() {
   el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">購物車 ${c.items.length ? `<span class="muted small">${c.items.reduce((t, it) => t + numv(it.qty), 0)} 件</span>` : ''}</h3>${c.items.length ? '<button class="link" id="posClr" type="button">清空</button>' : ''}</div>
     <div class="pos-lines">${c.items.length ? c.items.map((it, j) => {
       const p = it.kind === 'part' && posD.parts.find(x => x.id === it.pid), low = p && numv(it.qty) > p.qty;
-      return `<div class="pos-line"><div class="pos-ln-name"><b>${it.kind === 'dev' ? '📱 ' : ''}${esc(it.name)}</b><small class="num">${esc(it.pid || it.sku || '手動品項')}${it.serial ? '・' + esc(it.serial) : ''}${low ? ` <span style="color:#e5484d">・${esc(posWh)} 庫存只有 ${p.qty}</span>` : ''}</small></div>
-        <div class="pos-ln-ctl">${it.kind === 'dev' ? '<span class="pos-qty-fixed">1</span>' : `<span class="pos-step"><button type="button" data-dec="${j}">−</button><input class="num" data-qty="${j}" inputmode="numeric" value="${esc(it.qty)}"><button type="button" data-inc="${j}">＋</button></span>`}
-          <label>單價<input class="input num" data-price="${j}" inputmode="numeric" value="${esc(it.price)}"></label>
+      return `<div class="pos-line"><div class="pos-ln-name"><b>${it.kind === 'dev' ? '📱 ' : it.kind === 'rep' ? '🔧 ' : ''}${esc(it.name)}</b><small class="num">${esc(it.pid || it.sku || posRepSub(it) || '手動品項')}${it.serial ? '・' + esc(it.serial) : ''}${low ? ` <span style="color:#e5484d">・${esc(posWh)} 庫存只有 ${p.qty}</span>` : ''}</small></div>
+        <div class="pos-ln-ctl">${it.kind === 'dev' || it.kind === 'rep' ? '<span class="pos-qty-fixed">1</span>' : `<span class="pos-step"><button type="button" data-dec="${j}">−</button><input class="num" data-qty="${j}" inputmode="numeric" value="${esc(it.qty)}"><button type="button" data-inc="${j}">＋</button></span>`}
+          <label>單價<input class="input num" data-price="${j}" inputmode="numeric" value="${esc(it.price)}" ${it.kind === 'rep' ? 'readonly title="要改金額請到維修單修改"' : ''}></label>
           <label>折扣<input class="input num" data-disc="${j}" inputmode="numeric" value="${esc(it.disc)}" placeholder="0"></label>
           <b class="num pos-ln-amt">$${pm(posLineNet(it))}</b><button type="button" class="ph-del static" data-rm="${j}" aria-label="移除">✕</button></div></div>`;
     }).join('') : '<p class="muted" style="text-align:center;padding:28px 0">掃條碼或點左邊的品項加入</p>'}</div>
@@ -168,7 +216,7 @@ function posDrawCart() {
   if ($('#posClr')) $('#posClr').onclick = async () => { if (await ask('清空購物車？', '清空')) { posCartClear(); posDrawCart(); } };
   $$('[data-dec]', el).forEach(b => b.onclick = () => { const it = c.items[+b.dataset.dec]; it.qty = Math.max(1, numv(it.qty) - 1); redraw(); });
   $$('[data-inc]', el).forEach(b => b.onclick = () => { const it = c.items[+b.dataset.inc]; it.qty = numv(it.qty) + 1; redraw(); });
-  $$('[data-rm]', el).forEach(b => b.onclick = () => { c.items.splice(+b.dataset.rm, 1); redraw(); });
+  $$('[data-rm]', el).forEach(b => b.onclick = () => { const it = c.items[+b.dataset.rm]; if (it.kind === 'rep') { const n = c.items.filter(x => x.rid === it.rid).length; c.items = c.items.filter(x => x.rid !== it.rid); if (n > 1) toast('維修單整張移除了'); } else c.items.splice(+b.dataset.rm, 1); redraw(); });
   $$('[data-qty]', el).forEach(i => i.onchange = () => { c.items[+i.dataset.qty].qty = Math.max(1, Math.round(numv(i.value)) || 1); redraw(); });
   $$('[data-price]', el).forEach(i => i.onchange = () => { c.items[+i.dataset.price].price = i.value === '' ? '' : numv(i.value); redraw(); });
   $$('[data-disc]', el).forEach(i => i.onchange = () => { c.items[+i.dataset.disc].disc = i.value === '' ? '' : numv(i.value); redraw(); });
@@ -217,10 +265,10 @@ function posPayDialog() {
     const btn = e.target; btn.disabled = true; btn.textContent = '結帳中…';
     const low = c.items.filter(it => it.kind === 'part').map(it => ({ it, p: posD.parts.find(x => x.id === it.pid) })).filter(x => x.p && numv(x.it.qty) > x.p.qty);
     try {
-      const r = await api('posSale', { requestId: reqId, wh: posWh, items: c.items.map(it => ({ kind: it.kind, pid: it.pid, sku: it.sku, name: it.name, qty: numv(it.qty), price: numv(it.price), disc: numv(it.disc) })),
+      const r = await api('posSale', { requestId: reqId, wh: posWh, items: c.items.map(it => ({ kind: it.kind, pid: it.pid, sku: it.sku, rid: it.rid, ri: it.ri, name: it.name, qty: numv(it.qty), price: numv(it.price), disc: numv(it.disc) })),
         discount: numv(c.discount), pays: pays.filter(p => numv(p.amt)).map(p => ({ m: p.m, amt: numv(p.amt) })), received: received === '' ? cashAmt() : numv(received),
         phone: c.phone, member: c.member, taxId: c.taxId, carrier: c.carrier, note: c.note });
-      w.remove(); posCartClear(); await posLoad(); posCashierPage(); posReceiptDialog(r.sale);
+      w.remove(); posCartClear(); posRepairsStale(r.sale.items); await posLoad(); posCashierPage(); posReceiptDialog(r.sale);
       if (low.length) toast(`提醒：${low.map(x => x.p.name).join('、')} 庫存已不足，記得補貨`);
     } catch (x) { if (x.auth) return start(); $('#ppErr', w).textContent = x.message; btn.disabled = false; btn.textContent = '確認收款'; }
   };
@@ -232,9 +280,10 @@ function posReceiptDialog(o) {
     <p class="num" style="margin:4px 0 2px">${esc(o.id)}</p>
     <p style="font-size:22px;margin:6px 0"><b class="num">NT$ ${pm(Math.abs(o.total))}</b></p>
     ${o.change ? `<p class="pos-change" style="justify-content:center">找零 <b class="num">NT$ ${pm(o.change)}</b></p>` : ''}
+    ${P('repair') ? [...new Set(o.items.filter(it => it.kind === 'rep').map(it => it.rid))].map(rid => `<button class="btn btn-ghost btn-block" data-rp="${esc(rid)}" style="margin-bottom:10px">✍️ 回維修單 ${esc(rid)} 簽名取件</button>`).join('') : ''}
     <div class="ask-btns"><button class="btn btn-ghost" data-v="p">🖨 列印收據</button><button class="btn btn-dark" data-v="0">完成</button></div></div>`;
   document.body.appendChild(w);
-  w.onclick = e => { const v = e.target.dataset && e.target.dataset.v; if (v === 'p') posPrint(o); else if (v === '0' || e.target === w) w.remove(); };
+  w.onclick = e => { const v = e.target.dataset && e.target.dataset.v, rid = e.target.dataset && e.target.dataset.rp; if (rid) { w.remove(); return posOpenRepair(rid); } if (v === 'p') posPrint(o); else if (v === '0' || e.target === w) w.remove(); };
 }
 /** 收據：80mm 感熱紙（一般印表機也可以印） */
 function posPrint(o) {
@@ -244,7 +293,7 @@ function posPrint(o) {
     <div class="c" style="font-size:15px;font-weight:800">${esc(set.header || '佛斯特先生 FirstFix')}</div>${set.phone ? `<div class="c">${esc(set.phone)}</div>` : ''}
     <div class="c" style="margin-top:4px;font-weight:700">${o.type === '退貨' ? '退貨單' : '銷售收據'}${o.status === '已作廢' ? '（已作廢）' : ''}</div><hr>
     <table>${row('單號', esc(o.id))}${row('時間', esc(o.at))}${row('門市', esc(o.wh))}${row('收銀員', esc(o.cashier))}${o.ref ? row('原銷售單', esc(o.ref)) : ''}${o.member || o.phone ? row('會員', esc((o.member || '') + ' ' + (o.phone ? '***' + o.phone.slice(-3) : ''))) : ''}${o.taxId ? row('統一編號', esc(o.taxId)) : ''}${o.carrier ? row('載具', esc(o.carrier)) : ''}</table><hr>
-    <table>${o.items.map(it => `<tr><td colspan="2"><b>${esc(it.name)}</b>${it.serial ? `<br><span style="font-size:10px">IMEI ${esc(it.serial)}</span>` : ''}</td></tr>${row(`&nbsp;${it.qty} × ${pm(it.price)}${it.disc ? `（折 ${pm(it.disc)}）` : ''}`, pm(it.amount))}`).join('')}</table><hr>
+    <table>${o.items.map(it => `<tr><td colspan="2"><b>${esc(it.name)}</b>${it.serial ? `<br><span style="font-size:10px">IMEI ${esc(it.serial)}</span>` : ''}${it.kind === 'rep' ? `<br><span style="font-size:10px">${esc(posRepSub(it))}</span>` : ''}</td></tr>${row(`&nbsp;${it.qty} × ${pm(it.price)}${it.disc ? `（折 ${pm(it.disc)}）` : ''}`, pm(it.amount))}`).join('')}</table><hr>
     <table>${o.type === '銷售' ? row('小計', pm(o.subtotal)) + (o.discount ? row('整單折扣', '-' + pm(o.discount)) : '') : ''}${row(`<b>${o.type === '退貨' ? '退款' : '合計'}</b>`, `<b style="font-size:15px">NT$ ${pm(Math.abs(o.total))}</b>`)}
       ${o.pays.map(p => row(esc(p.m), pm(Math.abs(p.amt)))).join('')}${o.received ? row('收現金', pm(o.received)) + row('找零', pm(o.change)) : ''}</table><hr>
     ${o.note ? `<div>備註：${esc(o.note)}</div>` : ''}<div class="c" style="margin-top:6px">${esc(set.footer || '')}</div>
@@ -256,6 +305,30 @@ function posPrint(o) {
   setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 300);
 }
 
+/* ---------- 當日雜支（從收銀機拿現金付的小額支出，日結現金會扣掉） ---------- */
+function posCostForm(done) {
+  const sh = posD.shift, w = document.createElement('div'), key = 'ct' + Date.now() + Math.random().toString(36).slice(2, 7);
+  let cat = '', busy = false;
+  w.className = 'ask-wrap';
+  w.innerHTML = `<div class="ask-box" role="dialog" aria-modal="true" aria-label="當日雜支" style="text-align:left;max-width:420px;width:100%"><p style="font-weight:700;margin:0 0 4px">當日雜支</p><p class="small muted" style="margin:0 0 12px">從收銀機拿現金付的支出，日結時會自動扣掉。</p>
+    <div class="field"><span>項目</span><div style="display:flex;flex-wrap:wrap;gap:8px">${posD.settings.costs.map(c => `<button type="button" class="btn btn-ghost btn-sm" data-cc="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
+    <label class="field"><span>金額（NT$）</span><input class="input num" id="ctAmt" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span id="ctNL">說明（選填）</span><input class="input" id="ctNote" maxlength="60" placeholder="例：買衛生紙、寄貨運費"></label>
+    <p class="err" id="ctErr" style="margin:0 0 10px"></p><div class="ask-btns"><button type="button" class="btn btn-ghost" id="ctNo">取消</button><button type="button" class="btn btn-dark" id="ctOk">登記</button></div></div>`;
+  document.body.appendChild(w);
+  const err = m => { $('#ctErr', w).textContent = m; };
+  $$('[data-cc]', w).forEach(b => b.onclick = () => { cat = b.dataset.cc; $$('[data-cc]', w).forEach(x => { x.className = 'btn btn-sm ' + (x === b ? 'btn-dark' : 'btn-ghost'); }); $('#ctNL', w).textContent = cat === '其他' ? '說明（必填）' : '說明（選填）'; err(''); $('#ctAmt', w).focus(); });
+  $('#ctNo', w).onclick = () => { if (!busy) w.remove(); };
+  $('#ctOk', w).onclick = async e => {
+    const amt = numv($('#ctAmt', w).value), note = $('#ctNote', w).value.trim(), btn = e.currentTarget;
+    if (!cat) return err('請選擇雜支項目');
+    if (!(amt > 0)) return err('請填寫雜支金額');
+    if (cat === '其他' && !note) return err('選「其他」請填寫說明');
+    busy = btn.disabled = true; err('儲存中…');
+    try { const r = await api('posCost', { id: sh.id, act: 'add', key, cat, amt, note }); posD.shift = r.shift; w.remove(); done(); }
+    catch (x) { if (x.auth) { w.remove(); return start(); } busy = btn.disabled = false; err(x.message); }
+  };
+}
 /* ---------- 開班／日結／交班紀錄 ---------- */
 async function posShiftPage(refresh) {
   const sh = posD.shift, set = posD.settings;
@@ -274,13 +347,26 @@ async function posShiftPage(refresh) {
     };
   } else {
     const methods = [...new Set([...set.pays, ...Object.keys(sh.sum.expected)])].filter(m => m === '現金' || sh.sum.expected[m]);
-    $('#shCur').innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><h3 style="margin:0">🟢 營業中 <span class="num">${esc(sh.id)}</span></h3><span class="small muted">${esc(sh.openBy)} ${esc(sh.openAt)} 開班・零用金 $${pm(sh.float)}</span></div>
+    const costs = sh.costs || [];
+    $('#shCur').innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">當日雜支 <span class="num" id="shCostSum">NT$ ${pm(sh.sum.cost || 0)}</span></h3><button class="btn btn-ghost btn-sm" id="shCost" ${P('use_pos') ? '' : 'disabled'}>＋ 登記雜支</button></div>
+      ${costs.length ? `<table class="table" style="margin-top:8px"><tbody>${costs.map(c => `<tr><td><b>${esc(c.cat)}</b><div class="sub">${esc([c.note, c.at.slice(5) + ' ' + c.by].filter(Boolean).join('・'))}</div></td><td class="num">$${pm(c.amt)}</td><td style="width:1%"><button type="button" class="ph-del static" data-cd="${esc(c.key)}" aria-label="刪除這筆雜支" ${P('use_pos') ? '' : 'disabled'}>✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted" style="margin:8px 0 0">這一班還沒有雜支。從收銀機拿現金買東西、付運費，都記在這裡。</p>'}</div>
+    <div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><h3 style="margin:0">🟢 營業中 <span class="num">${esc(sh.id)}</span></h3><span class="small muted">${esc(sh.openBy)} ${esc(sh.openAt)} 開班・零用金 $${pm(sh.float)}</span></div>
       <p class="small muted" style="margin:6px 0 12px">本班 ${sh.sum.count} 筆銷售，淨額 <b>NT$ ${pm(sh.sum.net)}</b>。請清點各付款方式（現金請連零用金一起點），系統會比對差額。</p>
       <table class="table"><thead><tr><th>付款方式</th><th class="num">系統金額</th><th class="num">清點金額</th><th class="num">差額</th></tr></thead><tbody>
-      ${methods.map(m => `<tr><td>${esc(m)}${m === '現金' ? '<div class="sub">含零用金</div>' : ''}</td><td class="num">$${pm(sh.sum.expected[m] || 0)}</td><td class="num"><input class="input num" data-cnt="${esc(m)}" inputmode="numeric" style="width:120px;margin-left:auto"></td><td class="num" data-dif="${esc(m)}">—</td></tr>`).join('')}</tbody></table>
+      ${methods.map(m => `<tr><td>${esc(m)}${m === '現金' ? `<div class="sub">含零用金${sh.sum.cost ? '，已扣雜支 $' + pm(sh.sum.cost) : ''}</div>` : ''}</td><td class="num">$${pm(sh.sum.expected[m] || 0)}</td><td class="num"><input class="input num" data-cnt="${esc(m)}" inputmode="numeric" style="width:120px;margin-left:auto"></td><td class="num" data-dif="${esc(m)}">—</td></tr>`).join('')}</tbody></table>
       <label class="field" style="margin-top:10px"><span>交班備註（選填）</span><input class="input" id="shNote" placeholder="例：交給晚班 Eddie、零用金留 5000"></label>
       <button class="btn btn-dark btn-block" id="shClose" ${P('use_pos') ? '' : 'disabled'}>日結／交班</button><p class="err" id="shErr"></p></div>`;
     $$('[data-cnt]').forEach(i => i.oninput = () => { const m = i.dataset.cnt, td = $(`[data-dif="${m}"]`); if (i.value === '') { td.textContent = '—'; td.style.color = ''; return; } const dv = numv(i.value) - (sh.sum.expected[m] || 0); td.textContent = (dv > 0 ? '+' : '') + pm(dv); td.style.color = dv ? '#e5484d' : '#1a7f37'; });
+    // 登記或刪除雜支後重畫，已經填的清點金額和備註要留著
+    const redraw = () => { const v = {}, n = $('#shNote').value; $$('[data-cnt]').forEach(i => { v[i.dataset.cnt] = i.value; }); posShiftPage(); $$('[data-cnt]').forEach(i => { i.value = v[i.dataset.cnt] || ''; if (i.value) i.oninput(); }); $('#shNote').value = n; };
+    $('#shCost').onclick = () => posCostForm(() => { toast('已登記雜支'); redraw(); });
+    $$('[data-cd]').forEach(b => b.onclick = async () => {
+      const c = costs.find(x => x.key === b.dataset.cd);
+      if (!(await ask(`刪除這筆雜支？\n\n${c.cat} NT$ ${pm(c.amt)}${c.note ? '\n' + c.note : ''}`, '刪除'))) return;
+      b.disabled = true;
+      try { const r = await api('posCost', { id: sh.id, act: 'del', key: c.key }); posD.shift = r.shift; toast('已刪除雜支'); redraw(); }
+      catch (x) { if (x.auth) return start(); $('#shErr').textContent = x.message; b.disabled = false; }
+    });
     $('#shClose').onclick = async e => {
       const counted = {}; let miss = '';
       $$('[data-cnt]').forEach(i => { if (i.value.trim() === '') miss = miss || i.dataset.cnt; counted[i.dataset.cnt] = i.value; });
@@ -297,7 +383,7 @@ async function posShiftPage(refresh) {
     $('#shHist').innerHTML = list.length ? `<table class="table"><thead><tr><th>班別</th><th>開班</th><th>日結</th><th class="num">筆數</th><th class="num">淨額</th><th class="num">差額</th><th class="hide-m">備註</th></tr></thead><tbody>
       ${list.map(x => { const dt = x.diff ? Object.keys(x.diff).reduce((t, m) => t + x.diff[m], 0) : null;
         return `<tr data-sh="${esc(x.id)}"><td class="num">${esc(x.id)}<div class="sub">${esc(x.wh)}</div></td><td class="small">${esc(x.openAt)}<div class="sub">${esc(x.openBy)}・零用金 $${pm(x.float)}</div></td>
-        <td class="small">${x.status === '營業中' ? pBadge('營業中', '#34C759') : `${esc(x.closeAt)}<div class="sub">${esc(x.closeBy)}</div>`}</td><td class="num">${x.sum.count}</td><td class="num">$${pm(x.sum.net)}</td>
+        <td class="small">${x.status === '營業中' ? pBadge('營業中', '#34C759') : `${esc(x.closeAt)}<div class="sub">${esc(x.closeBy)}</div>`}</td><td class="num">${x.sum.count}</td><td class="num">$${pm(x.sum.net)}${x.sum.cost ? `<div class="sub">雜支 $${pm(x.sum.cost)}</div>` : ''}</td>
         <td class="num" style="font-weight:700;color:${dt ? '#e5484d' : '#1a7f37'}">${dt == null ? '' : dt ? (dt > 0 ? '+' : '') + pm(dt) : '相符'}</td><td class="hide-m small">${esc(x.note || '')}</td></tr>`; }).join('')}</tbody></table>` : '<div class="card empty">還沒有交班紀錄</div>';
     $$('[data-sh]').forEach(tr => tr.onclick = () => { const x = list.find(y => y.id === tr.dataset.sh); if (x && x.status !== '營業中') posPrintShift(x); });
   } catch (x) { if (x.auth) return start(); $('#shHist').innerHTML = `<div class="card empty">${esc(x.message)}</div>`; }
@@ -309,6 +395,7 @@ function posPrintShift(x) {
     <div style="text-align:center;font-size:15px;font-weight:800">日結表</div><div style="text-align:center">${esc(x.wh)}・${esc(x.id)}</div>
     <p>開班：${esc(x.openAt)} ${esc(x.openBy)}<br>日結：${esc(x.closeAt)} ${esc(x.closeBy)}<br>零用金：${pm(x.float)}<br>銷售 ${x.sum.count} 筆，淨額 NT$ ${pm(x.sum.net)}</p>
     <table><tr><th style="${td}">方式</th><th style="${td}">系統</th><th style="${td}">清點</th><th style="${td}">差額</th></tr>${ms.map(m => `<tr><td style="${td}">${esc(m)}</td><td style="${td};text-align:right">${pm((x.sum.expected || {})[m] || 0)}</td><td style="${td};text-align:right">${pm((x.counted || {})[m] || 0)}</td><td style="${td};text-align:right">${pm((x.diff || {})[m] || 0)}</td></tr>`).join('')}</table>
+    ${(x.costs || []).length ? `<p style="margin-bottom:4px"><b>當日雜支 NT$ ${pm(x.sum.cost)}</b>（系統現金已扣除）</p><table>${x.costs.map(c => `<tr><td style="${td}">${esc(c.cat)}${c.note ? '：' + esc(c.note) : ''}</td><td style="${td};text-align:right;white-space:nowrap">${pm(c.amt)}</td></tr>`).join('')}</table>` : ''}
     ${x.note ? `<p>備註：${esc(x.note)}</p>` : ''}<div style="margin-top:30px;border-bottom:1px solid #000;height:30px"></div><div>日結人員簽名</div></body></html>`;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
@@ -354,7 +441,7 @@ async function posSalesPage(refresh) {
   $('#sqQ').onkeydown = e => { if (e.key === 'Enter') run(); };
   $('#sqCsv').onclick = () => { if (!posSalesList) return; const c = P('view_profit') && !SHOP;
     csvDownload(`POS銷售明細_${q.from}_${q.to}.csv`, ['單號', '類別', '時間', '門市', '收銀員', '狀態', '會員', '電話', '品項', '編號', '數量', '單價', '折扣', '金額', ...(c ? ['成本'] : []), '付款', '統編', '載具', '原單'],
-      [].concat(...posSalesList.map(o => o.items.map(it => [o.id, o.type, o.at, o.wh, o.cashier, o.status, o.member, o.phone, it.name, it.pid || it.sku || '', it.qty, it.price, it.disc, it.amount, ...(c ? [it.cost == null ? '' : it.cost * it.qty * (o.type === '退貨' ? -1 : 1)] : []), o.pays.map(p => p.m + ' ' + p.amt).join('、'), o.taxId, o.carrier, o.ref])))); };
+      [].concat(...posSalesList.map(o => o.items.map(it => [o.id, o.type, o.at, o.wh, o.cashier, o.status, o.member, o.phone, it.name, it.pid || it.sku || it.rid || '', it.qty, it.price, it.disc, it.amount, ...(c ? [it.cost == null ? '' : it.cost * it.qty * (o.type === '退貨' ? -1 : 1)] : []), o.pays.map(p => p.m + ' ' + p.amt).join('、'), o.taxId, o.carrier, o.ref])))); };
   if (posSalesList && !refresh) draw(); else run();
 }
 function posSaleDrawer(o) {
@@ -369,7 +456,7 @@ function posSaleDrawer(o) {
       ${o.taxId ? `<div><span>統一編號</span><b class="num">${esc(o.taxId)}</b></div>` : ''}${o.carrier ? `<div><span>載具</span><b>${esc(o.carrier)}</b></div>` : ''}${o.note ? `<div><span>${o.type === '退貨' ? '退貨原因' : '備註'}</span><b>${esc(o.note)}</b></div>` : ''}
       ${o.voidAt ? `<div><span>作廢</span><b>${esc(o.voidAt)} ${esc(o.voidBy)}：${esc(o.voidReason)}</b></div>` : ''}</div></div>
       <div class="card"><h3>品項</h3><table class="table"><thead><tr><th>品名</th><th class="num">數量</th><th class="num">單價</th><th class="num">折扣</th><th class="num">金額</th>${posProfitOk(o) ? '<th class="num">成本</th>' : ''}</tr></thead><tbody>
-        ${o.items.map(it => `<tr><td>${it.kind === 'dev' ? '📱 ' : ''}${esc(it.name)}<div class="sub num">${esc(it.pid || it.sku || '手動品項')}${it.serial ? '・' + esc(it.serial) : ''}${it.ret ? `・<span style="color:#e5484d">已退 ${it.ret}</span>` : ''}</div></td><td class="num">${it.qty}</td><td class="num">${pm(it.price)}</td><td class="num">${it.disc ? pm(it.disc) : ''}</td><td class="num">${pm(it.amount)}</td>${posProfitOk(o) ? `<td class="num">${pm(it.cost * it.qty)}</td>` : ''}</tr>`).join('')}</tbody></table>
+        ${o.items.map(it => `<tr><td>${it.kind === 'dev' ? '📱 ' : it.kind === 'rep' ? '🔧 ' : ''}${esc(it.name)}<div class="sub num">${esc(it.pid || it.sku || posRepSub(it) || '手動品項')}${it.serial ? '・' + esc(it.serial) : ''}${it.ret ? `・<span style="color:#e5484d">已退 ${it.ret}</span>` : ''}</div></td><td class="num">${it.qty}</td><td class="num">${pm(it.price)}</td><td class="num">${it.disc ? pm(it.disc) : ''}</td><td class="num">${pm(it.amount)}</td>${posProfitOk(o) ? `<td class="num">${pm(it.cost * it.qty)}</td>` : ''}</tr>`).join('')}</tbody></table>
         <div class="pos-sum" style="margin-top:8px">${o.discount ? `<div><span>整單折扣</span><b class="num">-$${pm(o.discount)}</b></div>` : ''}<div class="pos-total"><span>${o.type === '退貨' ? '退款' : '合計'}</span><b class="num">NT$ ${pm(Math.abs(o.total))}</b></div>
         ${o.pays.map(p => `<div><span>${esc(p.m)}</span><b class="num">$${pm(Math.abs(p.amt))}</b></div>`).join('')}${o.received ? `<div><span>收現金／找零</span><b class="num">$${pm(o.received)}／$${pm(o.change)}</b></div>` : ''}
         ${posProfitOk(o) && o.type === '銷售' ? `<div><span>毛利</span><b class="num">$${pm(o.total - o.cost)}</b></div>` : ''}</div></div>
@@ -380,9 +467,9 @@ function posSaleDrawer(o) {
   $('#sdPrint', d).onclick = () => posPrint(o);
   if ($('#sdRet', d)) $('#sdRet', d).onclick = () => posReturnDrawer(o);
   if ($('#sdVoid', d)) $('#sdVoid', d).onclick = async () => {
-    const reason = await askReason(`作廢${o.type}單 ${o.id}？\n整張會回沖：零件回庫存、二手機改回${o.type === '退貨' ? '已售出' : '在庫'}。`, '確定作廢');
+    const reason = await askReason(`作廢${o.type}單 ${o.id}？\n整張會回沖：零件回庫存、二手機改回${o.type === '退貨' ? '已售出' : '在庫'}${o.items.some(it => it.kind === 'rep') ? `，維修單改回「${o.type === '退貨' ? '已付款' : '未付款'}」` : ''}。`, '確定作廢');
     if (!reason) return;
-    try { const r = await api('posVoid', { id: o.id, reason }); toast('已作廢'); posD = null; posAfterChange(r.sale); }
+    try { const r = await api('posVoid', { id: o.id, reason }); toast('已作廢'); posD = null; posRepairsStale(o.items); posAfterChange(r.sale); }
     catch (x) { if (x.auth) return start(); toast(x.message); }
   };
 }
@@ -396,26 +483,28 @@ function posReturnDrawer(o) {
   const firstPay = (o.pays.slice().sort((a, b) => b.amt - a.amt)[0] || {}).m || '現金'; // 預設退回原本付最多的方式
   let method = firstPay, reasonKeep = '';
   const keep = () => { const r = $('#rtR', d); if (r) reasonKeep = r.value; };
+  const repAll = i => { const r = o.items[i]; if (r.kind === 'rep') o.items.forEach((x, j) => { if (x.rid === r.rid) pick[j] = pick[i]; }); }; // 維修單整張一起退
   const est = () => o.items.reduce((t, it, i) => { const left = it.qty - (it.ret || 0); const q = pick[i]; if (!q) return t; return t + (q === left ? it.amount - (it.retAmt || 0) : Math.round(it.amount * q / it.qty)); }, 0);
   const draw = () => {
     const refund = est();
     d.innerHTML = `<div class="d-head"><b>退貨　<span class="num">${esc(o.id)}</span></b><button class="d-close" aria-label="關閉">✕</button></div>
     <div class="d-body"><div class="card"><h3>選擇要退的品項</h3>
-      ${o.items.map((it, i) => { const left = it.qty - (it.ret || 0); return `<div class="pos-line"><div class="pos-ln-name"><b>${esc(it.name)}</b><small>買 ${it.qty}${it.ret ? `、已退 ${it.ret}` : ''}・金額 $${pm(it.amount)}</small></div>
+      ${o.items.map((it, i) => { const left = it.qty - (it.ret || 0); return `<div class="pos-line"><div class="pos-ln-name"><b>${esc(it.name)}</b><small>${it.kind === 'rep' ? esc(posRepSub(it)) + '（整張一起退）・' : ''}買 ${it.qty}${it.ret ? `、已退 ${it.ret}` : ''}・金額 $${pm(it.amount)}</small></div>
         <div class="pos-ln-ctl">${left ? `<span class="pos-step"><button type="button" data-dec="${i}">−</button><input class="num" value="${pick[i]}" readonly><button type="button" data-inc="${i}">＋</button></span><small class="muted">最多 ${left}</small>` : '<span class="muted small">已全部退完</span>'}</div></div>`; }).join('')}
       <div class="pos-sum"><div class="pos-total"><span>退款</span><b class="num">NT$ ${pm(refund)}</b></div></div>
       <label class="field"><span>退款方式</span><select class="input" id="rtM">${posD && posD.settings ? posD.settings.pays.map(m => `<option ${m === method ? 'selected' : ''}>${esc(m)}</option>`).join('') : `<option>${esc(method)}</option>`}</select></label>
       <label class="field"><span>退貨原因（必填）</span><input class="input" id="rtR" placeholder="例：尺寸不合、商品瑕疵" value="${esc(reasonKeep)}"></label>
       <button class="btn btn-dark btn-block" id="rtGo" ${refund || pick.some(Boolean) ? '' : 'disabled'}>確認退貨（零件回庫存、二手機改回在庫）</button><p class="err" id="rtE"></p></div></div>`;
     $('.d-close', d).onclick = () => posSaleDrawer(o);
-    $$('[data-dec]', d).forEach(b => b.onclick = () => { const i = +b.dataset.dec; pick[i] = Math.max(0, pick[i] - 1); keep(); draw(); });
-    $$('[data-inc]', d).forEach(b => b.onclick = () => { const i = +b.dataset.inc, it = o.items[i]; pick[i] = Math.min(it.qty - (it.ret || 0), pick[i] + 1); keep(); draw(); });
+    $$('[data-dec]', d).forEach(b => b.onclick = () => { const i = +b.dataset.dec; pick[i] = Math.max(0, pick[i] - 1); repAll(i); keep(); draw(); });
+    $$('[data-inc]', d).forEach(b => b.onclick = () => { const i = +b.dataset.inc, it = o.items[i]; pick[i] = Math.min(it.qty - (it.ret || 0), pick[i] + 1); repAll(i); keep(); draw(); });
     $('#rtM', d).onchange = e => { method = e.target.value; };
     $('#rtGo', d).onclick = async e => {
       const reason = $('#rtR', d).value.trim(); if (!reason) return ($('#rtE', d).textContent = '請填寫退貨原因');
       const btn = e.target; btn.disabled = true;
       try {
         const r = await api('posReturn', { id: o.id, lines: pick.map((q, i) => ({ i, qty: q })).filter(l => l.qty), refund: refund ? [{ m: method, amt: refund }] : [], reason });
+        posRepairsStale(r.sale.items);
         toast('退貨完成'); posD = null; posReceiptDialog(r.sale); posAfterChange(r.orig);
       } catch (x) { if (x.auth) return start(); $('#rtE', d).textContent = x.message; btn.disabled = false; }
     };
@@ -571,9 +660,9 @@ function posReportDraw() {
   const gross = sum(sales, o => o.total), retAmt = -sum(rets, o => o.total), net = gross - retAmt, cost = sum(live, o => o.cost || 0), gp = net - cost;
   const lines = [].concat(...live.map(o => o.items.map(it => ({ o, it, sign: o.type === '退貨' ? -1 : 1 }))));
   const group = (keyF, labelF) => { const m = {}; lines.forEach(({ o, it, sign }) => { const k = keyF(o, it); if (k == null) return; const x = m[k] = m[k] || { k, label: labelF ? labelF(o, it) : k, qty: 0, amt: 0, cost: 0, n: new Set() }; x.qty += sign * it.qty; x.amt += it.amount; x.cost += sign * (it.cost || 0) * it.qty; x.n.add(o.id); }); return Object.values(m).map(x => ({ ...x, n: x.n.size })).sort((a, b) => b.amt - a.amt); };
-  const byItem = group((o, it) => it.kind === 'dev' ? 'dev:' + it.sku : it.kind === 'part' ? it.pid : 'misc:' + it.name, (o, it) => (it.kind === 'dev' ? '📱 ' : '') + it.name);
+  const byItem = group((o, it) => it.kind === 'dev' ? 'dev:' + it.sku : it.kind === 'part' ? it.pid : it.kind === 'rep' ? 'rep:' + it.name : 'misc:' + it.name, (o, it) => (it.kind === 'dev' ? '📱 ' : '') + it.name);
   const partCat = {}; (R.parts || []).forEach(p => { partCat[p.id] = p.category || '未分類'; });
-  const byCat = group((o, it) => it.kind === 'dev' ? '二手機' : it.kind === 'misc' ? '手動品項' : (partCat[it.pid] || '零件'));
+  const byCat = group((o, it) => it.kind === 'dev' ? '二手機' : it.kind === 'rep' ? '維修' : it.kind === 'misc' ? '手動品項' : (partCat[it.pid] || '零件'));
   const byWh = group(o => o.wh), byCashier = group(o => o.cashier), byDay = group(o => o.date).sort((a, b) => a.k < b.k ? -1 : 1);
   const bands = [[0, 499, '$0–499'], [500, 999, '$500–999'], [1000, 2999, '$1,000–2,999'], [3000, 9999, '$3,000–9,999'], [10000, 1e12, '$10,000 以上']];
   const byBand = group((o, it) => { const u = it.qty ? it.amount / it.qty / (o.type === '退貨' ? -1 : 1) : 0; const b = bands.find(x => u >= x[0] && u <= x[1]); return b ? b[2] : null; }).sort((a, b) => bands.findIndex(x => x[2] === a.k) - bands.findIndex(x => x[2] === b.k));
@@ -609,12 +698,14 @@ function posReportDraw() {
 
 /* ---------- 收銀設定 ---------- */
 function posSettingsPage() {
-  const s0 = posD.settings, st = { pays: s0.pays.slice(), quick: s0.quick.map(q => ({ ...q })), header: s0.header, footer: s0.footer, phone: s0.phone };
+  const s0 = posD.settings, st = { pays: s0.pays.slice(), costs: s0.costs.slice(), quick: s0.quick.map(q => ({ ...q })), header: s0.header, footer: s0.footer, phone: s0.phone };
   const label = p => `${p.id}　${p.name}`;
   const draw = () => {
     app.innerHTML = `${posTabs('pos/settings')}
     <div class="card" style="margin-top:18px"><h3>付款方式</h3><div class="pos-paychips">${st.pays.map((m, i) => `<span class="pos-chip">${esc(m)}${m === '現金' ? '' : `<button type="button" data-pr="${i}">✕</button>`}</span>`).join('')}</div>
       <div style="display:flex;gap:8px;margin-top:8px"><input class="input" id="psPay" placeholder="新增付款方式，例：Apple Pay" style="max-width:260px"><button class="btn btn-ghost btn-sm" id="psPayAdd">新增</button></div></div>
+    <div class="card"><h3>當日雜支項目</h3><div class="pos-paychips">${st.costs.map((m, i) => `<span class="pos-chip">${esc(m)}${m === '其他' ? '' : `<button type="button" data-cr="${i}">✕</button>`}</span>`).join('')}</div>
+      <div style="display:flex;gap:8px;margin-top:8px"><input class="input" id="psCost" maxlength="16" placeholder="新增雜支項目，例：飲用水" style="max-width:260px"><button class="btn btn-ghost btn-sm" id="psCostAdd">新增</button></div></div>
     <div class="card"><h3>快捷按鈕（收銀畫面的常賣品項）</h3>
       ${st.quick.length ? st.quick.map((q, i) => { const p = q.kind === 'part' && posD.parts.find(x => x.id === q.pid); return `<div class="pos-line"><div class="pos-ln-name"><b>${esc(q.kind === 'part' ? (p ? p.name : q.pid + '（找不到）') : q.name)}</b><small>${q.kind === 'part' ? esc(q.pid) + (p ? '・$' + pm(p.price) : '') : '手動品項・$' + pm(q.price)}</small></div>
         <div class="pos-ln-ctl"><label>按鈕文字<input class="input" data-ql="${i}" value="${esc(q.label || '')}" placeholder="預設用品名" style="width:130px"></label><button type="button" class="btn btn-ghost btn-sm" data-qu="${i}" ${i ? '' : 'disabled'}>↑</button><button type="button" class="ph-del static" data-qd="${i}">✕</button></div></div>`; }).join('') : '<p class="small muted">還沒有快捷按鈕</p>'}
@@ -625,6 +716,8 @@ function posSettingsPage() {
     <button class="btn btn-dark btn-block" id="psSave">儲存設定</button><p class="err" id="psE"></p>`;
     const keep = () => { st.header = $('#psH').value; st.phone = $('#psPh').value; st.footer = $('#psF').value; $$('[data-ql]').forEach(i => { st.quick[+i.dataset.ql].label = i.value; }); };
     $$('[data-pr]').forEach(b => b.onclick = () => { keep(); st.pays.splice(+b.dataset.pr, 1); draw(); });
+    $$('[data-cr]').forEach(b => b.onclick = () => { keep(); st.costs.splice(+b.dataset.cr, 1); draw(); });
+    $('#psCostAdd').onclick = () => { keep(); const v = $('#psCost').value.trim(); if (v && !st.costs.includes(v)) st.costs.splice(Math.max(0, st.costs.indexOf('其他')), 0, v); draw(); };
     $('#psPayAdd').onclick = () => { keep(); const v = $('#psPay').value.trim(); if (v && !st.pays.includes(v)) st.pays.push(v); draw(); };
     $$('[data-qd]').forEach(b => b.onclick = () => { keep(); st.quick.splice(+b.dataset.qd, 1); draw(); });
     $$('[data-qu]').forEach(b => b.onclick = () => { keep(); const i = +b.dataset.qu; [st.quick[i - 1], st.quick[i]] = [st.quick[i], st.quick[i - 1]]; draw(); });
@@ -643,18 +736,21 @@ function posSettingsPage() {
 const mockPos = (() => { let s = null; try { s = JSON.parse(localStorage.getItem('mockPos') || 'null'); } catch (e) {} return s || { sales: [], shifts: [], members: [], restock: [], settings: null, seq: 0 }; })();
 function mockPosApi(action, d, need) {
   const M = mockPos, P2 = (s, p) => s.perms.includes(p), now = () => { const x = new Date(); return localDay() + ' ' + String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
-  const set = () => M.settings || { pays: ['現金', '刷卡', '轉帳', 'LINE Pay', '街口支付'], quick: [], header: '佛斯特先生 FirstFix 永和店', footer: '感謝您的光臨！商品如有問題，請保留收據於 7 日內辦理退換貨。', phone: '' };
+  const COSTS = ['茶水餐飲', '文具用品', '清潔用品', '運費郵資', '停車交通', '包材耗材', '其他'], set = () => M.settings ? { costs: COSTS, ...M.settings } : { costs: COSTS, pays: ['現金', '刷卡', '轉帳', 'LINE Pay', '街口支付'], quick: [], header: '佛斯特先生 FirstFix 永和店', footer: '感謝您的光臨！商品如有問題，請保留收據於 7 日內辦理退換貨。', phone: '' };
   const id = pre => pre + localDay().slice(2).replace(/-/g, '') + String(++M.seq).padStart(3, '0');
   const canSee = s => P2(s, 'use_pos') || P2(s, 'manage_pos');
   const stock = () => { const st = {}; mockParts.moves.forEach(m => { const p = st[m.pid] = st[m.pid] || {}; p[m.wh] = (p[m.wh] || 0) + m.qty; }); return st; };
   const move = (s, list) => list.forEach(m => mockParts.moves.push({ at: now(), date: localDay(), by: s.name, ...m }));
   const openSh = wh => M.shifts.find(x => x.wh === wh && x.status === '營業中');
-  const sumOf = sh => { const by = {}; let n = 0, net = 0; M.sales.filter(o => o.shift === sh.id && o.status !== '已作廢').forEach(o => { if (o.type === '銷售') n++; net += o.total; o.pays.forEach(p => { by[p.m] = (by[p.m] || 0) + p.amt; }); }); const ex = { ...by }; ex['現金'] = (ex['現金'] || 0) + sh.float; return { count: n, net, pays: by, expected: sh.status === '營業中' ? ex : sh.expected }; };
+  const sumOf = sh => { const by = {}; let n = 0, net = 0; M.sales.filter(o => o.shift === sh.id && o.status !== '已作廢').forEach(o => { if (o.type === '銷售') n++; net += o.total; o.pays.forEach(p => { by[p.m] = (by[p.m] || 0) + p.amt; }); }); const ex = { ...by }; const cost = (sh.costs || []).reduce((t, x) => t + x.amt, 0); ex['現金'] = (ex['現金'] || 0) + sh.float - cost; return { count: n, net, cost, pays: by, expected: sh.status === '營業中' ? ex : sh.expected }; };
   const shOut = sh => ({ ...sh, sum: sumOf(sh) });
   const cst = s => P2(s, 'view_cost') || P2(s, 'view_profit');
   const out = (o, s) => { const c = JSON.parse(JSON.stringify(o)); if (!cst(s)) { c.cost = null; c.items.forEach(it => { it.cost = null; }); } return c; };
   const devBack = (s, items) => items.filter(it => it.kind === 'dev').forEach(it => { const r = mockStock.find(x => x.sku === it.sku); if (r) Object.assign(r, { status: '在庫', saleDate: '', channel: '', salePrice: '', saleBy: '', posRef: '' }); });
   const fail = m => { throw new Error(m); };
+  const repLines = o => { const q = o.items.reduce((t, x) => t + numv(x.amount), 0), f = o.inspect ? numv(o.inspectFee) : 0; return o.status === '無法維修' || !q ? (f ? [{ name: '檢測費', price: f }] : []) : o.status === '已取件' && o.fee && o.fee !== q ? [{ name: '維修費用：' + o.items.map(x => x.name).join('、'), price: o.fee }] : o.items.map(x => ({ name: x.name, price: numv(x.amount) })); };
+  const repMark = (s, items, sale, back) => [...new Set(items.filter(it => it.kind === 'rep').map(it => it.rid))].forEach(rid => { const o = mockRepairs.find(x => x.id === rid); if (!o || (back && o.posRef !== sale.id)) return; const amt = items.filter(it => it.rid === rid).reduce((t, it) => t + Math.abs(it.amount), 0);
+    if (back) { Object.assign(o, { paid: '未付款', posRef: '' }); if (o.status !== '已取件') Object.assign(o, { fee: null, payment: '' }); } else Object.assign(o, { paid: '已付款', posRef: sale.id, fee: amt, payment: sale.pays.map(p => p.m).join('＋') }); o.history.unshift(`${now()}｜${back ? 'POS 已退款／作廢，改回未付款' : 'POS 收款 NT$ ' + pm(amt)}（${sale.id}）｜${s.name}`); });
   try {
     switch (action) {
       case 'posData': { const s = need(); if (!canSee(s)) fail('您沒有這項權限'); const wh = d.wh || '永和門市', st = stock(), sh = openSh(wh);
@@ -666,11 +762,14 @@ function mockPosApi(action, d, need) {
       case 'posShiftClose': { const s = need('use_pos'), sh = M.shifts.find(x => x.id === d.id); if (sh.status !== '營業中') fail('這個班已經日結了'); const sm = sumOf(sh), counted = {}, diff = {};
         Object.keys({ ...sm.expected, ...d.counted }).forEach(m => { if (d.counted[m] == null || d.counted[m] === '') fail('請填寫「' + m + '」清點金額'); counted[m] = numv(d.counted[m]); diff[m] = counted[m] - (sm.expected[m] || 0); });
         Object.assign(sh, { status: '已日結', closeAt: now(), closeBy: s.name, expected: sm.expected, counted, diff, note: [sh.note, d.note].filter(Boolean).join('\n') }); return { ok: true, shift: shOut(sh) }; }
+      case 'posRepairs': need(); return { ok: true, list: mockRepairs.filter(o => !o.deletedAt && o.status !== '已取消' && rpPaid(o) === '未付款').map(o => { const lines = repLines(o); return { id: o.id, status: o.status, customer: o.customer, phone: o.phone, dev: rpDev(o), serial: o.serial, lines, total: lines.reduce((t, x) => t + x.price, 0) }; }).filter(x => x.total > 0).reverse() };
+      case 'posCost': { const s = need('use_pos'), sh = M.shifts.find(x => x.id === d.id); if (sh.status !== '營業中') fail('這個班已經日結了，不能再改雜支'); sh.costs = sh.costs || []; if (d.act === 'del') sh.costs = sh.costs.filter(x => x.key !== d.key); else sh.costs.push({ key: d.key, at: now(), by: s.name, cat: d.cat, amt: numv(d.amt), note: d.note }); return { ok: true, shift: shOut(sh) }; }
       case 'posShifts': need(); return { ok: true, shifts: M.shifts.filter(x => !d.wh || x.wh === d.wh).slice().reverse().map(shOut) };
       case 'posSale': {
         const s = need('use_pos'), sh = openSh(d.wh) || fail(d.wh + ' 還沒開班，請先開班再結帳'); const conf = set();
         const items = d.items.map(r => { if (r.kind === 'dev') { const it = mockStock.find(x => x.sku === r.sku); if (!it || it.status !== '在庫') fail('這台不能結帳'); return { kind: 'dev', sku: r.sku, name: [it.model, it.capacity, it.color].filter(Boolean).join(' '), serial: it.serial, qty: 1, price: r.price, disc: Math.min(r.disc || 0, r.price), cost: (Number(it.cost) || 0) + (Number(it.prepCost) || 0) }; }
           if (r.kind === 'part') { const p = mockParts.parts.find(x => x.id === r.pid); return { kind: 'part', pid: p.id, name: p.name, unit: p.unit, qty: r.qty, price: r.price, disc: r.disc || 0, cost: p.cost || 0 }; }
+          if (r.kind === 'rep') { const o = mockRepairs.find(x => x.id === r.rid); if (rpPaid(o) === '已付款') fail(`維修單 ${r.rid} 已經付款了，請從購物車移除`); const l = repLines(o)[r.ri]; if (!l || l.price !== r.price || l.name !== r.name) fail(`維修單 ${r.rid} 的內容已更改，請從購物車移除後重新帶入`); return { kind: 'rep', rid: r.rid, ri: r.ri, dev: rpDev(o), name: l.name, qty: 1, price: l.price, disc: r.disc || 0, cost: 0 }; }
           return { kind: 'misc', name: r.name, qty: r.qty, price: r.price, disc: r.disc || 0, cost: 0 }; });
         const gross = items.reduce((t, it) => t + it.qty * it.price - it.disc, 0), disc = Math.min(d.discount || 0, gross); let left = disc;
         items.forEach((it, i) => { const net = it.qty * it.price - it.disc; const cut = i === items.length - 1 ? left : (gross ? Math.min(left, Math.round(disc * net / gross)) : 0); left -= cut; it.amount = net - cut; });
@@ -680,7 +779,7 @@ function mockPosApi(action, d, need) {
         const cash = d.pays.filter(p => p.m === '現金').reduce((t, p) => t + p.amt, 0), rec = cash ? Math.max(d.received || cash, cash) : 0, phone = String(d.phone || '').replace(/\D/g, '');
         let member = ''; if (phone) { const m = M.members.find(x => x.phone === phone); if (m) { member = m.name; m.lastAt = now(); } else { M.members.push({ phone, name: d.member || '', note: '', createdAt: now(), lastAt: now() }); member = d.member || ''; } }
         const o = { id: id('SA'), type: '銷售', date: localDay(), at: now(), wh: d.wh, status: '已完成', cashier: s.name, shift: sh.id, phone, member, subtotal: gross, discount: disc, total, received: rec, change: rec - cash, taxId: d.taxId || '', carrier: String(d.carrier || '').toUpperCase(), note: d.note || '', ref: '', voidAt: '', voidBy: '', voidReason: '', items, pays: d.pays, cost: items.reduce((t, it) => t + it.qty * it.cost, 0) };
-        M.sales.push(o); move(s, items.filter(it => it.kind === 'part').map(it => ({ pid: it.pid, name: it.name, wh: d.wh, qty: -it.qty, kind: 'POS銷售', ref: o.id, cost: it.cost, note: member || phone })));
+        repMark(s, items, o); M.sales.push(o); move(s, items.filter(it => it.kind === 'part').map(it => ({ pid: it.pid, name: it.name, wh: d.wh, qty: -it.qty, kind: 'POS銷售', ref: o.id, cost: it.cost, note: member || phone })));
         items.filter(it => it.kind === 'dev').forEach(it => { const r = mockStock.find(x => x.sku === it.sku); Object.assign(r, { status: '已售出', saleDate: o.date, channel: '門市銷售', salePrice: it.amount, saleBy: s.name, posRef: o.id }); });
         return { ok: true, sale: out(o, s) };
       }
@@ -691,7 +790,7 @@ function mockPosApi(action, d, need) {
         const o = { id: id('SR'), type: '退貨', date: localDay(), at: now(), wh: orig.wh, status: '已完成', cashier: s.name, shift: sh.id, phone: orig.phone, member: orig.member, subtotal: -refund, discount: 0, total: -refund, received: 0, change: 0, taxId: orig.taxId, carrier: orig.carrier, note: d.reason, ref: orig.id, voidAt: '', voidBy: '', voidReason: '', items: back, pays: d.refund.map(p => ({ m: p.m, amt: -p.amt })), cost: -back.reduce((t, it) => t + it.qty * it.cost, 0) };
         M.sales.push(o); orig.status = orig.items.every(it => (it.ret || 0) >= it.qty) ? '已退貨' : '部分退貨';
         move(s, back.filter(it => it.kind === 'part').map(it => ({ pid: it.pid, name: it.name, wh: orig.wh, qty: it.qty, kind: 'POS退貨', ref: o.id, cost: it.cost, note: '退貨 ' + orig.id }))); devBack(s, back);
-        return { ok: true, sale: out(o, s), orig: out(orig, s) };
+        repMark(s, back, orig, true); return { ok: true, sale: out(o, s), orig: out(orig, s) };
       }
       case 'posVoid': {
         const s = need(), o = M.sales.find(x => x.id === d.id); if (!d.reason) fail('請填寫作廢原因'); if (o.status === '已作廢') fail('這張單已經作廢了');
@@ -699,7 +798,8 @@ function mockPosApi(action, d, need) {
         const op = openSh(o.wh); if (!P2(s, 'manage_pos') && !(op && op.id === o.shift)) fail('只能作廢目前營業中班別的單；其他請找有「POS 後台」權限的人');
         const sign = o.type === '退貨' ? -1 : 1;
         if (o.type === '退貨') { const orig = M.sales.find(x => x.id === o.ref); o.items.forEach(it => { const x = orig.items[it.line]; x.ret -= it.qty; x.retAmt += it.amount; }); orig.status = orig.items.some(x => x.ret) ? '部分退貨' : '已完成'; o.items.filter(it => it.kind === 'dev').forEach(it => { const r = mockStock.find(x => x.sku === it.sku); if (r) Object.assign(r, { status: '已售出', posRef: o.ref, salePrice: -it.amount }); }); }
-        else devBack(s, o.items);
+        else { devBack(s, o.items); repMark(s, o.items, o, true); }
+        if (o.type === '退貨') repMark(s, o.items, M.sales.find(x => x.id === o.ref));
         move(s, o.items.filter(it => it.kind === 'part').map(it => ({ pid: it.pid, name: it.name, wh: o.wh, qty: sign * it.qty, kind: 'POS作廢', ref: o.id, cost: it.cost, note: d.reason })));
         Object.assign(o, { status: '已作廢', voidAt: now(), voidBy: s.name, voidReason: d.reason }); return { ok: true, sale: out(o, s) };
       }
@@ -720,7 +820,7 @@ function mockPosApi(action, d, need) {
         const doc = mockPartsApi('partsDocSave', { doc: { type: '調撥', from: '總倉', wh: r.wh, note: '補貨單 ' + r.id, date: localDay(), items } }, need).doc;
         Object.assign(r, { status: '已轉調撥', transfer: doc.id, doneAt: now(), doneBy: s.name }); return { ok: true, item: r, doc }; }
       case 'posRestockCancel': { const s = need(), r = M.restock.find(x => x.id === d.id); if (!d.reason) fail('請填寫取消原因'); Object.assign(r, { status: '已取消', doneAt: now(), doneBy: s.name, note: [r.note, '取消：' + d.reason].filter(Boolean).join('\n') }); return { ok: true, item: r }; }
-      case 'posSettingsSave': { need('manage_pos'); const x = d.settings, pays = [...new Set(x.pays.filter(Boolean))]; if (!pays.includes('現金')) pays.unshift('現金'); M.settings = { pays, quick: x.quick, header: x.header, footer: x.footer, phone: x.phone }; return { ok: true, settings: M.settings }; }
+      case 'posSettingsSave': { need('manage_pos'); const x = d.settings, pays = [...new Set(x.pays.filter(Boolean))]; if (!pays.includes('現金')) pays.unshift('現金'); M.settings = { pays, costs: x.costs, quick: x.quick, header: x.header, footer: x.footer, phone: x.phone }; return { ok: true, settings: M.settings }; }
     }
   } finally { try { localStorage.setItem('mockPos', JSON.stringify(M)); } catch (e) {} mockPartsSave(); if (typeof mockPersist === 'function') mockPersist(); }
 }

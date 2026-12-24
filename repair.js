@@ -456,7 +456,7 @@ function repairDrawer(o) {
         ${o.email ? `<dt>信箱</dt><dd>${esc(o.email)}</dd>` : ''}
         <dt>機型</dt><dd>${esc(rpDev(o))}</dd><dt>IMEI／序號</dt><dd class="num">${esc(o.serial || '—')}</dd>
         <dt>故障</dt><dd>${esc(o.issue)}</dd><dt>外觀配件</dt><dd>${esc(o.condition || '—')}</dd>
-        ${o.status === '已取消' ? '' : `<dt>客戶付款</dt><dd>${can ? paidChips('dpaid', rpPaid(o)) : paidBadge(o)}</dd>`}
+        ${o.status === '已取消' ? '' : `<dt>客戶付款</dt><dd>${can && !o.posRef ? paidChips('dpaid', rpPaid(o)) : paidBadge(o)}${o.posRef ? `<div class="small muted">POS 收款 <span class="num">${esc(o.posRef)}</span>・NT$ ${money(String(o.fee || 0))}${o.payment ? '（' + esc(o.payment) + '）' : ''}</div>` : ''}</dd>`}
         <dt>收件</dt><dd>${esc(o.createdAt)}・${esc(o.staff)}</dd>${o.promise ? `<dt>預計完成</dt><dd>${esc(o.promise)}</dd>` : ''}
         ${o.doneAt ? `<dt>完修</dt><dd>${esc(o.doneAt)}</dd>` : ''}${o.pickupAt ? `<dt>取件</dt><dd>${esc(o.pickupAt)}・${esc(o.pickupBy)}</dd><dt>實收</dt><dd class="num">NT$ ${money(o.fee)}${o.payment ? '（' + esc(o.payment) + '）' : ''}</dd>` : ''}</dl>
         ${o.photos.length ? `<div class="ph-grid" style="margin-top:10px">${o.photos.map(p => `<div class="ph"><img data-photo="${esc(p)}" alt="收件照片"></div>`).join('')}</div>` : ''}</div>
@@ -479,10 +479,12 @@ function repairDrawer(o) {
         ${can && o.status !== '已取件' ? '<button class="btn btn-ghost btn-block" id="rpSave" style="margin-top:10px">💾 儲存項目／零件／備註</button>' : ''}</div>
       ${can && pickable ? `<div class="card rp-pick"><h3>取件與收款</h3>
         <p class="small muted" style="margin:-4px 0 10px">客人取件時填寫；保固從今天起算${ed.items.some(x => numv(x.warranty)) ? `，到 ${addDays(localDay(), Math.max(...ed.items.map(x => numv(x.warranty))))}` : ''}</p>
+        ${o.posRef ? `<div class="rp-inspect-box" style="margin-bottom:12px;background:#eefaf1;border-color:#bfe8ca"><b>✅ 已在 POS 收款 NT$ ${money(String(o.fee || 0))}${o.payment ? '（' + esc(o.payment) + '）' : ''}</b><div class="small muted">銷售單 <span class="num">${esc(o.posRef)}</span>，請客人簽名就可以完成取件。</div></div>` : `
+        ${rpPaid(o) === '未付款' && P('use_pos') ? '<button type="button" class="btn btn-dark btn-block" id="rpToPos">🧾 帶到 POS 結帳收款</button><p class="small muted" style="margin:6px 0 14px">收款後回來請客人簽名取件。直接在下面填收款，不會算進 POS 日結。</p>' : ''}
         ${o.inspect ? `<p class="small" style="margin:0 0 8px;color:#8a5300">${quote && o.status !== '無法維修' ? '已確認維修報價：不收取檢測費，實收金額預設為維修報價' : `${o.status === '無法維修' ? '沒有維修' : '尚未報價維修'}：實收金額預設為檢測費 NT$ ${money(String(o.inspectFee || 0))}`}</p>` : ''}
         <div class="grid2"><label class="field"><span>實收金額（NT$）</span><input class="input num" id="pkFee" inputmode="numeric" value="${o.inspect && (!quote || o.status === '無法維修') ? (o.inspectFee || 0) : quote}"></label>
           <div class="field"><span>付款方式</span><div class="chips">${REPAIR_PAY.map(p => `<label class="chip"><input type="radio" name="pkpay" value="${p}" ${p === '現金' ? 'checked' : ''}><span>${p}</span></label>`).join('')}</div></div></div>
-        <div class="field"><span>客戶付款</span>${paidChips('pkpaid', '已付款')}</div>
+        <div class="field"><span>客戶付款</span>${paidChips('pkpaid', '已付款')}</div>`}
         <div style="display:flex;justify-content:space-between;align-items:center"><b>客人取件簽名</b><button type="button" class="link" id="pkClear" style="font-size:14px">清除重簽</button></div>
         <div class="sig-wrap"><canvas class="sig-pad sig-big" id="pkSign" width="1200" height="520"></canvas><div class="sig-scroll" aria-hidden="true"></div></div>
         <button class="btn btn-dark btn-block" id="pkDo" style="margin-top:12px">完成取件${o.email ? '（寄取件單與保固）' : ''}</button><p class="err" id="pkErr"></p></div>` : ''}
@@ -561,6 +563,11 @@ function repairDrawer(o) {
       try { const n = await save({ status: st }); if (n) { toast((st === '待取件' || st === '無法維修') && n.email ? '已更新，並寄信通知客人來取件' : '已更新為「' + st + '」'); repairDrawer(n); refreshRepairList(); } }
       catch (x) { if (x.auth) return start(); toast(x.message); b.disabled = false; }
     });
+    if ($('#rpToPos', d)) $('#rpToPos', d).onclick = async e => { // 先存目前填的項目，再帶到 POS
+      const btn = e.currentTarget; btn.disabled = true;
+      try { const n = await save(); if (!n) { btn.disabled = false; return; } posPendingRep = o.id; location.hash = '#pos'; }
+      catch (x) { if (x.auth) return start(); toast(x.message); btn.disabled = false; }
+    };
     let pkSign = '';
     if ($('#pkSign', d)) {
       sigPad($('#pkSign', d), '', v => { pkSign = v; });
@@ -572,7 +579,7 @@ function repairDrawer(o) {
         btn.disabled = true; btn.textContent = '處理中…';
         try {
           pkSign = await trimSign(pkSign);
-          const r = await api('repairPickup', { id: o.id, items: cleanItems(ed.items), fee: numv($('#pkFee', d).value), payment: $('input[name=pkpay]:checked', d)?.value || '', paid: $('input[name=pkpaid]:checked', d)?.value || '已付款', pickSign: pkSign });
+          const r = await api('repairPickup', { id: o.id, items: cleanItems(ed.items), fee: o.posRef ? numv(o.fee) : numv($('#pkFee', d).value), payment: $('input[name=pkpay]:checked', d)?.value || '', paid: $('input[name=pkpaid]:checked', d)?.value || '已付款', pickSign: pkSign });
           if (ed.parts.some(p => p.name.trim()) || ed.note !== (o.note || '')) await api('repairUpdate', { id: o.id, parts: rpPartsOut(ed.parts), note: ed.note });
           photoCache[r.repair.pickSign] = pkSign;
           const i = repairs.findIndex(x => x.id === o.id); if (i >= 0) repairs[i] = r.repair;
