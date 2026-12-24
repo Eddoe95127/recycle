@@ -2039,7 +2039,7 @@ function rpCompute() {
       return { ...t, seller: o.seller || '', payment: o.payment || '', staff: o.staff || '', remit: o.payment === '轉帳' ? o.remit : '' };
     }
     const o = ords.find(x => x.id === t.ref) || {};
-    return { ...t, seller: o.name || '', payment: '轉帳', staff: t.items[0].updatedBy || '', remit: '已付款' };
+    return { ...t, seller: o.name || '', payment: '轉帳', staff: t.items[0].updatedBy || '', remit: o.status ? (o.status === '已付款' ? '已付款' : '待匯款') : '' };
   }).sort((a, b) => a.time.localeCompare(b.time));
   const fixes = (rpData.repairs || []).filter(o => o.status === '已取件' && inR(dayOf(o.pickupAt))).sort((a, b) => a.pickupAt.localeCompare(b.pickupAt));
   const takes = (rpData.repairs || []).filter(o => inR(dayOf(o.createdAt))).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))); // 維修收件
@@ -2060,7 +2060,7 @@ function drawRpt() {
       ${showProfit() ? `<div class="stat" style="--c:#FF9F0A"><div class="n num">${nt(sum(sales, r => (r.salePrice || 0) - costOf(r)))}</div><div class="l">銷售毛利</div></div>` : ''}
       <div class="stat" style="--c:#64D2FF"><div class="n num">${nt(sum(fixes, o => o.fee))}</div><div class="l">維修收入（${fixes.length} 件）</div></div>
       ${showProfit() ? `<div class="stat" style="--c:#FF375F"><div class="n num">${nt(sum(fixes, fixProfit))}</div><div class="l">維修毛利</div></div>` : ''}
-    </div><p class="small muted" style="margin:-6px 4px 10px">期間：${esc(range)}・收購以入庫時間計（宅配為付款入庫日），銷售以銷售日期計</p>`;
+    </div><p class="small muted" style="margin:-6px 4px 10px">期間：${esc(range)}・收購以入庫時間計（宅配為客戶同意報價日），銷售以銷售日期計</p>`;
   let html = '', csv = null;
   if (rpView === 'daily') {
     const days = [];

@@ -622,8 +622,8 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261224e"></script>
-<script src="store.js?v=20261222f"></script>
+<script src="shared.js?v=20261224f"></script>
+<script src="store.js?v=20261224a"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261204e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
@@ -1303,6 +1303,7 @@ function openDrawer(id) {
       </div>
 
       ${o.status === '客戶同意' && P('edit_payment') ? `<div class="alert">💰 客戶已同意 NT$ ${money(o.quote)}，請先核對下方「身分證照片」與「匯款戶名」，匯款後按「改為已付款」。</div>` : ''}
+      ${o.status === '客戶同意' && (stockCache || []).some(r => r.ref === o.id) ? '<div class="alert" style="background:#eefaf1;border-color:#bfe8ca;color:#1d6b38">📦 商品已自動入庫（整理中）。如果改成取消或退回，會自動移出庫存。</div>' : ''}
       ${(o.status === '客戶同意' || o.status === '已付款') && (P('edit_payment') || P('edit_any')) ? `<div class="card"><h3>匯款資料${o.status === '客戶同意' ? ' <span class="small muted" style="font-weight:500">匯款後填寫，再按「改為已付款」</span>' : ''}</h3>${payFieldsHTML(o.payAt, o.payTail, 'fPayAt', 'fPayTail')}</div>`
         : o.payAt || o.payTail ? `<div class="card"><h3>匯款資料</h3><dl class="kv"><dt>匯款時間</dt><dd>${esc(o.payAt || '—')}</dd><dt>帳號末五碼</dt><dd class="num">${esc(o.payTail || '—')}</dd></dl></div>` : ''}
       ${o.status === '客戶不同意' && canShip ? '<div class="alert">↩️ 客戶不同意報價，請安排寄回，填寫單號後改為「退回寄送中」。</div>' : ''}
@@ -1646,7 +1647,9 @@ async function save(o, status) {
   if (fields.status && !(await ask(`將 ${o.id} 改為「${fields.status}」${notify ? '並通知客戶' : '（不通知客戶）'}？${fields.status === '已付款' ? `\n\n匯款時間：${fields.payAt || o.payAt}\n匯出帳號末五碼：${fields.payTail || o.payTail}` : ''}`))) return;
   const btns = $$('#save, #nextBtn'); btns.forEach(b => b.disabled = true);
   try {
+    const agreed = s => s === '客戶同意' || s === '已付款', hadStock = agreed(o.status);
     const r = await api('adminUpdate', { id: o.id, fields, notify });
+    if (canStoreView() && (hadStock || agreed(r.order.status)) && (fields.status || 'quote' in fields)) loadStock().catch(() => {}); // 同意／取消會自動進出庫存
     if (fields.payTail) lastPayTail(fields.payTail);
     const i = orders.findIndex(x => x.id === o.id);
     orders[i] = r.order;
