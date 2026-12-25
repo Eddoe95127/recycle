@@ -1479,19 +1479,20 @@ async function stockPage(refresh) {
 /** 型號下拉：每個型號後面標在庫數量 */
 function modelOptions() {
   const m = {};
-  stockCache.filter(r => !stSource || r.source === stSource).forEach(r => { const k = r.model || '（未填型號）'; m[k] = m[k] || { n: 0, a: 0, c: r.category || '' }; m[k].n++; if (r.status !== '已售出') m[k].a++; });
+  stockCache.filter(r => (!stSource || r.source === stSource) && (!stFam || famOf(r.model, r.category) === stFam)).forEach(r => { const k = r.model || '（未填型號）'; m[k] = m[k] || { n: 0, a: 0, c: r.category || '' }; m[k].n++; if (r.status !== '已售出') m[k].a++; });
   return Object.keys(m).sort((a, b) => byModel(m[a].c, a, m[b].c, b)).map(k => `<option value="${esc(k)}" ${stModel === k ? 'selected' : ''}>${esc(k)}（在庫 ${m[k].a}／共 ${m[k].n}）</option>`).join('');
 }
-function stockVisible(ignoreStatus) {
+function stockVisible(ignoreStatus, anyFam) { // anyFam：不管分類和型號（算各分類台數用）
   const q = stQuery.trim().toLowerCase();
   return stockCache.filter(r => (ignoreStatus || stStatus === 'all' || (stStatus === 'active' ? r.status !== '已售出' : r.status === stStatus))
     && (!stSource || r.source === stSource)
     && (!stWh || (stWh === 'none' ? !r.warehouse : r.warehouse === stWh))
-    && (ignoreStatus || !stModel || (r.model || '（未填型號）') === stModel)
+    && (ignoreStatus || anyFam || !stFam || famOf(r.model, r.category) === stFam)
+    && (ignoreStatus || anyFam || !stModel || (r.model || '（未填型號）') === stModel)
     && (!q || qHit([r.sku, r.ref, r.model, r.serial, r.capacity, r.color, r.category, r.notes].join(' '), q)));
 }
 /** 依型號總清單 */
-/* 總清單分類：依型號名稱判斷，看不出來再看類別；其他品牌、AirPods、配件都算「其他」 */
+/* 明細、總清單共用的分類：依型號名稱判斷，看不出來再看類別；其他品牌、AirPods、配件都算「其他」 */
 const ST_FAMS = ['iPhone', 'iPad', 'Mac', 'Watch', '其他'];
 let stFam = '';
 function famOf(model, cat) {
@@ -1502,6 +1503,16 @@ function famOf(model, cat) {
   if (/ipad/i.test(m)) return 'iPad';
   if (/macbook|imac|mac\s*(mini|studio|pro)|studio display/i.test(m)) return 'Mac';
   return { '手機': 'iPhone', '平板': 'iPad', '筆電': 'Mac' }[cat] || '其他';
+}
+const famBar = nOf => `<div class="tabs st-fams">${['', ...ST_FAMS].map(f => `<button data-fam="${f}" class="${stFam === f ? 'on' : ''}">${f || '全部'} <span class="num">${nOf(f)}</span></button>`).join('')}</div>`;
+function bindFams() {
+  $$('[data-fam]').forEach(b => b.onclick = () => {
+    stFam = b.dataset.fam; stLimit = LIST_STEP;
+    const hit = stModel && stockCache.find(r => (r.model || '（未填型號）') === stModel);
+    if (stFam && hit && famOf(hit.model, hit.category) !== stFam) stModel = ''; // 換分類時，不屬於這類的型號篩選就取消
+    const sel = $('#stModel'); if (sel) sel.innerHTML = `<option value="">全部型號</option>${modelOptions()}`;
+    drawStock();
+  });
 }
 function drawModelSummary() {
   const bar = $('#stBar'); if (bar) { bar.remove(); document.body.style.paddingBottom = ''; }
@@ -1518,10 +1529,9 @@ function drawModelSummary() {
   const cost = stockCost();
   const sum = list => list.reduce((t, x) => ({ a: t.a + x.a, p: t.p + x.p, s: t.s + x.s, cost: t.cost + x.cost }), { a: 0, p: 0, s: 0, cost: 0 }), tot = sum(rows);
   const nOf = f => { const t = sum(all.filter(x => !f || x.fam === f)); return t.a + t.p; };
-  const famBar = `<div class="tabs st-fams">${['', ...ST_FAMS].map(f => `<button data-fam="${f}" class="${stFam === f ? 'on' : ''}">${f || '全部'} <span class="num">${nOf(f)}</span></button>`).join('')}</div>`;
   const famRow = f => { const list = rows.filter(x => x.fam === f), t = sum(list); return `<tr class="st-famrow"><td><b>${f}</b><span class="sub">　${list.length} 個型號</span></td><td class="hide-m"></td><td class="c num"><b>${t.a}</b></td><td class="c num">${t.p}</td><td class="c num sub">${t.s}</td><td></td>${cost ? `<td class="num hide-m" style="text-align:right">${nt(t.cost)}</td>` : ''}</tr>`; };
   const sgRange = x => x.sg.length ? `NT$ ${money(Math.min(...x.sg))}${Math.max(...x.sg) !== Math.min(...x.sg) ? '–' + money(Math.max(...x.sg)) : ''}${x.noSg ? `<div class="sub">${x.noSg} 台未設定</div>` : ''}` : (x.a + x.p ? '<span class="sub">未設定</span>' : '—');
-  $('#stTbl').innerHTML = famBar + (rows.length ? `<table class="st-sum"><thead><tr><th>型號</th><th class="hide-m">在庫規格</th><th class="c">在庫</th><th class="c">整理中</th><th class="c">已售出</th><th>建議售價（現金）</th>${cost ? '<th class="hide-m" style="text-align:right">在庫成本</th>' : ''}</tr></thead><tbody>
+  $('#stTbl').innerHTML = famBar(nOf) + (rows.length ? `<table class="st-sum"><thead><tr><th>型號</th><th class="hide-m">在庫規格</th><th class="c">在庫</th><th class="c">整理中</th><th class="c">已售出</th><th>建議售價（現金）</th>${cost ? '<th class="hide-m" style="text-align:right">在庫成本</th>' : ''}</tr></thead><tbody>
     ${rows.map((x, i) => `${!stFam && (!i || rows[i - 1].fam !== x.fam) ? famRow(x.fam) : ''}<tr data-model="${esc(x.model)}"><td><b>${esc(x.model)}</b><div class="sub">${esc(x.cat)}</div></td>
       <td class="sub hide-m">${Object.keys(x.caps).sort(byName).map(c => `${esc(c)}×${x.caps[c]}`).join('、') || '—'}</td>
       <td class="c num"><b>${x.a || '—'}</b></td><td class="c num">${x.p || '—'}</td><td class="c num sub">${x.s || '—'}</td>
@@ -1529,7 +1539,7 @@ function drawModelSummary() {
       ${cost ? `<td class="num hide-m" style="text-align:right">${x.cost ? nt(x.cost) : '—'}</td>` : ''}</tr>`).join('')}
     <tr class="st-tot"><td><b>合計 ${rows.length} 個型號</b></td><td class="hide-m"></td><td class="c num"><b>${tot.a}</b></td><td class="c num">${tot.p}</td><td class="c num">${tot.s}</td><td></td>${cost ? `<td class="num hide-m" style="text-align:right"><b>${nt(tot.cost)}</b></td>` : ''}</tr>
     </tbody></table><p class="small muted" style="margin:8px 4px">點型號可查看該型號的每一台明細</p>` : `<div class="card empty">${stFam ? stFam + ' 目前' : ''}沒有符合的庫存</div>`);
-  $$('[data-fam]').forEach(b => b.onclick = () => { stFam = b.dataset.fam; drawModelSummary(); });
+  bindFams();
   $$('[data-model]').forEach(tr => tr.onclick = e => { if (e.target.closest('[data-sgb]')) return; stModel = tr.dataset.model; stView = 'list'; stStatus = 'all'; stockPage(); });
   $$('[data-sgb]').forEach(b => b.onclick = () => suggestBatch(b.dataset.sgb));
 }
@@ -1575,7 +1585,8 @@ function drawStock() {
   const sold = list.some(r => r.status === '已售出'), prof = sold && showProfit(); // 有已售出的：多「銷售價格」「銷售毛利」兩欄
   const sgT = sold ? ' class="hide-t"' : ''; // 有已售出（多兩欄）：平板省掉建議售價欄，在庫篩選時照常顯示
   const saleP = r => r.salePrice != null && r.salePrice !== '' ? Number(r.salePrice) : null;
-  $('#stTbl').innerHTML = list.length ? `<table class="table ${sold ? 'st-sold' : ''}"><thead><tr>${bat ? `<th class="st-ck"><input type="checkbox" id="stAll" ${allOn ? 'checked' : ''} aria-label="全選"></th>` : ''}<th>商品</th><th class="c">電池健康度</th><th class="hide-m hide-t">IMEI／序號</th><th class="hide-m hide-t">狀況／備註</th><th class="c">原盒</th>${stockCost() ? '<th class="hide-m">成本</th>' : ''}<th class="c${sold ? ' hide-t' : ''}">保固</th><th${sgT}>建議售價</th>${sold ? '<th>銷售價格</th>' : ''}${prof ? '<th>銷售毛利</th>' : ''}<th>狀態</th></tr></thead><tbody>
+  const pool = stockVisible(false, true).map(r => famOf(r.model, r.category));
+  $('#stTbl').innerHTML = famBar(f => f ? pool.filter(x => x === f).length : pool.length) + (list.length ? `<table class="table ${sold ? 'st-sold' : ''}"><thead><tr>${bat ? `<th class="st-ck"><input type="checkbox" id="stAll" ${allOn ? 'checked' : ''} aria-label="全選"></th>` : ''}<th>商品</th><th class="c">電池健康度</th><th class="hide-m hide-t">IMEI／序號</th><th class="hide-m hide-t">狀況／備註</th><th class="c">原盒</th>${stockCost() ? '<th class="hide-m">成本</th>' : ''}<th class="c${sold ? ' hide-t' : ''}">保固</th><th${sgT}>建議售價</th>${sold ? '<th>銷售價格</th>' : ''}${prof ? '<th>銷售毛利</th>' : ''}<th>狀態</th></tr></thead><tbody>
     ${list.slice(0, stLimit).map(r => `<tr data-sku="${esc(r.sku)}" class="${stSel.has(r.sku) ? 'sel' : ''}">${bat ? `<td class="st-ck"><input type="checkbox" data-ck="${esc(r.sku)}" ${stSel.has(r.sku) ? 'checked' : ''} aria-label="勾選"></td>` : ''}<td class="st-prod"><b>${esc(r.model)}</b>${r.capacity ? ` <b>${esc(r.capacity)}</b>` : ''}${r.color ? ' ' + colorTag(r.color) : ''}<div class="sub" style="white-space:nowrap">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}</div></td>
       <td class="c num"><span class="m-lbl sub">電池健康度 </span>${r.battery ? `<b>${esc(r.battery)}%</b>` : '<span class="sub">—</span>'}${r.cycles ? `<div class="sub">循環 ${esc(r.cycles)} 次</div>` : ''}</td>
       <td class="num sub hide-m hide-t">${esc(r.serial || '—')}</td>
@@ -1587,7 +1598,8 @@ function drawStock() {
       ${sold ? `<td class="num ${r.status === '已售出' ? '' : 'hide-m'}" style="white-space:nowrap">${r.status === '已售出' && saleP(r) != null ? `<span class="m-lbl sub">銷售價格 </span><b>${nt(saleP(r))}</b>` : '<span class="sub">—</span>'}</td>` : ''}
       ${prof ? `<td class="num ${r.status === '已售出' ? '' : 'hide-m'}" style="white-space:nowrap">${r.status === '已售出' && saleP(r) != null ? (p => `<span class="m-lbl sub">銷售毛利 </span><b style="color:${p < 0 ? 'var(--red, #e5484d)' : '#2f7a46'}">${nt(p)}</b>`)(saleP(r) - costOf(r)) : '<span class="sub">—</span>'}</td>` : ''}
       <td>${stockBadge(r)}${r.status === '已售出' ? `<div class="sub">${esc(r.saleDate)} ${esc(chBy(r))}</div>` : ''}</td></tr>`).join('')}
-    </tbody></table>${moreBtnHTML(stLimit, list.length, 'stMore')}` : '<div class="card empty">沒有符合的庫存</div>';
+    </tbody></table>${moreBtnHTML(stLimit, list.length, 'stMore')}` : `<div class="card empty">${stFam ? stFam + ' 目前' : ''}沒有符合的庫存</div>`);
+  bindFams();
   if ($('#stMore')) $('#stMore').onclick = () => { stLimit += LIST_STEP * 3; drawStock(); };
   $$('[data-sku]').forEach(tr => tr.onclick = e => { if (e.target.closest('.st-ck')) return; stockDrawer(stockCache.find(r => r.sku === tr.dataset.sku)); });
   $$('.st-ck').forEach(td => td.onclick = e => e.stopPropagation());
