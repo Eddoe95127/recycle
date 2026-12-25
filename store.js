@@ -214,12 +214,14 @@ function prefetch() {
 function prefetchMore() {
   const q = [
     [P('repair') && !repairPricesLoaded, ensureRepairPrices],
+    [!hrGet('hrMe', hrMonthNow()), () => hrFetch('hrMe', hrMonthNow())],
     [canPosView() && !posD, () => posFetch().then(r => { if (!posD) posApply(r); })],
     [canPartsView() && !pData, partsForRepair],
     [canStoreView() && !stockCache, loadStock],
     [!SHOP && !dataAt.orders, loadOrders],
     [P('web_order') && !SHOP && !webLoaded, loadWeb],
     [canStoreView() && !stSaleTbl, () => bgFetch('sale', 'saleTable').then(r => { if (!stSaleTbl) applySale(r); })],
+    [!SHOP && P('hr_manage') && P('hr_roster') && !hrGet('hrAttendance', hrMonthNow()), () => hrFetch('hrAttendance', hrMonthNow())],
   ].filter(x => x[0]).map(x => x[1]);
   const lane = async () => { while (q.length && me) { try { await q.shift()(); } catch (e) {} } };
   lane(); lane();

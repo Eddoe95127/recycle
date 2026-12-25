@@ -683,7 +683,7 @@ let apiWrites = 0; // 有寫入動作就 +1（開始、結束各一次）：背�
 async function api(action, data = {}) {
   const write = !VIEW_READS.includes(action) && !NO_AUTH.includes(action) && !['cashInfo', 'stagePhoto'].includes(action);
   if (write) apiWrites++;
-  try { return await apiCall(action, data); } finally { if (write) apiWrites++; }
+  try { return await apiCall(action, data); } finally { if (write) { apiWrites++; if (/^hr|^admin(Save|Delete)User/.test(action) && typeof hrForget === 'function') hrForget(); } }
 }
 async function apiCall(action, data) {
   if (VIEW_AS && action !== 'adminWhoami' && !NO_AUTH.includes(action)) {

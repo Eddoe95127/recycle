@@ -30,11 +30,54 @@ async function hrLoad(page, fn) {
   try { const r = await fn(); return location.hash === at ? r : null; } catch (e) { if (e.auth) { start(); return null; } if (location.hash !== at) return null; app.innerHTML = pagesNav(page) + `<div class="card empty">${esc(e.message)}</div>`; return null; }
 }
 
+/* ---------- 記住這次開啟讀過的出勤資料：先顯示，背景再更新（只放記憶體，跨日或有人資異動就丟掉） ---------- */
+let hrCache = {}, hrGen = 0, hrClocking = false;
+function hrForget() { hrCache = {}; hrGen++; }
+const hrPut = (a, m, r, at = Date.now()) => { hrCache[a + '|' + m] = { r, at, day: localDay() }; };
+function hrGet(a, m) { const c = hrCache[a + '|' + m]; return c && c.day === localDay() ? c : null; }
+function hrFetch(a, m) {
+  const g = hrGen;
+  return bgFetch(a + '|' + m + '|' + g, a, { month: m }).then(r => { if (g === hrGen) hrPut(a, m, r); return r; });
+}
+/** 有資料就先畫，超過 1 分鐘再背景更新；ok() 說現在能不能重畫 */
+function hrShow(a, m, draw, ok) {
+  const c = hrGet(a, m); if (!c) return false;
+  draw(c.r);
+  if (Date.now() - c.at > 60000) {
+    const page = curPage();
+    hrFetch(a, m).then(r => { if (curPage() === page && !hrClocking && canRedraw() && ok()) redrawKeep(() => draw(r)); }, e => { if (e.auth) start(); });
+  }
+  return true;
+}
+
 /* ---------- 打卡 ---------- */
 let hrTick = null;
-async function hrClockPage() {
-  const me = await hrLoad('hr/clock', () => api('hrMe', { month: hrMonthNow() }));
-  if (!me) return;
+const hrOnMonth = (id, m) => { const el = $('#' + id); return !el || el.value === m; };
+const hrStartTick = () => {
+  clearInterval(hrTick);
+  const tick = () => { const n = $('#hrNow'); if (!n) return clearInterval(hrTick); n.textContent = new Date().toLocaleTimeString('zh-TW', { hour12: false }); };
+  tick(); hrTick = setInterval(tick, 1000);
+};
+async function hrClockPage(refresh) {
+  const m = hrMonthNow();
+  if (!refresh && hrShow('hrMe', m, hrClockDraw, () => hrOnMonth('calM', m) && hrOnMonth('rsM', m))) return;
+  if (P('hr_manage') && P('hr_roster')) hrFetch('hrAttendance', m).catch(() => {}); // 全員班表同時抓，不要等前一個
+  if (me.role === '老闆') { const r = await hrLoad('hr/clock', () => hrFetch('hrMe', m)); if (r) hrClockDraw(r); return; }
+  // 員工：時鐘和打卡按鈕馬上出現，今天的紀錄、班表隨後補上
+  app.innerHTML = `${pagesNav('hr/clock')}
+    <div class="card hr-clock">
+      <div class="hr-now num" id="hrNow">--:--:--</div>
+      <div class="muted hr-today">${esc(localDay())}（${HRC.WEEK[new Date().getDay()]}）</div>
+      <div class="hr-btns">${[['上班', 'in'], ['下班', 'out']].map(([t, c]) => `<button class="hr-btn ${c}" data-ck="${t}"><b>${t}打卡</b><small>讀取紀錄中…</small></button>`).join('')}</div>
+      <p class="small muted" style="margin:0">打卡會檢查您是否在門市範圍內，請允許網站使用位置。</p>
+      <p class="err" id="ckErr" style="margin:8px 0 0"></p>
+    </div><div class="spinner"></div>`;
+  hrStartTick();
+  $$('[data-ck]').forEach(b => b.onclick = () => hrDoClock(b.dataset.ck, b));
+  try { const r = await hrFetch('hrMe', m); if (curPage() === 'hr/clock' && !hrClocking) hrClockDraw(r); }
+  catch (e) { if (e.auth) return start(); if (curPage() !== 'hr/clock' || hrClocking) return; app.innerHTML = pagesNav('hr/clock') + `<div class="card empty">${esc(e.message)}</div>`; }
+}
+function hrClockDraw(me) {
   hrState.me = me; hrState.meMonth = me.month;
   if (me.owner) {
     app.innerHTML = pagesNav('hr/clock') + `<div class="card"><p style="margin:0">老闆帳號不用打卡。<span class="small muted">員工請用自己的員工帳號登入後打卡。</span></p>${me.hasLocation ? '' : '<div class="alert" style="margin:10px 0 0">⚠️ 還沒有設定門市位置，請到「人資 → 打卡設定」設定，員工才能打卡。</div>'}</div>
@@ -66,24 +109,38 @@ async function hrClockPage() {
     ${P('hr_manage') && P('hr_roster') ? '<div class="card" id="hrRoster"></div>' : ''}`;
   hrBindCal(me);
   if (P('hr_manage') && P('hr_roster')) hrRosterCard(me.month);
-  clearInterval(hrTick);
-  const tick = () => { const n = $('#hrNow'); if (!n) return clearInterval(hrTick); n.textContent = new Date().toLocaleTimeString('zh-TW', { hour12: false }); };
-  tick(); hrTick = setInterval(tick, 1000);
+  hrStartTick();
   $$('[data-ck]').forEach(b => b.onclick = () => hrDoClock(b.dataset.ck, b));
 }
 function hrDoClock(type, btn) {
   const err = m => { const e = $('#ckErr'); if (e) e.textContent = m || ''; }; // 定位途中切換頁面時元素已不在
   if (!navigator.geolocation) return err('這台裝置無法定位，請改用手機打卡');
-  btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = '<b>定位中…</b><small>請稍候</small>'; err('');
+  if (hrClocking) return;
+  const m = hrMonthNow(), known = !!hrGet('hrMe', m);
+  hrClocking = true;
+  $$('[data-ck]').forEach(b => { b.disabled = true; }); const old = btn.innerHTML; btn.innerHTML = '<b>定位中…</b><small>請稍候</small>'; err('');
+  /** 結束：有今天的紀錄就整頁重畫，沒有就把按鈕還原 */
+  const done = msg => {
+    hrClocking = false;
+    if (curPage() !== 'hr/clock') { if (msg) toast(msg); return; }
+    if (hrGet('hrMe', m)) hrClockPage(); else { $$('[data-ck]').forEach(b => { b.disabled = false; }); btn.innerHTML = old; }
+    err(msg);
+  };
   navigator.geolocation.getCurrentPosition(async pos => {
+    let had = null;
     try {
+      if (!known) { // 紀錄還沒讀到就按了：先對一下今天是不是已經打過
+        const h = await hrFetch('hrMe', m).catch(e => { if (e.auth) throw e; return null; }), last = h && (h.todayClocks || []).slice(-1)[0];
+        if (last && last.type === type && !(await ask(`今天 ${last.at.slice(11, 16)} 已經打過${type}卡，還要再打一次嗎？`, '再打一次', '不用'))) return done();
+      }
+      had = hrGet('hrMe', m);
       const r = await api('hrClock', { type, lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy });
       toast(`${type}打卡成功 ${r.clock.at.slice(11, 16)}${r.dup ? '（剛剛已經打過）' : ''}`);
-      hrClockPage();
-    } catch (e) { if (e.auth) return start(); if (location.hash !== '#hr/clock') return toast(e.message); err(e.message); btn.disabled = false; btn.innerHTML = old; }
+      if (had) hrPut('hrMe', m, { ...had.r, todayClocks: [...had.r.todayClocks.filter(c => c.id !== r.clock.id), r.clock] }, 0); // 先把這一筆放上畫面，背景再更新整頁
+      done();
+    } catch (e) { if (e.auth) { hrClocking = false; return start(); } if (had) hrPut('hrMe', m, had.r, 0); done(e.message); }
   }, e => {
-    err(e.code === 1 ? '您沒有允許網站使用位置：請到手機的「設定 → Safari／Chrome → 位置」允許後再試' : '無法取得定位，請到靠窗或室外再試一次');
-    btn.disabled = false; btn.innerHTML = old;
+    done(e.code === 1 ? '您沒有允許網站使用位置：請到手機的「設定 → Safari／Chrome → 位置」允許後再試' : '無法取得定位，請到靠窗或室外再試一次');
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
 }
 
@@ -120,8 +177,8 @@ function hrCalendarHTML(me) {
 function hrBindCal(me) {
   const box = $('#hrCal'); if (!box) return;
   const go = async m => {
-    box.innerHTML = '<div class="spinner"></div>';
-    try { const r = await api('hrMe', { month: m }); box.innerHTML = hrCalendarHTML(r); hrBindCalNav(r); } catch (e) { if (e.auth) return start(); box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    if (!hrGet('hrMe', m)) box.innerHTML = '<div class="spinner"></div>';
+    try { const r = (hrGet('hrMe', m) || {}).r || await hrFetch('hrMe', m); box.innerHTML = hrCalendarHTML(r); hrBindCalNav(r); } catch (e) { if (e.auth) return start(); box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   };
   const hrBindCalNav = r => {
     const el = $('#calM', box); el.onchange = () => go(el.value);
@@ -132,9 +189,14 @@ function hrBindCal(me) {
 /** 全員班表：每位員工一列，每天一格（班／休／假別） */
 async function hrRosterCard(month) {
   const box = $('#hrRoster'); if (!box) return;
+  const draw = r => { const old = $('.rs-wrap', box), x = old ? old.scrollLeft : 0; hrRosterDraw(box, month, r); const w = $('.rs-wrap', box); if (w) w.scrollLeft = x; };
+  if (hrShow('hrAttendance', month, draw, () => box.isConnected && hrOnMonth('rsM', month))) return;
   box.innerHTML = '<h3>全員班表</h3><div class="spinner"></div>';
   let r;
-  try { r = await api('hrAttendance', { month }); } catch (e) { if (e.auth) return start(); box.innerHTML = `<h3>全員班表</h3><p class="err">${esc(e.message)}</p>`; return; }
+  try { r = await hrFetch('hrAttendance', month); } catch (e) { if (e.auth) return start(); box.innerHTML = `<h3>全員班表</h3><p class="err">${esc(e.message)}</p>`; return; }
+  if (box.isConnected) draw(r);
+}
+function hrRosterDraw(box, month, r) {
   const today = localDay(), days = (r.staff[0] && r.staff[0].att.days) || [];
   const cell = (d, x) => {
     if (d.leaves.length) return `<td class="rs lv" title="${esc(d.leaves.map(l => l.type + ' ' + l.h + 'h').join('、'))}">${esc(d.leaves[0].type.slice(0, 1))}</td>`;
@@ -312,8 +374,11 @@ function hrDaysTable(days, onDay) {
 }
 async function hrMePage(refresh) {
   const month = hrState.meMonth || hrMonthNow();
-  const me = await hrLoad('hr/me', () => api('hrMe', { month }));
-  if (!me) return;
+  if (!refresh && hrShow('hrMe', month, hrMeDraw, () => hrOnMonth('meM', month))) return;
+  const r = await hrLoad('hr/me', () => hrFetch('hrMe', month));
+  if (r) hrMeDraw(r);
+}
+function hrMeDraw(me) {
   hrState.me = me;
   if (me.owner) { app.innerHTML = pagesNav('hr/me') + '<div class="card empty">老闆帳號沒有出勤紀錄。<br><span class="small">管理員工出勤請到「出勤總表」。</span></div>'; return; }
   const a = me.annual, p = me.profile;
