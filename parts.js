@@ -38,15 +38,18 @@ function pLowRows() {
   return out;
 }
 
+const partsApply = r => { pData = r; dataAt.parts = Date.now(); };
+const PARTS_LIVE = ['parts', 'parts/low', 'parts/items', 'parts/docs', 'orders', 'parts/pay', 'parts/party']; // 進來時背景更新的頁面
 async function partsRoute(page, refresh) {
   if (!canPartsView()) { location.hash = '#'; return; }
   if (SHOP && page === 'parts/docs' && !P('edit_parts')) { location.hash = '#parts'; return; } // 選單沒有這一頁
   $('#refresh').onclick = () => partsRoute(page, true);
   if (!pData || refresh) {
     if (!pData) app.innerHTML = pagesNav(page) + '<div class="spinner"></div>';
-    try { pData = await api('partsData'); if (refresh) toast('已更新'); }
-    catch (e) { if (e.auth) return start(); app.innerHTML = pagesNav(page) + `<div class="card gate empty">${esc(e.message)}</div>`; return; }
+    try { partsApply(await bgFetch('parts', 'partsData', refresh ? { fresh: 1 } : listFreshArg('partsData'))); if (curPage() !== page) return; if (refresh) toast('已更新'); }
+    catch (e) { if (e.auth) return start(); if (curPage() !== page) return; app.innerHTML = pagesNav(page) + `<div class="card gate empty">${esc(e.message)}</div>`; return; }
   }
+  else if (PARTS_LIVE.includes(page) && dataOld('parts')) bgRefresh('parts', 'partsData', {}, partsApply, () => partsRoute(page));
   if (page === 'parts/items') return partsItemsPage();
   if (page === 'orders') return partsDocsPage(true);
   if (page === 'parts/docs') return partsDocsPage();
@@ -56,7 +59,7 @@ async function partsRoute(page, refresh) {
   if (page === 'parts/moves') return partsMovesPage(refresh);
   return partsStockPage();
 }
-const pReload = async () => { try { pData = await api('partsData'); } catch (e) { if (e.auth) return start(); toast(e.message); } };
+const pReload = async () => { try { partsApply(await bgFetch('parts', 'partsData')); } catch (e) { if (e.auth) return start(); toast(e.message); } };
 const pRerender = () => { const h = location.hash.slice(1); if (isPartsRoute(h)) partsRoute(h); };
 
 /* ---------- 庫存 ---------- */
@@ -1002,7 +1005,7 @@ async function partsMovesPage(refresh) {
 let pRepairLoading = null;
 function partsForRepair() {
   if (pData) return Promise.resolve(pData);
-  if (!pRepairLoading) pRepairLoading = api('partsData').then(r => (pData = r)).catch(() => null).finally(() => { pRepairLoading = null; });
+  if (!pRepairLoading) pRepairLoading = bgFetch('parts', 'partsData').then(r => { if (!pData) partsApply(r); return pData; }).catch(() => null).finally(() => { pRepairLoading = null; });
   return pRepairLoading;
 }
 

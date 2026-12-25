@@ -4,19 +4,21 @@
 const WEB_STATUS_COLOR = { '待付款': '#FF9500', '已付款': '#0A84FF', '已出貨': '#5E5CE6', '已完成': '#34C759', '已取消': '#AEAEB2' };
 const WEB_STATUSES = ['待付款', '已付款', '已出貨', '已完成', '已取消'];
 const webBadge = s => `<span class="badge" style="--c:${WEB_STATUS_COLOR[s] || '#8E8E93'}">${esc(s)}</span>`;
-let webOrders = [], webFilter = 'open', webQuery = '', webOpenId = null;
+let webLoaded = false, webOrders = [], webFilter = 'open', webQuery = '', webOpenId = null;
 const isWebRoute = page => page === 'web';
 
+const loadWeb = () => bgFetch('web', 'webOrderList').then(r => { webOrders = r.orders || []; webLoaded = true; });
 async function webPage(keepOpen) {
   if (!P('web_order')) { location.hash = '#'; return; }
   $('#refresh').onclick = () => webPage(true);
-  if (!webOrders.length) app.innerHTML = pagesNav('web') + '<div class="spinner"></div>';
+  if (webLoaded) webBoard(); else app.innerHTML = pagesNav('web') + '<div class="spinner"></div>'; // 先顯示手上的，背景再更新
   try {
-    webOrders = (await api('webOrderList')).orders || [];
-    webBoard();
+    await loadWeb();
+    if (curPage() !== 'web') return;
+    if (document.activeElement && document.activeElement.id === 'wq') webTable(); else redrawKeep(webBoard);
     if (keepOpen && webOpenId) webDrawer(webOpenId);
     if (keepOpen) toast('已更新');
-  } catch (e) { if (e.auth) return start(); app.innerHTML = pagesNav('web') + `<div class="card gate empty">${esc(e.message)}</div>`; }
+  } catch (e) { if (e.auth) return start(); if (curPage() !== 'web') return; if (webLoaded) return toast('更新失敗：' + e.message); app.innerHTML = pagesNav('web') + `<div class="card gate empty">${esc(e.message)}</div>`; }
 }
 
 function webVisible() {

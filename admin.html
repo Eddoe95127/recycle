@@ -627,16 +627,16 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261224j"></script>
-<script src="store.js?v=20261224f"></script>
+<script src="shared.js?v=20261225a"></script>
+<script src="store.js?v=20261225a"></script>
 <script src="repair-prices.js?v=20261129a"></script>
-<script src="pricing.js?v=20261204e"></script>
+<script src="pricing.js?v=20261225a"></script>
 <script src="hr-calc.js?v=20261204e"></script>
-<script src="hr.js?v=20261207d"></script>
+<script src="hr.js?v=20261225a"></script>
 <script src="repair.js?v=20261224c"></script>
-<script src="weborder.js?v=20261220a"></script>
-<script src="parts.js?v=20261224i"></script>
-<script src="pos.js?v=20261224b"></script>
+<script src="weborder.js?v=20261225a"></script>
+<script src="parts.js?v=20261225a"></script>
+<script src="pos.js?v=20261225a"></script>
 <script>
 const app = $('#app');
 let orders = [];
@@ -872,7 +872,6 @@ function route() {
   if (isPosRoute(page)) return posRoute(page);
   if (isStoreRoute(page)) return storeRoute(page);
   $('#refresh').onclick = () => load(true);
-  orders = [];
   load();
 }
 /** 庫存分兩邊：📱 手機・平板・電腦（收購來的機器）／🔩 維修零件 */
@@ -1197,14 +1196,20 @@ function userDrawer(u, after) {
 }
 
 async function load(keepOpen) {
-  if (!orders.length) app.innerHTML = pagesNav('') + '<div class="spinner"></div>';
+  const had = orders.length || dataAt.orders;
+  if (had) renderBoard(); else app.innerHTML = pagesNav('') + '<div class="spinner"></div>'; // 先顯示手上的清單，背景再更新
+  if (listStale.orders) listPill(true);
   try {
-    orders = (await api('adminList')).orders;
-    renderBoard();
+    const seen = openId && (orders.find(o => o.id === openId) || {}).updatedAt;
+    await loadOrders();
+    if (curPage() !== '') return;
+    if (document.activeElement && document.activeElement.id === 'q') renderTable(); else redrawKeep(renderBoard); // 正在打字搜尋：只換下面的表格
     if (keepOpen && openId) openDrawer(openId);
+    else if (seen && openId && (orders.find(o => o.id === openId) || {}).updatedAt !== seen) toast('這張訂單剛有更新，請關掉再重新打開');
     if (window.openAfterLoad) { const id = window.openAfterLoad; window.openAfterLoad = null; if (orders.find(o => o.id === id)) openDrawer(id); }
     if (keepOpen) toast('已更新');
-  } catch (e) { if (e.auth) return start(); app.innerHTML = pagesNav('') + `<div class="card gate empty">${esc(e.message)}</div>`; }
+  } catch (e) { if (e.auth) return start(); if (curPage() !== '') return; if (had) return toast('更新失敗：' + e.message); app.innerHTML = pagesNav('') + `<div class="card gate empty">${esc(e.message)}</div>`; }
+  finally { listPill(false); }
 }
 
 /* ============================== 列表 ============================== */
@@ -1264,6 +1269,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(
 function openDrawer(id) {
   const o = orders.find(x => x.id === id);
   if (!o) return;
+  if (listStale.orders) { window.openAfterLoad = id; return toast('正在載入最新資料，馬上打開…'); } // 上次存的清單沒有完整資料，等最新的到了再開
   openId = id;
   $$('#tbl tr').forEach(t => t.classList.toggle('sel', t.dataset.id === id));
   const m = o.masked || {};

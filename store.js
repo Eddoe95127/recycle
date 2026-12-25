@@ -97,11 +97,51 @@ let stockP = null;
 function loadStock() {
   return stockP || (stockP = api('stockList', listFreshArg('stockList')).then(res => { stockCache = res.items; if (res.cardFee != null) stFee = res.cardFee; delete listStale.stock; listSaveSoon(); return res; }).finally(() => { stockP = null; }));
 }
+/* ---------- 背景讀取：先顯示手上的資料，後台慢慢抓最新的（後台每趟固定要 2 秒左右） ---------- */
+const bgReq = {}, dataAt = {}; // dataAt：各種資料上次更新的時間
+const curPage = () => location.hash.slice(1);
+const dataOld = (k, ms = 60000) => Date.now() - (dataAt[k] || 0) > ms;
+/** 同一種資料同時只抓一次；抓的途中有人存檔就重抓，免得拿舊資料蓋掉剛存的 */
+function bgFetch(key, action, data = {}) {
+  return bgReq[key] || (bgReq[key] = (async () => {
+    for (let i = 0; ; i++) { const w = apiWrites, r = await api(action, data); if (w === apiWrites || i >= 2) return r; }
+  })().finally(() => { delete bgReq[key]; }));
+}
+const inputDirty = el => el.type === 'checkbox' || el.type === 'radio' ? el.checked !== el.defaultChecked
+  : el.tagName === 'SELECT' ? el.selectedIndex !== Math.max(0, [...el.options].findIndex(o => o.defaultSelected)) : el.value !== el.defaultValue;
+/** 現在換資料、重畫會不會打斷人：開著資料卡、對話框，或正在填東西就不行 */
+function canRedraw() {
+  if (!me || $('#drawer').classList.contains('show') || document.querySelector('.ask-wrap, .ask-box, .lightbox')) return false;
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && (a.value || 'ontouchstart' in window)) return false;
+  return ![...app.querySelectorAll('input,textarea,select')].some(inputDirty);
+}
+function redrawKeep(fn) {
+  const y = scrollY, id = document.activeElement && document.activeElement.id;
+  fn(); scrollTo(0, y);
+  if (id && document.getElementById(id)) document.getElementById(id).focus();
+}
+/** 背景更新：抓到後如果人還在同一頁、沒在操作，就換成最新的 */
+function bgRefresh(key, action, data, apply, redraw) {
+  const page = curPage();
+  bgFetch(key, action, data).then(r => { if (curPage() !== page || !canRedraw()) return; apply(r); redrawKeep(redraw); }, e => { if (e.auth) start(); });
+}
+/** 宅配訂單 */
+function loadOrders() {
+  return bgFetch('orders', 'adminList').then(r => { orders = r.orders; dataAt.orders = Date.now(); delete listStale.orders; listSaveSoon(); return orders; });
+}
+/** 匯款、報表要準：宅配訂單超過 1 分鐘就重抓 */
+const freshOrders = () => !dataAt.orders || listStale.orders || dataOld('orders') ? loadOrders() : Promise.resolve(orders);
+/** 存在裝置上的宅配清單只留列表要用的欄位（不存身分證、銀行帳號、地址、檢測報告） */
+const orderLite = o => ({ id: o.id, name: o.name, phone: o.phone, createdAt: o.createdAt, updatedAt: o.updatedAt, status: o.status, quote: o.quote, tracking: o.tracking, itemsText: o.itemsText,
+  items: (o.items || []).map(({ category, model, year, name, capacity }) => ({ category, model, year, name, capacity })) });
+const applySale = r => { stSaleTbl = r; dataAt.sale = Date.now(); };
+
 /* ---------- 記住上次的清單（存在這台裝置）：打開系統馬上顯示，背景再抓最新的 ---------- */
 const listStale = {}; // 目前畫面上是「上次存的」舊資料的清單：intakes／repairs／stock
 const LIST_DB = 'ffLists', LIST_MAX_AGE = 3 * 86400000;
 /** 按了右上角「🔄 重新整理」：這次開啟的第一輪清單要後台讀最新（不用後台暫存） */
-const listFresh = (() => { try { const v = sessionStorage.getItem('ffFresh') === '1'; sessionStorage.removeItem('ffFresh'); return v ? new Set(['intakeList', 'stockList', 'repairList']) : new Set(); } catch (e) { return new Set(); } })();
+const listFresh = (() => { try { const v = sessionStorage.getItem('ffFresh') === '1'; sessionStorage.removeItem('ffFresh'); return v ? new Set(['intakeList', 'stockList', 'repairList', 'partsData', 'posData']) : new Set(); } catch (e) { return new Set(); } })();
 const listFreshArg = a => listFresh.delete(a) ? { fresh: 1 } : {};
 const listUser = () => (me && !VIEW_AS && typeof meSig === 'function') ? (MOCK ? 'mock|' : 'u|') + (me.userId || '') + '|' + meSig(me) : '';
 function listDb() {
@@ -124,6 +164,7 @@ async function listHydrate() {
     const v = await Promise.race([listIdb('readonly', st => st.get(k)), new Promise(r => setTimeout(r, 400))]);
     if (!v || !(Date.now() - v.at < LIST_MAX_AGE)) return;
     if (v.intakes && !intakes.length && canStoreView()) { intakes = v.intakes; listStale.intakes = 1; }
+    if (v.orders && !orders.length && !SHOP) { orders = v.orders; listStale.orders = 1; }
     if (v.repairs && !repairs.length && (P('repair') || P('view_cost'))) { repairs = v.repairs; listStale.repairs = 1; }
     if (v.stock && !stockCache && canStoreView()) { stockCache = v.stock; if (v.cardFee != null) stFee = v.cardFee; listStale.stock = 1; }
   } catch (e) {}
@@ -133,7 +174,7 @@ function listSaveSoon() {
   clearTimeout(listSaveT);
   listSaveT = setTimeout(() => {
     const k = listUser(); if (!k || !window.indexedDB) return;
-    const v = { at: Date.now(), intakes: intakes.length ? intakes : null, repairs: repairs.length ? repairs : null, stock: stockCache || null, cardFee: stFee };
+    const v = { at: Date.now(), orders: orders.length && !SHOP ? orders.map(orderLite) : null, intakes: intakes.length ? intakes : null, repairs: repairs.length ? repairs : null, stock: stockCache || null, cardFee: stFee };
     listIdb('readwrite', st => { st.clear(); return st.put(v, k); }).catch(() => {}); // 只留目前登入的人的資料
   }, 800);
 }
@@ -167,7 +208,21 @@ function prefetch() {
   const stale = q.filter(([k]) => listStale[k]).map(([k]) => k);
   if (stale.length) listPill(true);
   setTimeout(() => Promise.all(q.map(([k, f]) => f().then(() => { if (stale.includes(k)) listRerender(k); }, () => {})))
-    .finally(() => listPill(false)), stale.length ? 0 : 300);
+    .finally(() => { listPill(false); prefetchMore(); }), stale.length ? 0 : 300);
+}
+/** 常用清單好了以後，再把比較慢的頁面（POS、零件、維修價目…）先載好；一次最多兩個，不跟正在用的搶 */
+function prefetchMore() {
+  const q = [
+    [P('repair') && !repairPricesLoaded, ensureRepairPrices],
+    [canPosView() && !posD, () => posFetch().then(r => { if (!posD) posApply(r); })],
+    [canPartsView() && !pData, partsForRepair],
+    [canStoreView() && !stockCache, loadStock],
+    [!SHOP && !dataAt.orders, loadOrders],
+    [P('web_order') && !SHOP && !webLoaded, loadWeb],
+    [canStoreView() && !stSaleTbl, () => bgFetch('sale', 'saleTable').then(r => { if (!stSaleTbl) applySale(r); })],
+  ].filter(x => x[0]).map(x => x[1]);
+  const lane = async () => { while (q.length && me) { try { await q.shift()(); } catch (e) {} } };
+  lane(); lane();
 }
 async function intakePage(refresh) {
   if (refresh || !intakes.length) {
@@ -1548,10 +1603,11 @@ const capRank = c => { const m = String(c || '').match(/(\d+(?:\.\d+)?)\s*(TB|GB
 async function drawSalePrices() {
   const bar = $('#stBar'); if (bar) { bar.remove(); document.body.style.paddingBottom = ''; }
   const box = $('#stTbl');
+  if (stSaleTbl && dataOld('sale')) { dataAt.sale = Date.now(); bgRefresh('sale', 'saleTable', {}, applySale, () => stockPage()); }
   if (!stSaleTbl) {
     box.innerHTML = '<div class="spinner"></div>';
-    try { stSaleTbl = await api('saleTable'); } catch (e) { if (e.auth) return start(); box.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
-    if (stView !== 'price') return;
+    try { applySale(await bgFetch('sale', 'saleTable')); } catch (e) { if (e.auth) return start(); box.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
+    if (stView !== 'price' || !box.isConnected) return;
   }
   const fee = stSaleTbl.cardFee != null ? Number(stSaleTbl.cardFee) : 3;
   const cardP = r => Number(r.card) || (Number(r.cash) ? Math.ceil(Number(r.cash) * (1 + fee / 100) / 10) * 10 : 0);
@@ -2041,7 +2097,7 @@ async function reportPage(refresh) {
     app.innerHTML = pagesNav('report') + '<div class="spinner"></div>';
     try {
       const [st, it, ords, reps] = await Promise.all([api('stockList'), api('intakeList'),
-        orders.length ? orders : api('adminList').then(r => r.orders, () => []),
+        freshOrders().catch(() => []),
         api('repairList').then(r => r.repairs, () => [])]);
       rpData = { stock: st.items, intakes: it.intakes, orders: ords, repairs: reps };
       stockCache = st.items; intakes = it.intakes;
@@ -2307,7 +2363,7 @@ async function remitPage(refresh) {
   app.innerHTML = pagesNav('remit') + '<div class="spinner"></div>';
   try {
     if (refresh || !intakes.length) await loadIntakes();
-    if (!orders.length) orders = (await api('adminList')).orders;
+    await freshOrders();
   } catch (e) { if (e.auth) return start(); app.innerHTML = pagesNav('remit') + `<div class="card empty">${esc(e.message)}</div>`; return; }
   if (refresh) toast('已更新');
   const pend = intakes.filter(o => o.remit === '待匯款');

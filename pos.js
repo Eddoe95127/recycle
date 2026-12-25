@@ -33,16 +33,31 @@ async function posRoute(page, refresh) {
   if (page === 'pos/report') return posReportPage(refresh);
   if (!posD || refresh) {
     if (!posD) app.innerHTML = posTabs(page) + '<div class="spinner"></div>';
-    if (!(await posLoad())) return;
+    if (!(await posLoad(refresh))) return;
+    if (curPage() !== page) return;
     if (refresh) toast('已更新');
-  }
+  } else if (page === 'pos' && dataOld('pos')) bgRefresh('pos|' + posWhKey(), 'posData', { wh: posWhKey() }, posApply, () => posCashierPage());
   if (page === 'pos/shift') return posShiftPage(refresh);
   if (page === 'pos/settings') return posSettingsPage();
   return posCashierPage();
 }
-async function posLoad() {
-  try { posD = await api('posData', { wh: posWh || (SHOP ? '永和門市' : '') }); posWh = posD.wh; return true; }
-  catch (e) { if (e.auth) { start(); return false; } app.innerHTML = posTabs(location.hash.slice(1)) + `<div class="card gate empty">${esc(e.message)}</div>`; return false; }
+const posWhKey = () => posWh || (SHOP ? '永和門市' : '');
+const posFetch = fresh => bgFetch('pos|' + posWhKey(), 'posData', { wh: posWhKey(), ...(fresh ? { fresh: 1 } : listFreshArg('posData')) });
+/** 換成最新的收銀資料；購物車裡還是原價（沒手動改過）的品項，跟著換成最新售價 */
+function posApply(r) {
+  const old = posD; posD = r; posWh = r.wh; dataAt.pos = Date.now();
+  if (!old || !old.parts) return;
+  let n = 0;
+  posCart.items.forEach(it => {
+    const pick = d => it.kind === 'part' ? (d.parts.find(p => p.id === it.pid) || {}).price : it.kind === 'dev' ? (d.devs.find(x => x.sku === it.sku) || {}).cash : null;
+    const a = pick(old), b = pick(r);
+    if (a && b && a !== b && numv(it.price) === a) { it.price = b; n++; }
+  });
+  if (n) { posCartSave(); toast(`購物車有 ${n} 個品項的售價剛更新`); }
+}
+async function posLoad(fresh) {
+  try { posApply(await posFetch(fresh)); return true; }
+  catch (e) { if (e.auth) { start(); return false; } if (!isPosRoute(curPage())) return false; app.innerHTML = posTabs(location.hash.slice(1)) + `<div class="card gate empty">${esc(e.message)}</div>`; return false; }
 }
 const posRerender = () => { const h = location.hash.slice(1); if (isPosRoute(h)) posRoute(h); };
 

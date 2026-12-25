@@ -29,7 +29,7 @@ function applyRepairPrices(rows) {
 }
 async function ensureRepairPrices() {
   if (repairPricesLoaded) return;
-  try { applyRepairPrices((await api('repairPrices')).rows); repairPricesLoaded = true; } catch (e) { /* 讀不到就用內建價目 */ }
+  try { const r = await bgFetch('repairPrices', 'repairPrices'); if (repairPricesLoaded) return; applyRepairPrices(r.rows); repairPricesLoaded = true; } catch (e) { /* 讀不到就用內建價目 */ }
 }
 function siteRepairRows() {
   const out = [];

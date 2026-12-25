@@ -25,8 +25,9 @@ function hrRoute(page) {
   location.hash = '#hr/clock';
 }
 async function hrLoad(page, fn) {
+  const at = location.hash;
   app.innerHTML = pagesNav(page) + '<div class="spinner"></div>';
-  try { return await fn(); } catch (e) { if (e.auth) { start(); return null; } app.innerHTML = pagesNav(page) + `<div class="card empty">${esc(e.message)}</div>`; return null; }
+  try { const r = await fn(); return location.hash === at ? r : null; } catch (e) { if (e.auth) { start(); return null; } if (location.hash !== at) return null; app.innerHTML = pagesNav(page) + `<div class="card empty">${esc(e.message)}</div>`; return null; }
 }
 
 /* ---------- 打卡 ---------- */

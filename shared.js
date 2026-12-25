@@ -679,7 +679,13 @@ function stagedList(list) {
   const wait = p => Promise.race([p, new Promise(r => setTimeout(() => r(''), 25000))]);
   return Promise.all((list || []).map(async u => { const p = stageMap.get(u); const id = p ? await wait(p) : ''; return id ? 'stg:' + id : u; }));
 }
+let apiWrites = 0; // 有寫入動作就 +1（開始、結束各一次）：背景讀取途中遇到寫入，讀到的可能是舊的，要重讀
 async function api(action, data = {}) {
+  const write = !VIEW_READS.includes(action) && !NO_AUTH.includes(action) && !['cashInfo', 'stagePhoto'].includes(action);
+  if (write) apiWrites++;
+  try { return await apiCall(action, data); } finally { if (write) apiWrites++; }
+}
+async function apiCall(action, data) {
   if (VIEW_AS && action !== 'adminWhoami' && !NO_AUTH.includes(action)) {
     if (!VIEW_READS.includes(action)) throw new Error('檢閱視角只能看，不能修改資料；請先按上方「結束檢閱」');
     data = { ...data, viewAs: { role: VIEW_AS.role, perms: VIEW_AS.perms } };
