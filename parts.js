@@ -594,10 +594,12 @@ function orderPickSign(o, shop, sign, img) {
   if (o.pickSign) return sign('取貨簽收', `${o.customer}・${o.pickAt || ''}`, img);
   return shop && o.ship !== '宅配寄送' && o.status !== '已取消' ? sign('取貨簽收', '取貨時再請客戶簽名') : '<td style="width:49%;border:0;padding:0"></td>';
 }
+/** 取貨／出貨後還沒收的錢：0＝已付清，還沒取貨是 undefined。沒收清的出貨單一定會載入，找不到就是已收清的舊單 */
+const orderLeft = o => { if (o.status !== '已出貨' || !o.ref) return undefined; const s = pData.docs.find(x => x.id === o.ref); return s ? Math.max(0, o.total - (s.paid || 0)) : 0; };
 /** 正式訂購單／預購單（和門市收購單同一種版面）：customer 客戶聯、shop 門市存聯 */
 // 版面和後端 orderHtml_ 完全相同，要一起改
 function orderDocHTML(o, kind) {
-  o = { ...o, ship: pShip(o) };
+  o = { ...o, ship: pShip(o) }; const left = orderLeft(o);
   const pre = o.kind === '預購', dead = o.status === '已取消', nt = v => 'NT$ ' + (v ? money(v) : 0);
   const T = 'width:100%;border-collapse:collapse;border:0;margin:0', G = '#6e6e73', R = ';text-align:right;white-space:nowrap';
   const row = (k, v) => v ? `<tr><td style="border:0;background:none;padding:3px 10px 3px 0;width:1%;font-size:12px;color:${G};white-space:nowrap;vertical-align:top;line-height:1.5">${k}</td><td style="border:0;background:none;padding:3px 0;font-size:13px;vertical-align:top;word-break:break-word;line-height:1.4">${esc(v)}</td></tr>` : '';
@@ -617,11 +619,11 @@ function orderDocHTML(o, kind) {
     ${o.items.map(it => `<tr><td style="${td};font-weight:700">${esc(it.name)}${it.pid ? `<div style="font-size:11px;color:${G};font-weight:400">${esc(it.pid)}</div>` : ''}</td><td style="${td}${R}">${it.qty} ${esc(it.unit || '')}</td><td style="${td}${R}">${nt(it.price)}</td><td style="${td}${R}">${nt(it.price * it.qty)}</td></tr>`).join('')}</table>
   <table style="${T};margin:6px 0 16px"><tr>
     <td style="border:0;padding:0"></td>
-    <td style="width:51%;border:0;vertical-align:top;padding:0"><table style="${T}">${sum('總額', o.total)}${sum('已收訂金' + (o.deposit ? `（${esc(o.depPay)}）` : '') + (o.refund ? '・' + esc(o.refund) : ''), o.deposit)}${dead ? '' : sum(o.ship === '宅配寄送' ? '尾款（出貨前付清）' : '尾款（取貨時付清）', o.total - o.deposit, 1)}</table></td></tr></table>
+    <td style="width:51%;border:0;vertical-align:top;padding:0"><table style="${T}">${sum('總額', o.total)}${sum('已收訂金' + (o.deposit ? `（${esc(o.depPay)}）` : '') + (o.refund ? '・' + esc(o.refund) : ''), o.deposit)}${dead ? '' : left > 0 ? sum('尾款（未付清）', left, 1) : sum(left === 0 ? '尾款（已付清）' : o.ship === '宅配寄送' ? '尾款（出貨前付清）' : '尾款（取貨時付清）', o.total - o.deposit, 1)}</table></td></tr></table>
   <table style="${T};margin-bottom:18px">${row('預計到貨', o.due || '未定，到貨後通知')}${row('取貨方式', o.ship === '宅配寄送' ? '宅配寄送：' + o.address : '門市取貨（' + (CFG.STORE_NAME || '') + '）')}${row('備註', o.note)}</table>
   ${head('訂購須知')}
   <table style="${T}">${[['賣方資訊', '佛斯特先生-獨立維修中心（' + COMPANY + '）' + (CFG.STORE_NAME || '') + '，電話 ' + (CFG.PHONE || '') + '，經手人 ' + o.by + '。']].concat(ORDER_TERMS(o.kind)).map(([a, t], i) => `<tr><td style="border:0;padding:3px 14px 3px 0;width:1%;font-size:12.5px;line-height:1.6;font-weight:700;white-space:nowrap;vertical-align:top">${i + 1}. ${esc(a)}</td><td style="border:0;padding:3px 0;font-size:12.5px;line-height:1.6;vertical-align:top">${esc(t)}</td></tr>`).join('')}</table>
-  <div style="font-size:12.5px;font-weight:700;margin:10px 0 14px">${o.ship === '宅配寄送' ? '請保留本單，供日後查詢及保固使用。' : '請保留本單，取貨時出示並簽收。'}<span style="font-weight:400;color:${G}">本單不是統一發票。</span></div>
+  <div style="font-size:12.5px;font-weight:700;margin:10px 0 14px">${o.ship === '宅配寄送' || left != null ? '請保留本單，供日後查詢及保固使用。' : '請保留本單，取貨時出示並簽收。'}<span style="font-weight:400;color:${G}">本單不是統一發票。</span></div>
   <table style="${T}"><tr>${orderPickSign(o, kind === 'sign' ? 'sign' : kind === 'shop', sign, o.pickSign ? `<img data-picksign data-photo="${esc(o.pickSign)}" alt="取貨簽名" style="height:100px;width:auto;max-width:100%">` : '')}${gap}${sign('門市簽章', '佛斯特先生-獨立維修中心', dead ? '' : '<img data-stamp alt="公司印章" style="display:none;height:108px;width:auto;max-width:100%">')}</tr></table>
   <div style="font-size:13px;font-weight:600;text-align:right;margin-top:8px">訂購日期　${esc(String(o.date).replace(/^(\d+)-(\d+)-(\d+)$/, '$1 年 $2 月 $3 日'))}</div>
   </div>`;
@@ -739,7 +741,7 @@ function pPickCard(o) {
 }
 function pOrderCard(o) {
   const rest = o.total - o.deposit, m0 = v => 'NT$ ' + (v ? money(v) : 0), short = pNeedSign(o) ? [] : pShort(o), open = pOrderOpen(o);
-  return `<div class="card"><h3>訂金</h3><dl class="kv"><dt>總額</dt><dd class="num">${m0(o.total)}</dd><dt>訂金</dt><dd class="num">${o.deposit ? `${m0(o.deposit)}（${esc(o.depPay)}）${o.refund ? '・' + esc(o.refund) : ''}` : '沒有收'}</dd>${o.status !== '已取消' ? `<dt>尾款</dt><dd class="num"><b>${m0(rest)}</b></dd>` : ''}</dl></div>
+  return `<div class="card"><h3>訂金</h3><dl class="kv"><dt>總額</dt><dd class="num">${m0(o.total)}</dd><dt>訂金</dt><dd class="num">${o.deposit ? `${m0(o.deposit)}（${esc(o.depPay)}）${o.refund ? '・' + esc(o.refund) : ''}` : '沒有收'}</dd>${o.status !== '已取消' ? `<dt>尾款</dt><dd class="num"><b>${m0(rest)}</b>${orderLeft(o) === 0 ? '（已付清）' : orderLeft(o) > 0 ? `（未付清，還差 ${m0(orderLeft(o))}）` : ''}</dd>` : ''}</dl></div>
     ${open && canOrder() ? `<div class="card"><h3>處理</h3>
       ${short.length ? `<p class="small" style="color:#e5484d;margin:0 0 10px">${esc(o.wh)} 庫存不夠，還不能出貨：${short.map(it => `${esc(it.name)}（要 ${it.qty}、有 ${pQty(it.pid, o.wh)}）`).join('、')}</p>` : ''}
       <button class="btn ${o.status === '訂購中' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soArr">${o.status === '訂購中' ? `📦 商品已到貨${pWillMail(o) ? '（寄信通知客戶）' : ''}` : '改回訂購中'}</button>
