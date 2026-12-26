@@ -699,7 +699,7 @@ function orderSign(o) {
     $('[data-signclear]', w).onclick = () => { pick = ''; okb.disabled = true; hint.hidden = false; c.getContext('2d').clearRect(0, 0, c.width, c.height); };
     $('[data-back]', w).onclick = () => end('');
     okb.onclick = async () => { okb.disabled = true; end(await trimSign(pick)); };
-    w.scrollTop = w.scrollHeight;
+    const top = $('[data-signcell]', w); w.scrollTop += top.getBoundingClientRect().top - 24; // 簽名框一打開就完整看得到，往上滑可以看商品
   });
 }
 function orderPreview(o, kind) {

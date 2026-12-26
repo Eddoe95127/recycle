@@ -50,6 +50,8 @@ const rpBadge = o => `<span class="pill ${RP_STATE_COLOR[o.status] || ''}">${esc
 const REPAIR_PAID = ['未付款', '已付款'];
 const rpPaid = o => REPAIR_PAID.includes(o.paid) ? o.paid : (o.status === '已取件' ? '已付款' : '未付款');
 const paidBadge = o => o.status === '已取消' ? '' : `<span class="pill ${rpPaid(o) === '已付款' ? 'ok' : 'warn'}">${rpPaid(o)}</span>`;
+/** 在維修作業收了款、還沒入 POS（已取件的只算最近 7 天） */
+const rpToEnter = o => { if (o.posRef || rpPaid(o) !== '已付款' || o.status === '已取消') return false; if (o.status !== '已取件') return true; const d = new Date(Date.now() - 7 * 864e5), p = n => String(n).padStart(2, '0'); return numv(o.fee) > 0 && String(o.pickupAt || '').slice(0, 10) >= `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const paidChips = (name, val) => `<div class="chips">${REPAIR_PAID.map(p => `<label class="chip"><input type="radio" name="${name}" value="${p}" ${val === p ? 'checked' : ''}><span>${p}</span></label>`).join('')}</div>`;
 const rpDev = o => [o.model, o.capacity, o.color].filter(Boolean).join(' ');
 const normSn = v => String(v || '').replace(/[\s-]/g, '').toUpperCase();
@@ -449,6 +451,7 @@ function repairDrawer(o) {
     d.innerHTML = `<div class="d-head"><b class="num">${esc(o.id)}</b>${rpBadge(o)}${paidBadge(o)}<button class="d-close" aria-label="關閉">✕</button></div>
     <div class="d-body">
       ${wBadge(o) ? `<div class="card" style="text-align:center">${wBadge(o)}</div>` : ''}
+      ${o.status === '已取件' && P('use_pos') && rpToEnter(o) ? `<div class="card"><button type="button" class="btn btn-dark btn-block" id="rpEnter">🧾 到 POS 結帳　NT$ ${money(o.fee)}${o.payment ? '（' + esc(o.payment) + '）' : ''}</button><p class="small muted" style="margin:8px 0 0">已收款、還沒入 POS。按下去會把金額和付款方式帶進購物車。</p></div>` : ''}
       <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-dark btn-sm" data-rpdf="drop">📄 送修單</button>
         ${o.status === '已取件' ? '<button class="btn btn-dark btn-sm" data-rpdf="pickup">📄 取件單／保固憑證</button>' : ''}
@@ -483,7 +486,7 @@ function repairDrawer(o) {
       ${can && pickable ? `<div class="card rp-pick"><h3>取件與收款</h3>
         <p class="small muted" style="margin:-4px 0 10px">客人取件時填寫；保固從今天起算${ed.items.some(x => numv(x.warranty)) ? `，到 ${addDays(localDay(), Math.max(...ed.items.map(x => numv(x.warranty))))}` : ''}</p>
         ${o.posRef ? `<div class="rp-inspect-box" style="margin-bottom:12px;background:#eefaf1;border-color:#bfe8ca"><b>✅ 已在 POS 收款 NT$ ${money(String(o.fee || 0))}${o.payment ? '（' + esc(o.payment) + '）' : ''}</b><div class="small muted">銷售單 <span class="num">${esc(o.posRef)}</span>，請客人簽名就可以完成取件。</div></div>` : `
-        ${rpPaid(o) === '未付款' && P('use_pos') ? '<button type="button" class="btn btn-dark btn-block" id="rpToPos">🧾 帶到 POS 結帳收款</button><p class="small muted" style="margin:6px 0 14px">收款後回來請客人簽名取件。直接在下面填收款，不會算進 POS 日結。</p>' : ''}
+        ${P('use_pos') ? '<button type="button" class="btn btn-ghost btn-block" id="rpToPos">🧾 帶到 POS 結帳收款</button><p class="small muted" style="margin:6px 0 14px">可以先到 POS 收款，再回來簽名；也可以直接在下面填付款，完成取件後再到 POS 結帳。</p>' : ''}
         ${o.inspect ? `<p class="small" style="margin:0 0 8px;color:#8a5300">${quote && o.status !== '無法維修' ? '已確認維修報價：不收取檢測費，實收金額預設為維修報價' : `${o.status === '無法維修' ? '沒有維修' : '尚未報價維修'}：實收金額預設為檢測費 NT$ ${money(String(o.inspectFee || 0))}`}</p>` : ''}
         <div class="grid2"><label class="field"><span>實收金額（NT$）</span><input class="input num" id="pkFee" inputmode="numeric" value="${o.inspect && (!quote || o.status === '無法維修') ? (o.inspectFee || 0) : quote}"></label>
           <div class="field"><span>付款方式</span><div class="chips">${REPAIR_PAY.map(p => `<label class="chip"><input type="radio" name="pkpay" value="${p}" ${p === '現金' ? 'checked' : ''}><span>${p}</span></label>`).join('')}</div></div></div>
@@ -566,6 +569,7 @@ function repairDrawer(o) {
       try { const n = await save({ status: st }); if (n) { toast((st === '待取件' || st === '無法維修') && n.email ? '已更新，並寄信通知客人來取件' : '已更新為「' + st + '」'); repairDrawer(n); refreshRepairList(); } }
       catch (x) { if (x.auth) return start(); toast(x.message); b.disabled = false; }
     });
+    if ($('#rpEnter', d)) $('#rpEnter', d).onclick = () => { posPendingRep = o.id; location.hash = '#pos'; };
     if ($('#rpToPos', d)) $('#rpToPos', d).onclick = async e => { // 先存目前填的項目，再帶到 POS
       const btn = e.currentTarget; btn.disabled = true;
       try { const n = await save(); if (!n) { btn.disabled = false; return; } posPendingRep = o.id; location.hash = '#pos'; }
@@ -588,7 +592,7 @@ function repairDrawer(o) {
           const i = repairs.findIndex(x => x.id === o.id); if (i >= 0) repairs[i] = r.repair;
           toast('已完成取件' + (r.repair.email ? '，取件單已寄給客人' : ''));
           repairDrawer({ ...r.repair, parts: ed.parts.filter(p => p.name.trim()), note: ed.note });
-          refreshRepairList();
+          $('.d-body', d).scrollTop = 0; refreshRepairList();
         } catch (x) { if (x.auth) return start(); perr(x.message); btn.disabled = false; btn.textContent = '完成取件'; }
       };
     }
