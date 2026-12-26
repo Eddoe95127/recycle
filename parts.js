@@ -356,6 +356,7 @@ function pDocDrawer(id) {
   d.innerHTML = `<div class="d-head"><b class="num">${esc(o.id)}</b>${pTypeBadge(o)}${pBadge(o.status, PDOC_STATUS_COLOR[o.status])}<button class="d-close" aria-label="關閉">✕</button></div>
     <div class="d-body">
       <div class="card" style="display:flex;gap:8px;flex-wrap:wrap">${o.type === '訂購' ? `<button class="btn btn-dark btn-sm" data-soprint="customer">🖨 列印${pSoName(o)}（客戶聯）</button><button class="btn btn-ghost btn-sm" data-soprint="shop">門市存聯</button>` : `<button class="btn btn-dark btn-sm" id="pdprint">🖨 列印${esc(o.type)}單</button>`}</div>
+      ${pPickCard(o)}
       <div class="card"><dl class="kv"><dt>單據日期</dt><dd>${esc(o.date)}</dd><dt>${o.type === '調撥' ? '撥出 → 撥入' : '倉庫'}</dt><dd>${esc(pDocWhText(o))}</dd>
         ${o.supplier ? `<dt>廠商</dt><dd>${esc(o.supplier)}</dd>` : ''}${o.customer ? `<dt>客戶</dt><dd>${esc(o.customer)}${o.phone ? `<div class="small num">${esc(o.phone)}</div>` : ''}${o.address ? `<div class="small">${esc(o.address)}</div>` : ''}</dd>` : ''}<dt>建立</dt><dd>${esc(o.createdAt)}・${esc(o.by)}</dd>
         ${o.type === '訂購' ? `<dt>取貨方式</dt><dd>${esc(pShip(o))}</dd>${o.email ? `<dt>Email</dt><dd>${esc(o.email)}<div class="small muted">到貨自動寄信：${o.notify ? '開' : '關'}</div></dd>` : ''}${o.mailLog ? `<dt>寄信紀錄</dt><dd>${o.mailLog.split('\n').slice(0, 3).map(l => `<div class="small"${/失敗/.test(l) ? ' style="color:#e5484d"' : ''}>${esc(l)}</div>`).join('')}</dd>` : ''}<dt>預計到貨</dt><dd>${esc(o.due || '未定')}</dd>` : ''}${o.ref ? `<dt>${o.type === '訂購' ? '出貨單' : '訂購單'}</dt><dd><a href="javascript:void 0" class="num" data-pdref="${esc(o.ref)}">${esc(o.ref)} ›</a></dd>` : ''}
@@ -718,24 +719,42 @@ function orderPreview(o, kind) {
 }
 /** 按「商品已到貨」會不會自動寄信（只自動寄第一次） */
 const pWillMail = o => !!(o.email && o.notify && !o.arriveMail);
+const pShort = o => o.items.filter(it => it.pid && pQty(it.pid, o.wh) < it.qty);
+/** 已到貨、門市取貨：等客戶來簽收 */
+const pNeedSign = o => o.type === '訂購' && o.status === '已到貨' && pShip(o) === '門市取貨';
+/** 尾款＋結單按鈕 */
+function pOrderFin(o) {
+  const rest = o.total - o.deposit, m0 = v => 'NT$ ' + (v ? money(v) : 0), short = pShort(o);
+  return `<label class="field" style="margin-top:14px"><span>${SHOP ? '客人取貨結單' : '轉成出貨單'}：尾款 ${m0(rest)}</span><select class="input" id="soPay"><option value="">${rest > 0 ? '還沒收（記入應收帳款）' : '訂金已付清'}</option>${rest > 0 ? pData.payMethods.map(m => `<option value="${esc(m)}">已收清：${esc(m)}</option>`).join('') : ''}</select></label>
+      <button class="btn ${o.status === '已到貨' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soShip" ${short.length ? 'disabled' : ''}>🚚 ${pNeedSign(o) ? '確認取件結單' : SHOP ? '取貨結單' : '轉成出貨單'}（${pShip(o) === '門市取貨' && !pNeedSign(o) ? '客戶簽名、' : ''}扣庫存）</button>`;
+}
+/** 到貨後放在訂購單最上面：客戶點一下就打開單子簽名 */
+function pPickCard(o) {
+  if (!pNeedSign(o) || !canOrder()) return '';
+  const short = pShort(o);
+  return `<div class="card" id="soPick"><h3>取件簽收</h3>
+      ${short.length ? `<p class="small" style="color:#e5484d;margin:0 0 10px">${esc(o.wh)} 庫存不夠，還不能出貨：${short.map(it => `${esc(it.name)}（要 ${it.qty}、有 ${pQty(it.pid, o.wh)}）`).join('、')}</p>` : ''}
+      <button type="button" class="so-signbox" id="soSign"></button>
+      ${pOrderFin(o)}<p class="err" data-soerr></p></div>`;
+}
 function pOrderCard(o) {
-  const rest = o.total - o.deposit, m0 = v => 'NT$ ' + (v ? money(v) : 0), short = o.items.filter(it => it.pid && pQty(it.pid, o.wh) < it.qty), open = pOrderOpen(o);
+  const rest = o.total - o.deposit, m0 = v => 'NT$ ' + (v ? money(v) : 0), short = pNeedSign(o) ? [] : pShort(o), open = pOrderOpen(o);
   return `<div class="card"><h3>訂金</h3><dl class="kv"><dt>總額</dt><dd class="num">${m0(o.total)}</dd><dt>訂金</dt><dd class="num">${o.deposit ? `${m0(o.deposit)}（${esc(o.depPay)}）${o.refund ? '・' + esc(o.refund) : ''}` : '沒有收'}</dd>${o.status !== '已取消' ? `<dt>尾款</dt><dd class="num"><b>${m0(rest)}</b></dd>` : ''}</dl></div>
     ${open && canOrder() ? `<div class="card"><h3>處理</h3>
       ${short.length ? `<p class="small" style="color:#e5484d;margin:0 0 10px">${esc(o.wh)} 庫存不夠，還不能出貨：${short.map(it => `${esc(it.name)}（要 ${it.qty}、有 ${pQty(it.pid, o.wh)}）`).join('、')}</p>` : ''}
       <button class="btn ${o.status === '訂購中' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soArr">${o.status === '訂購中' ? `📦 商品已到貨${pWillMail(o) ? '（寄信通知客戶）' : ''}` : '改回訂購中'}</button>
       ${o.status === '已到貨' && o.email ? `<button class="btn btn-ghost btn-block" id="soMail" style="margin-top:8px">✉️ ${o.arriveMail ? '重寄' : '寄出'}到貨通知信</button>` : ''}
-      <label class="field" style="margin-top:14px"><span>${SHOP ? '客人取貨結單' : '轉成出貨單'}：尾款 ${m0(rest)}</span><select class="input" id="soPay"><option value="">${rest > 0 ? '還沒收（記入應收帳款）' : '訂金已付清'}</option>${rest > 0 ? pData.payMethods.map(m => `<option value="${esc(m)}">已收清：${esc(m)}</option>`).join('') : ''}</select></label>
-      <button class="btn ${o.status === '已到貨' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soShip" ${short.length ? 'disabled' : ''}>🚚 ${SHOP ? '取貨結單' : '轉成出貨單'}（${pShip(o) === '門市取貨' ? '客戶簽名、' : ''}扣庫存）</button>
-      <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-ghost btn-sm" id="soEdit" style="flex:1">修改訂購單</button>${P('edit_parts') ? '<button class="btn btn-ghost btn-sm" id="soCancel" style="flex:1;color:#e5484d;border-color:#f3c2c2">取消訂購</button>' : ''}</div>${P('edit_parts') ? '' : '<p class="small muted" style="margin:10px 0 0">取消訂購請找店長處理。</p>'}<p class="err" id="soErr"></p></div>` : ''}`;
+      ${pNeedSign(o) ? '' : pOrderFin(o)}
+      <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-ghost btn-sm" id="soEdit" style="flex:1">修改訂購單</button>${P('edit_parts') ? '<button class="btn btn-ghost btn-sm" id="soCancel" style="flex:1;color:#e5484d;border-color:#f3c2c2">取消訂購</button>' : ''}</div>${P('edit_parts') ? '' : '<p class="small muted" style="margin:10px 0 0">取消訂購請找店長處理。</p>'}<p class="err" data-soerr></p></div>` : ''}`;
 }
 function pOrderBind(d, o) {
   if (!$('#soArr', d)) return;
   const req = 'so' + Date.now() + Math.random().toString(36).slice(2, 8);
+  const say = t => $$('[data-soerr]', d).forEach(p => { p.textContent = t; });
   const go = async (body, msg, action = 'partsOrderAct') => {
-    const btns = $$('button', $('#soArr', d).parentNode), was = btns.map(b => b.disabled); btns.forEach(b => { b.disabled = true; }); $('#soErr', d).textContent = '儲存中…';
-    try { const r = await api(action, { id: o.id, ...body }); await pReload(); toast(msg(r.doc)); pDocDrawer(r.doc.id); pRerender(); }
-    catch (x) { if (x.auth) return start(); btns.forEach((b, i) => { b.disabled = was[i]; }); if ($('#soErr', d)) $('#soErr', d).textContent = x.message; }
+    const btns = [...$$('button', $('#soArr', d).parentNode), ...$$('#soPick button', d)], was = btns.map(b => b.disabled); btns.forEach(b => { b.disabled = true; }); say('儲存中…');
+    try { const r = await api(action, { id: o.id, ...body }); await pReload(); toast(msg(r.doc)); pDocDrawer(r.doc.id); pRerender(); if (body.act === 'arrive' && $('#soPick', d)) $('#soPick', d).scrollIntoView({ block: 'center' }); }
+    catch (x) { if (x.auth) return start(); btns.forEach((b, i) => { b.disabled = was[i]; }); say(x.message); }
   };
   $('#soArr', d).onclick = async () => {
     const mail = o.status === '訂購中' && pWillMail(o);
@@ -745,9 +764,12 @@ function pOrderBind(d, o) {
   if ($('#soMail', d)) $('#soMail', d).onclick = async () => { if (await ask(`寄到貨通知給 ${o.customer}？\n\n${o.email}`, '寄出')) go({}, () => '通知信約 1 分鐘內寄出', 'partsOrderMail'); };
   $('#soEdit', d).onclick = () => pDocForm('訂購', { order: o });
   let pick = ''; // 客戶在訂購單上簽好的簽名；店員按取消再按一次時不用重簽
+  const box = $('#soSign', d), sign = async () => { const v = await orderSign(o); if (v) { pick = v; showSign(); } return pick; };
+  const showSign = () => { if (box && box.isConnected) box.innerHTML = pick ? `<img src="${pick}" alt="客戶簽名"><small>已簽名，點一下可以重簽</small>` : '<b>✍️ 請客戶在這裡簽名</b><small>點一下打開訂購單，核對商品後簽名</small>'; };
+  if (box) { showSign(); box.onclick = sign; }
   $('#soShip', d).onclick = async () => {
-    if (pShip(o) === '門市取貨' && !pick) { pick = await orderSign(o); if (!pick || !d.isConnected) return; }
-    $('#soErr', d).textContent = '';
+    if (pShip(o) === '門市取貨' && !pick && !(await sign())) return;
+    say('');
     const payNow = $('#soPay', d).value, rest = o.total - o.deposit;
     if (await ask(`把訂購單 ${o.id} 轉成出貨單？\n\n${o.customer}\n${o.items.map(it => `${it.name} ×${it.qty}`).join('\n')}\n\n${o.wh} 會立即扣庫存。${o.deposit ? `\n訂金 NT$ ${money(o.deposit)} 自動抵收款。` : ''}${rest > 0 ? `\n尾款 NT$ ${money(rest)}：${payNow ? payNow + '收清' : '還沒收'}` : ''}`, '轉成出貨單')) go({ act: 'ship', requestId: req, payNow, pickSign: pick }, r => '已建立出貨單 ' + r.id);
   };
