@@ -1020,7 +1020,7 @@ function sigPad(canvas, existing, onChange) {
     const r = canvas.getBoundingClientRect(), k = Math.min(2, window.devicePixelRatio || 1);
     if (r.width > 0) { canvas.width = Math.round(r.width * k); canvas.height = Math.round(r.height * k); }
   }
-  g.lineWidth = Math.max(3.2, canvas.width / 190); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#111';
+  g.lineWidth = Math.max(3.2, canvas.width / (canvas.classList.contains('so-pad') ? 95 : 190)); /* 訂購單簽名框大，印到紙上會縮小，筆畫要粗一點 */ g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#111';
   if (existing) { const img = new Image(); img.onload = () => g.drawImage(img, 0, 0); img.src = existing; }
   let drawing = false, last = null, inked = !!existing;
   const pos = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height]; };

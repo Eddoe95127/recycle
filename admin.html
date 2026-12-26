@@ -450,6 +450,10 @@
   .chip-btn.on { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
   .pos-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 18px 0 12px; }
   .pos-shift { flex: 1; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #fff; border-radius: 14px; padding: 10px 14px; border: 1px solid var(--line-2, #e5e5ea); font-size: 14px; }
+  .pos-paypick { margin: 14px 0 4px; } .pos-paypick > span { display: block; font-size: 13px; color: #6e6e73; margin-bottom: 6px; }
+  .pos-pays { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin: 10px 0 12px; }
+  .pos-pays > div { background: #fff; border: 1px solid var(--line-2, #e5e5ea); border-radius: 12px; padding: 9px 12px; min-width: 0; } .pos-pays span { display: block; font-size: 12.5px; color: #6e6e73; } .pos-pays b { font-size: 18px; }
+  .pos-pays .all { background: #1d1d1f; border-color: #1d1d1f; color: #fff; } .pos-pays .all span { color: #d2d2d7; } .pos-pays .zero b { color: #aeaeb2; font-weight: 500; }
   .pos-shift.on { border-color: #34c75966; background: #f3fcf5; }
   .pos-open { border: 2px solid #ff9500; }
   .pos-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(390px, 460px); gap: 16px; align-items: start; }
@@ -635,7 +639,7 @@
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
 <script src="shared.js?v=20261225b"></script>
-<script src="store.js?v=20261225b"></script>
+<script src="store.js?v=20261226a"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261225a"></script>
 <script src="hr-calc.js?v=20261204e"></script>
@@ -643,7 +647,7 @@
 <script src="repair.js?v=20261226b"></script>
 <script src="weborder.js?v=20261225a"></script>
 <script src="parts.js?v=20261226e"></script>
-<script src="pos.js?v=20261226a"></script>
+<script src="pos.js?v=20261226b"></script>
 <script>
 const app = $('#app');
 let orders = [];

@@ -13,7 +13,7 @@ const posCost = () => !!posD && posD.canCost && !SHOP;
 const posProfit = () => posCost() && P('view_profit');
 const posCart = (() => { try { return JSON.parse(sessionStorage.getItem('posCart') || 'null'); } catch (e) { return null; } })() || { items: [], discount: '', phone: '', member: '', taxId: '', carrier: '', note: '' };
 const posCartSave = () => { try { sessionStorage.setItem('posCart', JSON.stringify(posCart)); } catch (e) {} };
-const posCartClear = () => { Object.assign(posCart, { items: [], discount: '', phone: '', member: '', taxId: '', carrier: '', note: '' }); posCartSave(); };
+const posCartClear = () => { Object.assign(posCart, { items: [], discount: '', phone: '', member: '', taxId: '', carrier: '', note: '', pm: '' }); posCartSave(); };
 const posLineNet = it => Math.max(0, numv(it.qty) * numv(it.price) - numv(it.disc));
 const posGross = () => posCart.items.reduce((t, it) => t + posLineNet(it), 0);
 const posTotal = () => Math.max(0, posGross() - Math.min(numv(posCart.discount), posGross()));
@@ -95,12 +95,14 @@ function posQuickList() {
     return { label: q.label || q.name, sub: '$' + pm(q.price), hit: { kind: 'misc', name: q.name, price: q.price } };
   }).filter(Boolean);
 }
+/** 各付款方式收了多少（退貨已扣掉）：總額、現金、刷卡、LINE Pay… 沒收的方式顯示 0 */
+const posPaysBar = (total, by) => `<div class="pos-pays">${[['總額', total], ...[...new Set([...((posD && posD.settings.pays) || []), ...Object.keys(by)])].map(m => [m, by[m] || 0])].map(([m, v], i) => `<div class="${i ? v ? '' : 'zero' : 'all'}"><span>${esc(m)}</span><b class="num">$${pm(v)}</b></div>`).join('')}</div>`;
 function posCashierPage() {
   const sh = posD.shift, set = posD.settings;
-  const shiftBar = sh ? `<div class="pos-shift on"><span>🟢 營業中 <b class="num">${esc(sh.id)}</b>・${esc(sh.openBy)} ${esc(sh.openAt.slice(11))} 開班・今日 ${sh.sum.count} 筆 <b class="num">NT$ ${pm(sh.sum.net)}</b>${sh.sum.cost ? `・雜支 <b class="num">$${pm(sh.sum.cost)}</b>` : ''}</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-sm" id="posCost" ${P('use_pos') ? '' : 'disabled'}>＋ 當日雜支</button><a class="btn btn-ghost btn-sm" href="#pos/shift">日結／交班</a></span></div>`
+  const shiftBar = sh ? `<div class="pos-shift on"><span>🟢 營業中 <b class="num">${esc(sh.id)}</b>・${esc(sh.openBy)} ${esc(sh.openAt.slice(11))} 開班・本班 ${sh.sum.count} 筆${sh.sum.cost ? `・雜支 <b class="num">$${pm(sh.sum.cost)}</b>` : ''}</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-sm" id="posCost" ${P('use_pos') ? '' : 'disabled'}>＋ 當日雜支</button><a class="btn btn-ghost btn-sm" href="#pos/shift">日結／交班</a></span></div>`
     : `<div class="pos-shift"><span>⚪ ${esc(posWh)} 還沒開班</span></div>`;
   app.innerHTML = `${posTabs('pos')}
-    <div class="pos-top">${!SHOP ? `<select class="input" id="posWh" style="max-width:160px;border-radius:999px">${posD.whs.map(w => `<option ${w === posWh ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select>` : ''}${shiftBar}</div>
+    <div class="pos-top">${!SHOP ? `<select class="input" id="posWh" style="max-width:160px;border-radius:999px">${posD.whs.map(w => `<option ${w === posWh ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select>` : ''}${shiftBar}</div>${sh ? posPaysBar(sh.sum.net, sh.sum.pays || {}) : ''}
     ${!sh ? `<div class="card pos-open"><h3>開班</h3><p class="small muted" style="margin:0 0 10px">開班後才能結帳。請清點收銀機裡的零用金。</p>
       <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><label class="field" style="margin:0;flex:1;min-width:160px"><span>零用金（NT$）</span><input class="input num" id="posFloat" inputmode="numeric" value="5000"></label>
       <button class="btn btn-dark" id="posOpen" ${P('use_pos') ? '' : 'disabled'}>開班</button></div><p class="err" id="posOpenErr"></p></div>` : ''}
@@ -148,6 +150,7 @@ function posCashierPage() {
 function posRepairAdd(r) {
   if (posCart.items.some(it => it.rid === r.id)) { toast('這張維修單已經在購物車裡了'); return; }
   r.lines.forEach((l, ri) => posCart.items.push({ kind: 'rep', rid: r.id, ri, dev: r.dev, name: l.name, qty: 1, price: l.price, disc: '', ...(r.pre ? { pre: 1, pm: r.payment } : {}) }));
+  if (r.pre) posCart.pm = ''; // 已收款的維修單照它的付款方式
   posCartSave(); posDrawCart(); toast(`已帶入 ${r.customer} 的維修單`);
 }
 async function posRepairPull(id) {
@@ -206,7 +209,7 @@ function posMiscDialog() {
 }
 function posDrawCart() {
   const el = $('#posCart'); if (!el) return;
-  const c = posCart, gross = posGross(), total = posTotal();
+  const c = posCart, gross = posGross(), total = posTotal(), pre0 = posPrePays(total, posD.settings.pays);
   const memberHit = c.phone && posD.members.find(m => m.phone === c.phone.replace(/\D/g, ''));
   el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">購物車 ${c.items.length ? `<span class="muted small">${c.items.reduce((t, it) => t + numv(it.qty), 0)} 件</span>` : ''}</h3>${c.items.length ? '<button class="link" id="posClr" type="button">清空</button>' : ''}</div>
     <div class="pos-lines">${c.items.length ? c.items.map((it, j) => {
@@ -227,6 +230,7 @@ function posDrawCart() {
         <label class="field"><span>載具</span><input class="input" id="posCar" value="${esc(c.carrier)}" placeholder="/ABC1234"></label></div>
       <label class="field"><span>備註</span><input class="input" id="posNote" value="${esc(c.note)}"></label>
       <p class="small muted" style="margin:0">發票先只記錄統編、載具，還沒有串接電子發票。</p></details>
+    <div class="pos-paypick"><span>付款方式${pre0.length > 1 ? '：' + pre0.map(p => esc(p.m) + ' $' + pm(p.amt)).join('＋') : ''}</span><div class="pos-methods">${posD.settings.pays.map(m => `<button type="button" data-cpm="${esc(m)}" class="${pre0.length === 1 && pre0[0].m === m ? 'on' : ''}">${esc(m)}</button>`).join('')}</div></div>
     <button class="btn btn-dark btn-block pos-pay" id="posPay" ${c.items.length && posD.shift && P('use_pos') ? '' : 'disabled'}>${!posD.shift ? '請先開班' : !P('use_pos') ? '沒有收銀權限' : `結帳　NT$ ${pm(total)}`}</button>`;
   const keep = () => { c.discount = $('#posDisc').value; c.phone = $('#posPh').value; if (!$('#posMem').readOnly) c.member = $('#posMem').value; c.taxId = $('#posTax').value; c.carrier = $('#posCar').value; c.note = $('#posNote').value; posCartSave(); };
   const redraw = () => { keep(); posDrawCart(); };
@@ -237,13 +241,15 @@ function posDrawCart() {
   $$('[data-qty]', el).forEach(i => i.onchange = () => { c.items[+i.dataset.qty].qty = Math.max(1, Math.round(numv(i.value)) || 1); redraw(); });
   $$('[data-price]', el).forEach(i => i.onchange = () => { c.items[+i.dataset.price].price = i.value === '' ? '' : numv(i.value); redraw(); });
   $$('[data-disc]', el).forEach(i => i.onchange = () => { c.items[+i.dataset.disc].disc = i.value === '' ? '' : numv(i.value); redraw(); });
+  $$('[data-cpm]', el).forEach(b => b.onclick = () => { c.pm = b.dataset.cpm; redraw(); });
   ['#posDisc'].forEach(k => { $(k).onchange = redraw; });
   $('#posPh').onchange = redraw;
   ['#posMem', '#posTax', '#posCar', '#posNote'].forEach(k => { $(k).oninput = keep; });
   $('#posPay').onclick = () => { keep(); posPayDialog(); };
 }
-/** 預設的付款方式：維修單已經收過款的，照維修單填的付款方式；其他先當現金 */
+/** 預設的付款方式：在購物車點過的用點的；維修單已經收過款的，照維修單填的付款方式；其他先當現金 */
 function posPrePays(total, methods) {
+  if (posCart.pm && methods.includes(posCart.pm)) return [{ m: posCart.pm, amt: total }];
   const by = {}; posCart.items.forEach(it => { const m = it.pre && methods.includes(it.pm) ? it.pm : '現金'; by[m] = (by[m] || 0) + posLineNet(it); });
   let cut = Object.values(by).reduce((t, v) => t + v, 0) - total; // 整單折扣：先從現金扣
   ['現金', ...Object.keys(by).filter(m => m !== '現金')].forEach(m => { const x = Math.min(cut, by[m] || 0); if (x > 0) { by[m] -= x; cut -= x; } });
@@ -376,7 +382,8 @@ async function posShiftPage(refresh) {
     $('#shCur').innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">當日雜支 <span class="num" id="shCostSum">NT$ ${pm(sh.sum.cost || 0)}</span></h3><button class="btn btn-ghost btn-sm" id="shCost" ${P('use_pos') ? '' : 'disabled'}>＋ 登記雜支</button></div>
       ${costs.length ? `<table class="table" style="margin-top:8px"><tbody>${costs.map(c => `<tr><td><b>${esc(c.cat)}</b><div class="sub">${esc([c.note, c.at.slice(5) + ' ' + c.by].filter(Boolean).join('・'))}</div></td><td class="num">$${pm(c.amt)}</td><td style="width:1%"><button type="button" class="ph-del static" data-cd="${esc(c.key)}" aria-label="刪除這筆雜支" ${P('use_pos') ? '' : 'disabled'}>✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted" style="margin:8px 0 0">這一班還沒有雜支。從收銀機拿現金買東西、付運費，都記在這裡。</p>'}</div>
     <div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><h3 style="margin:0">🟢 營業中 <span class="num">${esc(sh.id)}</span></h3><span class="small muted">${esc(sh.openBy)} ${esc(sh.openAt)} 開班・零用金 $${pm(sh.float)}</span></div>
-      <p class="small muted" style="margin:6px 0 12px">本班 ${sh.sum.count} 筆銷售，淨額 <b>NT$ ${pm(sh.sum.net)}</b>。請清點各付款方式（現金請連零用金一起點），系統會比對差額。</p>
+      <p class="small muted" style="margin:6px 0 12px">本班 ${sh.sum.count} 筆銷售，各付款方式收款如下：</p>${posPaysBar(sh.sum.net, sh.sum.pays || {})}
+      <p class="small muted" style="margin:14px 0 12px">請清點各付款方式（現金請連零用金一起點），系統會比對差額。</p>
       <table class="table"><thead><tr><th>付款方式</th><th class="num">系統金額</th><th class="num">清點金額</th><th class="num">差額</th></tr></thead><tbody>
       ${methods.map(m => `<tr><td>${esc(m)}${m === '現金' ? `<div class="sub">含零用金${sh.sum.cost ? '，已扣雜支 $' + pm(sh.sum.cost) : ''}</div>` : ''}</td><td class="num">$${pm(sh.sum.expected[m] || 0)}</td><td class="num"><input class="input num" data-cnt="${esc(m)}" inputmode="numeric" style="width:120px;margin-left:auto"></td><td class="num" data-dif="${esc(m)}">—</td></tr>`).join('')}</tbody></table>
       <label class="field" style="margin-top:10px"><span>交班備註（選填）</span><input class="input" id="shNote" placeholder="例：交給晚班 Eddie、零用金留 5000"></label>
@@ -408,7 +415,7 @@ async function posShiftPage(refresh) {
     $('#shHist').innerHTML = list.length ? `<table class="table"><thead><tr><th>班別</th><th>開班</th><th>日結</th><th class="num">筆數</th><th class="num">淨額</th><th class="num">差額</th><th class="hide-m">備註</th></tr></thead><tbody>
       ${list.map(x => { const dt = x.diff ? Object.keys(x.diff).reduce((t, m) => t + x.diff[m], 0) : null;
         return `<tr data-sh="${esc(x.id)}"><td class="num">${esc(x.id)}<div class="sub">${esc(x.wh)}</div></td><td class="small">${esc(x.openAt)}<div class="sub">${esc(x.openBy)}・零用金 $${pm(x.float)}</div></td>
-        <td class="small">${x.status === '營業中' ? pBadge('營業中', '#34C759') : `${esc(x.closeAt)}<div class="sub">${esc(x.closeBy)}</div>`}</td><td class="num">${x.sum.count}</td><td class="num">$${pm(x.sum.net)}${x.sum.cost ? `<div class="sub">雜支 $${pm(x.sum.cost)}</div>` : ''}</td>
+        <td class="small">${x.status === '營業中' ? pBadge('營業中', '#34C759') : `${esc(x.closeAt)}<div class="sub">${esc(x.closeBy)}</div>`}</td><td class="num">${x.sum.count}</td><td class="num">$${pm(x.sum.net)}${Object.keys(x.sum.pays || {}).filter(m => x.sum.pays[m]).map(m => `<div class="sub">${esc(m)} $${pm(x.sum.pays[m])}</div>`).join('')}${x.sum.cost ? `<div class="sub">雜支 $${pm(x.sum.cost)}</div>` : ''}</td>
         <td class="num" style="font-weight:700;color:${dt ? '#e5484d' : '#1a7f37'}">${dt == null ? '' : dt ? (dt > 0 ? '+' : '') + pm(dt) : '相符'}</td><td class="hide-m small">${esc(x.note || '')}</td></tr>`; }).join('')}</tbody></table>` : '<div class="card empty">還沒有交班紀錄</div>';
     $$('[data-sh]').forEach(tr => tr.onclick = () => { const x = list.find(y => y.id === tr.dataset.sh); if (x && x.status !== '營業中') posPrintShift(x); });
   } catch (x) { if (x.auth) return start(); $('#shHist').innerHTML = `<div class="card empty">${esc(x.message)}</div>`; }
@@ -418,7 +425,8 @@ function posPrintShift(x) {
   const td = 'border:1px solid #999;padding:4px 6px';
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>日結 ${esc(x.id)}</title><style>@page{size:80mm auto;margin:4mm}body{width:72mm;margin:0 auto;font-family:-apple-system,'PingFang TC','Microsoft JhengHei',sans-serif;font-size:12px}table{width:100%;border-collapse:collapse}</style></head><body>
     <div style="text-align:center;font-size:15px;font-weight:800">日結表</div><div style="text-align:center">${esc(x.wh)}・${esc(x.id)}</div>
-    <p>開班：${esc(x.openAt)} ${esc(x.openBy)}<br>日結：${esc(x.closeAt)} ${esc(x.closeBy)}<br>零用金：${pm(x.float)}<br>銷售 ${x.sum.count} 筆，淨額 NT$ ${pm(x.sum.net)}</p>
+    <p>開班：${esc(x.openAt)} ${esc(x.openBy)}<br>日結：${esc(x.closeAt)} ${esc(x.closeBy)}<br>零用金：${pm(x.float)}<br>銷售 ${x.sum.count} 筆</p>
+    <p style="margin-bottom:4px"><b>收款總額 NT$ ${pm(x.sum.net)}</b></p><table style="margin-bottom:10px">${Object.keys(x.sum.pays || {}).map(m => `<tr><td style="${td}">${esc(m)}</td><td style="${td};text-align:right">${pm(x.sum.pays[m])}</td></tr>`).join('')}</table><p style="margin-bottom:4px"><b>清點</b>（現金含零用金）</p>
     <table><tr><th style="${td}">方式</th><th style="${td}">系統</th><th style="${td}">清點</th><th style="${td}">差額</th></tr>${ms.map(m => `<tr><td style="${td}">${esc(m)}</td><td style="${td};text-align:right">${pm((x.sum.expected || {})[m] || 0)}</td><td style="${td};text-align:right">${pm((x.counted || {})[m] || 0)}</td><td style="${td};text-align:right">${pm((x.diff || {})[m] || 0)}</td></tr>`).join('')}</table>
     ${(x.costs || []).length ? `<p style="margin-bottom:4px"><b>當日雜支 NT$ ${pm(x.sum.cost)}</b>（系統現金已扣除）</p><table>${x.costs.map(c => `<tr><td style="${td}">${esc(c.cat)}${c.note ? '：' + esc(c.note) : ''}</td><td style="${td};text-align:right;white-space:nowrap">${pm(c.amt)}</td></tr>`).join('')}</table>` : ''}
     ${x.note ? `<p>備註：${esc(x.note)}</p>` : ''}<div style="margin-top:30px;border-bottom:1px solid #000;height:30px"></div><div>日結人員簽名</div></body></html>`;
@@ -450,16 +458,17 @@ async function posSalesPage(refresh) {
   const draw = () => {
     const L = posSalesList, live = L.filter(o => o.status !== '已作廢'), sales = live.filter(o => o.type === '銷售'), rets = live.filter(o => o.type === '退貨');
     const amt = sales.reduce((t, o) => t + o.total, 0), ret = rets.reduce((t, o) => t - o.total, 0), cost = live.reduce((t, o) => t + (o.cost || 0), 0), prof = P('view_profit') && live.every(o => o.cost !== null);
+    const by = {}; live.forEach(o => o.pays.forEach(p => { by[p.m] = (by[p.m] || 0) + p.amt; }));
     $('#sqOut').innerHTML = `<div class="stats" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">
       <div class="stat" style="--c:#0A84FF"><div class="n">${sales.length}</div><div class="l">銷售筆數</div></div>
       <div class="stat" style="--c:#34C759"><div class="n">$${pm(amt)}</div><div class="l">銷售金額</div></div>
       <div class="stat" style="--c:#FF9500"><div class="n">$${pm(ret)}</div><div class="l">退貨 ${rets.length} 筆</div></div>
       <div class="stat" style="--c:#1d1d1f"><div class="n">$${pm(amt - ret)}</div><div class="l">淨額</div></div>
-      ${prof && !SHOP ? `<div class="stat" style="--c:#5E5CE6"><div class="n">$${pm(amt - ret - cost)}</div><div class="l">毛利</div></div>` : ''}</div>
+      ${prof && !SHOP ? `<div class="stat" style="--c:#5E5CE6"><div class="n">$${pm(amt - ret - cost)}</div><div class="l">毛利</div></div>` : ''}</div>${live.length ? posPaysBar(amt - ret, by) : ''}
       ${L.length ? `<table class="table"><thead><tr><th>單號</th><th>時間</th><th class="hide-m">品項</th><th class="hide-m">會員</th><th class="num">金額</th><th>付款</th><th>狀態</th></tr></thead><tbody>
       ${L.map(o => `<tr data-s="${esc(o.id)}" style="${o.status === '已作廢' ? 'opacity:.5' : ''}"><td class="num"><b>${esc(o.id)}</b>${o.type === '退貨' ? `<div class="sub">退 ${esc(o.ref)}</div>` : ''}</td><td class="small">${esc(o.at)}<div class="sub">${esc(o.wh)}・${esc(o.cashier)}</div></td>
         <td class="hide-m small">${esc(o.items.map(it => it.name + (it.qty > 1 ? '×' + it.qty : '')).join('、')).slice(0, 80)}</td><td class="hide-m small">${esc(o.member || '')}${o.phone ? `<div class="sub num">${esc(o.phone)}</div>` : ''}</td>
-        <td class="num" style="font-weight:700;color:${o.total < 0 ? '#e5484d' : ''}">$${pm(o.total)}</td><td class="small">${esc(o.pays.map(p => p.m).join('＋'))}</td><td>${pBadge(o.type === '退貨' && o.status === '已完成' ? '退貨' : o.status, o.type === '退貨' && o.status === '已完成' ? '#FF2D55' : POS_STATUS_COLOR[o.status])}</td></tr>`).join('')}</tbody></table>` : '<div class="card empty">沒有符合的銷售</div>'}`;
+        <td class="num" style="font-weight:700;color:${o.total < 0 ? '#e5484d' : ''}">$${pm(o.total)}</td><td class="small">${o.pays.length > 1 ? o.pays.map(p => `<div>${esc(p.m)} $${pm(p.amt)}</div>`).join('') : esc(o.pays.map(p => p.m).join(''))}</td><td>${pBadge(o.type === '退貨' && o.status === '已完成' ? '退貨' : o.status, o.type === '退貨' && o.status === '已完成' ? '#FF2D55' : POS_STATUS_COLOR[o.status])}</td></tr>`).join('')}</tbody></table>` : '<div class="card empty">沒有符合的銷售</div>'}`;
     $$('[data-s]').forEach(tr => tr.onclick = () => posSaleDrawer(L.find(o => o.id === tr.dataset.s)));
   };
   $('#sqGo').onclick = run;
