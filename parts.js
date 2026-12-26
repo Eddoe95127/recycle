@@ -360,7 +360,7 @@ function pDocDrawer(id) {
         ${o.supplier ? `<dt>廠商</dt><dd>${esc(o.supplier)}</dd>` : ''}${o.customer ? `<dt>客戶</dt><dd>${esc(o.customer)}${o.phone ? `<div class="small num">${esc(o.phone)}</div>` : ''}${o.address ? `<div class="small">${esc(o.address)}</div>` : ''}</dd>` : ''}<dt>建立</dt><dd>${esc(o.createdAt)}・${esc(o.by)}</dd>
         ${o.type === '訂購' ? `<dt>取貨方式</dt><dd>${esc(pShip(o))}</dd>${o.email ? `<dt>Email</dt><dd>${esc(o.email)}<div class="small muted">到貨自動寄信：${o.notify ? '開' : '關'}</div></dd>` : ''}${o.mailLog ? `<dt>寄信紀錄</dt><dd>${o.mailLog.split('\n').slice(0, 3).map(l => `<div class="small"${/失敗/.test(l) ? ' style="color:#e5484d"' : ''}>${esc(l)}</div>`).join('')}</dd>` : ''}<dt>預計到貨</dt><dd>${esc(o.due || '未定')}</dd>` : ''}${o.ref ? `<dt>${o.type === '訂購' ? '出貨單' : '訂購單'}</dt><dd><a href="javascript:void 0" class="num" data-pdref="${esc(o.ref)}">${esc(o.ref)} ›</a></dd>` : ''}
         ${o.recvAt ? `<dt>驗收</dt><dd>${esc(o.recvAt)}・${esc(o.recvBy)}</dd>` : ''}${o.note ? `<dt>備註</dt><dd>${esc(o.note)}</dd>` : ''}
-        ${o.voidAt ? `<dt>${o.type === '訂購' ? '取消' : '作廢'}</dt><dd>${esc(o.voidAt)}・${esc(o.voidBy)}<div class="small muted">原因：${esc(o.voidReason)}</div></dd>` : ''}</dl></div>
+        ${o.voidAt ? `<dt>${o.type === '訂購' ? '取消' : '作廢'}</dt><dd>${esc(o.voidAt)}・${esc(o.voidBy)}<div class="small muted">原因：${esc(o.voidReason)}</div></dd>` : ''}${o.pickSign ? `<dt>取貨簽名</dt><dd><img class="sig-img" data-photo="${esc(o.pickSign)}" alt="取貨簽名"><div class="small muted">${esc(o.pickAt || '')}</div></dd>` : ''}</dl></div>
       <div class="card"><h3>品項（${o.items.length}）</h3><table class="table" style="box-shadow:none;margin:0"><thead><tr><th>零件</th>${head}</tr></thead><tbody>
         ${o.items.map(it => `<tr><td>${it.pid ? `<b class="num">${esc(it.pid)}</b><div class="sub">${esc(it.name)}</div>` : `<b>${esc(it.name)}</b><div class="sub">未建檔商品</div>`}</td>${o.type === '盤點' ? `<td class="num">${it.sys}</td><td class="num">${it.counted}</td><td class="num" style="color:${it.diff < 0 ? '#e5484d' : it.diff > 0 ? '#1a7f37' : ''}">${pSigned(it.diff)}</td>`
           : `<td class="num">${o.type === '調整' ? pSigned(it.qty) : it.qty} <span class="sub">${esc(it.unit || '')}</span></td>${pDocMoney(o) ? `<td class="num">$${money(it.price)}</td><td class="num">$${money(it.price * it.qty)}</td>` : ''}${o.type === '調整' ? `<td>${esc(it.reason || '')}</td>` : ''}`}</tr>`).join('')}
@@ -382,6 +382,7 @@ function pDocDrawer(id) {
   $$('[data-soprint]', d).forEach(b => b.onclick = () => orderPreview(o, b.dataset.soprint));
   $$('[data-pdref]', d).forEach(a => a.onclick = e => { e.preventDefault(); if (pData.docs.some(x => x.id === a.dataset.pdref)) pDocDrawer(a.dataset.pdref); else toast('這張單據比較舊，沒有載入'); });
   if (o.type === '訂購') pOrderBind(d, o);
+  if (o.pickSign) loadPhotos(d);
   if ($('#pdPhotos', d)) pDocPhotoCard($('#pdPhotos', d), o);
   if ($('#pdPay', d)) $('#pdPay', d).onclick = () => pPayDrawer(PDOC_AR[o.type], pPartyKey(o), o.id);
   $$('[data-payvoid]', d).forEach(b => b.onclick = () => pPayVoid(b.dataset.payvoid, () => pDocDrawer(o.id)));
@@ -579,12 +580,19 @@ function pPrintHTML(html) {
 const ORDER_TERMS = kind => [
   ['訂金尾款', '訂金可抵總價，尾款於取貨或出貨前付清。'],
   ['到貨時間', (kind === '預購' ? '本單為預購，商品尚未到貨或上市。' : '') + '預計到貨日為預估，到貨後由門市通知。無法如期交貨時可另約日期；約定不成，客戶可取消並全額退款。'],
-  ['取貨核對', '門市取貨請出示本單，並當場核對商品；宅配請於收到後儘速核對。'],
+  ['取貨核對', '門市取貨請出示本單，當場核對商品後簽收；宅配請於收到後儘速核對。'],
   ['逾期未取', '到貨通知後逾期未取貨或未付尾款，經門市再次通知期限仍未辦理，門市可取消訂購，訂金依「取消退款」處理。'],
   ['取消退款', '因門市或供貨因素無法交貨，全額退還已付款項。客戶要求取消時，依民法及消費者保護法處理；網路或電話訂購依法享有七日解約權。'],
   ['商品保固', '依原廠或門市標示的保固條件辦理，不影響客戶的法定權利。'],
   ['其他事項', '客戶資料僅用於本次訂購、聯絡、交貨及保固。本單一式二份，雙方各執一份。'],
 ];
+/** 訂購時客戶不用簽名，門市取貨時才簽收：取貨前客戶聯不留簽名欄，門市存聯留一格 */
+function orderPickSign(o, shop, sign, img) {
+  if (shop === 'sign') return `<td data-signcell><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:16px">取貨簽收</b><button type="button" class="link" data-signclear style="font-size:14px">清除重簽</button></div>
+    <div class="so-padwrap"><canvas class="sig-pad sig-big so-pad" width="900" height="520"></canvas><span class="so-hint">請在這裡簽名</span></div><div style="font-size:12px;margin-top:6px;color:#6e6e73">${esc(o.customer)}</div></td>`;
+  if (o.pickSign) return sign('取貨簽收', `${o.customer}・${o.pickAt || ''}`, img);
+  return shop && o.ship !== '宅配寄送' && o.status !== '已取消' ? sign('取貨簽收', '取貨時再請客戶簽名') : '<td style="width:49%;border:0;padding:0"></td>';
+}
 /** 正式訂購單／預購單（和門市收購單同一種版面）：customer 客戶聯、shop 門市存聯 */
 // 版面和後端 orderHtml_ 完全相同，要一起改
 function orderDocHTML(o, kind) {
@@ -596,7 +604,7 @@ function orderDocHTML(o, kind) {
   const gap = '<td style="width:2%;border:0;padding:0"></td>', head = t => `<div style="font-size:14px;font-weight:800;margin-bottom:6px">${t}</div>`;
   const hd = `border:0;border-bottom:1px solid #111;background:none;font-size:12px;font-weight:600;color:${G};padding:6px 8px;white-space:nowrap`, td = `border:0;border-bottom:1px solid #e3e3e8;font-size:${o.items.length > 4 ? 13 : 14}px;padding:${o.items.length > 4 ? 5 : 10}px 8px;vertical-align:top`;
   const sum = (k, v, big) => { const c = `border:0;padding:${big ? '10px 12px' : '5px 12px'};font-size:${big ? 15 : 13}px;font-weight:${big ? 800 : 400}${big ? ';background:#f5f5f7' : ''}`; return `<tr><td style="${c};text-align:left${o.refund ? '' : ';white-space:nowrap'}">${k}</td><td style="${c}${R}${big ? ';font-size:18px' : ''}">${nt(v)}</td></tr>`; };
-  const sign = (t, n, img) => `<td style="width:49%;border:0;padding:0;vertical-align:bottom"><div style="font-size:14px;font-weight:800">${t}</div><div style="height:84px;border-bottom:1px solid #111;text-align:center">${img || '&nbsp;'}</div><div style="font-size:12px;margin-top:6px;color:${G}">${esc(n)}</div></td>`;
+  const sign = (t, n, img) => `<td style="width:49%;border:0;padding:0;vertical-align:bottom"><div style="font-size:14px;font-weight:800">${t}</div><div style="height:112px;border-bottom:1px solid #111;text-align:center">${img || '&nbsp;'}</div><div style="font-size:12px;margin-top:6px;color:${G}">${esc(n)}</div></td>`;
   return `<div id="report" class="receipt">
   <table style="${T};border-bottom:2px solid #111;margin-bottom:16px"><tr>
     <td style="border:0;padding:0 0 10px;vertical-align:bottom"><div style="font-size:12px;color:${G}">${esc(COMPANY)}・佛斯特先生 FirstFix</div><div style="font-size:26px;font-weight:800;margin-top:3px">${pre ? '商品預購單' : '商品訂購單'}</div></td>
@@ -612,9 +620,9 @@ function orderDocHTML(o, kind) {
   <table style="${T};margin-bottom:18px">${row('預計到貨', o.due || '未定，到貨後通知')}${row('取貨方式', o.ship === '宅配寄送' ? '宅配寄送：' + o.address : '門市取貨（' + (CFG.STORE_NAME || '') + '）')}${row('備註', o.note)}</table>
   ${head('訂購須知')}
   <table style="${T}">${[['賣方資訊', '佛斯特先生-獨立維修中心（' + COMPANY + '）' + (CFG.STORE_NAME || '') + '，電話 ' + (CFG.PHONE || '') + '，經手人 ' + o.by + '。']].concat(ORDER_TERMS(o.kind)).map(([a, t], i) => `<tr><td style="border:0;padding:3px 14px 3px 0;width:1%;font-size:12.5px;line-height:1.6;font-weight:700;white-space:nowrap;vertical-align:top">${i + 1}. ${esc(a)}</td><td style="border:0;padding:3px 0;font-size:12.5px;line-height:1.6;vertical-align:top">${esc(t)}</td></tr>`).join('')}</table>
-  <div style="font-size:12.5px;font-weight:700;margin:14px 0 22px">客戶已閱讀並同意以上內容。<span style="font-weight:400;color:${G}">本單不是統一發票。</span></div>
-  <table style="${T}"><tr>${sign('客戶簽名', o.customer)}${gap}${sign('門市簽章', '佛斯特先生-獨立維修中心', dead ? '' : '<img data-stamp alt="公司印章" style="display:none;height:80px;width:auto;max-width:100%">')}</tr></table>
-  <div style="font-size:13px;font-weight:600;text-align:right;margin-top:16px">簽訂日期　${esc(String(o.date).replace(/^(\d+)-(\d+)-(\d+)$/, '$1 年 $2 月 $3 日'))}</div>
+  <div style="font-size:12.5px;font-weight:700;margin:10px 0 14px">${o.ship === '宅配寄送' ? '請保留本單，供日後查詢及保固使用。' : '請保留本單，取貨時出示並簽收。'}<span style="font-weight:400;color:${G}">本單不是統一發票。</span></div>
+  <table style="${T}"><tr>${orderPickSign(o, kind === 'sign' ? 'sign' : kind === 'shop', sign, o.pickSign ? `<img data-picksign data-photo="${esc(o.pickSign)}" alt="取貨簽名" style="height:100px;width:auto;max-width:100%">` : '')}${gap}${sign('門市簽章', '佛斯特先生-獨立維修中心', dead ? '' : '<img data-stamp alt="公司印章" style="display:none;height:108px;width:auto;max-width:100%">')}</tr></table>
+  <div style="font-size:13px;font-weight:600;text-align:right;margin-top:8px">訂購日期　${esc(String(o.date).replace(/^(\d+)-(\d+)-(\d+)$/, '$1 年 $2 月 $3 日'))}</div>
   </div>`;
 }
 /* ---------- 公司印章：老闆上傳一次，訂購單賣方簽章自動帶入 ---------- */
@@ -673,6 +681,24 @@ async function stampDrawer() {
   d.classList.add('show'); $('#scrim').classList.add('show'); draw();
   try { cur = await stampGet(); draw(); } catch (x) { if (x.auth) return start(); draw(x.message); }
 }
+/** 取貨：把訂購單打開給客戶看，直接在單子下方的空白處簽名。回傳簽名圖，按返回就是空字串 */
+function orderSign(o) {
+  return new Promise(done => {
+    const w = document.createElement('div'); w.className = 'lightbox prev so-signing'; let pick = '';
+    w.innerHTML = `<div class="prev-box">${orderDocHTML(o, 'sign')}
+      <div class="no-print prev-bar"><button class="btn" style="flex:1;background:#fff;color:#111" data-ok disabled>確認簽收</button>
+        <button class="btn" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6)" data-back>返回</button></div></div>`;
+    document.body.appendChild(w);
+    const c = $('.so-pad', w), hint = $('.so-hint', w), okb = $('[data-ok]', w), im = $('[data-stamp]', w), end = v => { w.remove(); done(v); };
+    stampGet().then(u => { if (u && im) { im.src = u; im.style.display = ''; } }).catch(() => {});
+    sigPad(c, '', v => { pick = v; okb.disabled = false; });
+    c.addEventListener('pointerdown', () => { hint.hidden = true; });
+    $('[data-signclear]', w).onclick = () => { pick = ''; okb.disabled = true; hint.hidden = false; c.getContext('2d').clearRect(0, 0, c.width, c.height); };
+    $('[data-back]', w).onclick = () => end('');
+    okb.onclick = async () => { okb.disabled = true; end(await trimSign(pick)); };
+    w.scrollTop = w.scrollHeight;
+  });
+}
 function orderPreview(o, kind) {
   const w = document.createElement('div'); w.className = 'lightbox prev';
   w.innerHTML = `<div class="prev-box">${orderDocHTML(o, kind)}
@@ -683,9 +709,10 @@ function orderPreview(o, kind) {
   document.body.appendChild(w);
   w.onclick = e => { if (e.target === w || e.target.dataset.close !== undefined) w.remove(); };
   const pr = $('[data-print]', w), im = $('[data-stamp]', w);
+  const sg = $('[data-picksign]', w), signed = sg ? loadPhotos(w).then(() => sg.decode()).catch(() => toast('取貨簽名讀取失敗，請關閉後再開一次')) : null;
   const ready = !im ? Promise.resolve() : stampGet().then(async u => { if (!u) return; im.src = u; im.style.display = ''; await im.decode().catch(() => {}); });
   ready.catch(() => toast('公司印章讀取失敗，請關閉後再開一次'));
-  if (pr) pr.onclick = async () => { pr.disabled = true; await ready.catch(() => {}); pr.disabled = false; if (w.isConnected) printOnePage($('#report', w)); };
+  if (pr) pr.onclick = async () => { pr.disabled = true; await ready.catch(() => {}); await signed; pr.disabled = false; if (w.isConnected) printOnePage($('#report', w)); };
   pdfCacheClear(o.id); // 訂購單可以修改，每次開都重新產生
   bindPdfButton($('[data-pdf]', w), 'partsOrderPdf', { id: o.id, kind }, '📄 PDF（列印／存檔／分享）');
 }
@@ -699,7 +726,7 @@ function pOrderCard(o) {
       <button class="btn ${o.status === '訂購中' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soArr">${o.status === '訂購中' ? `📦 商品已到貨${pWillMail(o) ? '（寄信通知客戶）' : ''}` : '改回訂購中'}</button>
       ${o.status === '已到貨' && o.email ? `<button class="btn btn-ghost btn-block" id="soMail" style="margin-top:8px">✉️ ${o.arriveMail ? '重寄' : '寄出'}到貨通知信</button>` : ''}
       <label class="field" style="margin-top:14px"><span>${SHOP ? '客人取貨結單' : '轉成出貨單'}：尾款 ${m0(rest)}</span><select class="input" id="soPay"><option value="">${rest > 0 ? '還沒收（記入應收帳款）' : '訂金已付清'}</option>${rest > 0 ? pData.payMethods.map(m => `<option value="${esc(m)}">已收清：${esc(m)}</option>`).join('') : ''}</select></label>
-      <button class="btn ${o.status === '已到貨' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soShip" ${short.length ? 'disabled' : ''}>🚚 ${SHOP ? '取貨結單' : '轉成出貨單'}（扣庫存）</button>
+      <button class="btn ${o.status === '已到貨' ? 'btn-dark' : 'btn-ghost'} btn-block" id="soShip" ${short.length ? 'disabled' : ''}>🚚 ${SHOP ? '取貨結單' : '轉成出貨單'}（${pShip(o) === '門市取貨' ? '客戶簽名、' : ''}扣庫存）</button>
       <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-ghost btn-sm" id="soEdit" style="flex:1">修改訂購單</button>${P('edit_parts') ? '<button class="btn btn-ghost btn-sm" id="soCancel" style="flex:1;color:#e5484d;border-color:#f3c2c2">取消訂購</button>' : ''}</div>${P('edit_parts') ? '' : '<p class="small muted" style="margin:10px 0 0">取消訂購請找店長處理。</p>'}<p class="err" id="soErr"></p></div>` : ''}`;
 }
 function pOrderBind(d, o) {
@@ -717,9 +744,12 @@ function pOrderBind(d, o) {
   };
   if ($('#soMail', d)) $('#soMail', d).onclick = async () => { if (await ask(`寄到貨通知給 ${o.customer}？\n\n${o.email}`, '寄出')) go({}, () => '通知信約 1 分鐘內寄出', 'partsOrderMail'); };
   $('#soEdit', d).onclick = () => pDocForm('訂購', { order: o });
+  let pick = ''; // 客戶在訂購單上簽好的簽名；店員按取消再按一次時不用重簽
   $('#soShip', d).onclick = async () => {
+    if (pShip(o) === '門市取貨' && !pick) { pick = await orderSign(o); if (!pick || !d.isConnected) return; }
+    $('#soErr', d).textContent = '';
     const payNow = $('#soPay', d).value, rest = o.total - o.deposit;
-    if (await ask(`把訂購單 ${o.id} 轉成出貨單？\n\n${o.customer}\n${o.items.map(it => `${it.name} ×${it.qty}`).join('\n')}\n\n${o.wh} 會立即扣庫存。${o.deposit ? `\n訂金 NT$ ${money(o.deposit)} 自動抵收款。` : ''}${rest > 0 ? `\n尾款 NT$ ${money(rest)}：${payNow ? payNow + '收清' : '還沒收'}` : ''}`, '轉成出貨單')) go({ act: 'ship', requestId: req, payNow }, r => '已建立出貨單 ' + r.id);
+    if (await ask(`把訂購單 ${o.id} 轉成出貨單？\n\n${o.customer}\n${o.items.map(it => `${it.name} ×${it.qty}`).join('\n')}\n\n${o.wh} 會立即扣庫存。${o.deposit ? `\n訂金 NT$ ${money(o.deposit)} 自動抵收款。` : ''}${rest > 0 ? `\n尾款 NT$ ${money(rest)}：${payNow ? payNow + '收清' : '還沒收'}` : ''}`, '轉成出貨單')) go({ act: 'ship', requestId: req, payNow, pickSign: pick }, r => '已建立出貨單 ' + r.id);
   };
   if ($('#soCancel', d)) $('#soCancel', d).onclick = async () => {
     const reason = await askReason(`取消訂購單 ${o.id}？\n\n${o.customer}・總額 NT$ ${money(o.total)}`, '下一步'); if (!reason) return;
@@ -1093,7 +1123,7 @@ function mockPartsApi(action, d, need) {
       case 'partsOrderSave': { const s = needOrder(), x = d.doc; if (x.ship === '宅配寄送' && !x.address.trim()) throw new Error('宅配寄送請填寫寄送地址'); let o = d.id && M.docs.find(y => y.id === d.id); const items = x.items.map(r => { const p = r.pid && M.parts.find(q => q.id === r.pid); return { pid: r.pid || '', name: p ? p.name : r.name, unit: p ? p.unit : '個', qty: r.qty, price: Number(r.price) || 0 }; }), p = party('客戶', x.customer), v = { ...x, type: '訂購', kind: x.kind === '預購' ? '預購' : '訂購', items, partyId: p.id, customer: p.name, total: items.reduce((t, i) => t + i.qty * i.price, 0) }; if (o) Object.assign(o, v); else { o = { id: 'SO' + localDay().slice(2).replace(/-/g, '') + String(++M.seq).padStart(3, '0'), status: '訂購中', createdAt: now(), by: s.name, ref: '', ...v }; M.docs.push(o); } return { ok: true, doc: mask(s, o) }; }
       case 'partsOrderAct': {
         const s = d.act === 'cancel' ? need('edit_parts') : needOrder(), o = M.docs.find(x => x.id === d.id);
-        if (d.act === 'ship') { const st = stock(); o.items.filter(i => i.pid).forEach(i => { if (((st[i.pid] || {})[o.wh] || 0) < i.qty) throw new Error(`${i.name}：庫存不夠`); }); const n = { ...JSON.parse(JSON.stringify(o)), id: 'PS' + localDay().slice(2).replace(/-/g, '') + String(++M.seq).padStart(3, '0'), type: '出貨', status: '已出貨', date: localDay(), ref: o.id, due: '', deposit: 0 }; M.docs.push(n); move(s, n.items.filter(i => i.pid).map(i => ({ pid: i.pid, name: i.name, wh: n.wh, qty: -i.qty, kind: '出貨', ref: n.id, note: n.customer }))); const pay = (method, amount, note) => amount > 0 && addPay(s, { kind: '應收', date: localDay(), partyId: n.partyId, party: n.customer, method, note, items: [{ id: n.id, amount }] }); pay(o.depPay, o.deposit, '訂金（訂購單 ' + o.id + '）'); if (d.payNow) pay(d.payNow, o.total - o.deposit, ''); o.status = '已出貨'; o.ref = n.id; return { ok: true, doc: mask(s, n) }; }
+        if (d.act === 'ship') { if (pShip(o) === '門市取貨' && !d.pickSign) throw new Error('請客戶完成取貨簽名'); const st = stock(); o.items.filter(i => i.pid).forEach(i => { if (((st[i.pid] || {})[o.wh] || 0) < i.qty) throw new Error(`${i.name}：庫存不夠`); }); const n = { ...JSON.parse(JSON.stringify(o)), id: 'PS' + localDay().slice(2).replace(/-/g, '') + String(++M.seq).padStart(3, '0'), type: '出貨', status: '已出貨', date: localDay(), ref: o.id, due: '', deposit: 0 }; M.docs.push(n); move(s, n.items.filter(i => i.pid).map(i => ({ pid: i.pid, name: i.name, wh: n.wh, qty: -i.qty, kind: '出貨', ref: n.id, note: n.customer }))); const pay = (method, amount, note) => amount > 0 && addPay(s, { kind: '應收', date: localDay(), partyId: n.partyId, party: n.customer, method, note, items: [{ id: n.id, amount }] }); pay(o.depPay, o.deposit, '訂金（訂購單 ' + o.id + '）'); if (d.payNow) pay(d.payNow, o.total - o.deposit, ''); o.status = '已出貨'; o.ref = n.id; if (d.pickSign) { o.pickSign = savePics([d.pickSign])[0]; o.pickAt = now(); } return { ok: true, doc: mask(s, n) }; }
         if (d.act === 'cancel') Object.assign(o, { status: '已取消', refund: d.refund, voidAt: now(), voidBy: s.name, voidReason: d.reason }); else { o.status = d.act === 'arrive' ? '已到貨' : '訂購中'; if (d.act === 'arrive' && pWillMail(o)) o.arriveMail = o.mailLog = `${now()} 排程寄送（到貨通知）→ ${o.email}（模擬）`; }
         return { ok: true, doc: mask(s, o) };
       }

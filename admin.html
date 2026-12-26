@@ -497,6 +497,11 @@
   #rpClear, #pkClear, [data-clear] { white-space: nowrap; flex-shrink: 0; margin-left: 10px; } /* 清除重簽不要被擠成兩行 */
   @media (max-width: 600px) { .sig-big { height: clamp(240px, 42vh, 360px); } .sig-scroll { flex-basis: 36px; } } /* 手機：簽名框不要又窄又長 */
   .sig-scroll { flex: 0 0 48px; touch-action: pan-y; }
+  /* 訂購單取貨簽名：直接簽在單子左下的空白處，右邊印章那塊留著滑動 */
+  .so-signing .prev-box { max-width: 820px; } .so-signing [data-signcell] { width: 64%; border: 0; padding: 0; vertical-align: bottom; } .so-signing [data-signcell] ~ td:last-child { width: 34% !important; }
+  .so-padwrap { position: relative; } .so-padwrap .so-pad { display: block; width: 100%; height: 260px; margin-top: 8px; }
+  .so-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #b0b0b6; font-size: 20px; pointer-events: none; } .so-hint[hidden] { display: none; }
+  @media (max-width: 600px) { .so-signing tr:has(> [data-signcell]) { display: block; } .so-signing [data-signcell] + td { display: none !important; } .so-signing [data-signcell], .so-signing [data-signcell] ~ td:last-child { display: block; width: 100% !important; } .so-signing [data-signcell] ~ td:last-child { margin-top: 14px; } .so-padwrap { margin-right: 36px; } .so-padwrap .so-pad { height: 200px; } }
   .rc-sign > div { display: flex; flex-direction: column; justify-content: flex-end; }
   .rc-staff-sm { font-size: 12px; padding-bottom: 3px; border-bottom: 1px solid #999; max-width: 200px; color: #3a3a3c; }
   .rc-sign.rc-sign-drop { grid-template-columns: 2.6fr 1fr; }
@@ -635,7 +640,7 @@
 <script src="hr.js?v=20261225b"></script>
 <script src="repair.js?v=20261224c"></script>
 <script src="weborder.js?v=20261225a"></script>
-<script src="parts.js?v=20261225a"></script>
+<script src="parts.js?v=20261226a"></script>
 <script src="pos.js?v=20261225a"></script>
 <script>
 const app = $('#app');
