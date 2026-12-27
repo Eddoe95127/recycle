@@ -434,6 +434,93 @@ function rpProgressHTML(o, can) {
     <details class="rp-more"><summary>其他操作</summary><div class="rp-more-btns">
       ${others.map(([st, l]) => `<button class="btn btn-ghost btn-sm" data-st="${st}" ${st === '已取消' ? 'style="color:var(--red, #e5484d);border-color:#f3c2c2"' : ''}>${l}</button>`).join('')}</div></details></div>`;
 }
+/* ---------- 依維修項目建議零件（機型＋項目＋顏色 對零件主檔品名），由維修人員勾選確認才扣庫存 ---------- */
+/** iPhone 型號代碼：'13 Pro Max'、'13PM'、'13PRO MAX' → '13PM'；6～8 的 Plus 是 P，14 以後是 PLUS */
+const rpPhoneCode = s => {
+  let t = String(s).toUpperCase().replace(/IPHONE/g, '').replace(/第\s*(\d)\s*代/g, '$1').replace(/[（）()\s\-]/g, '').replace('PROMAX', 'PM').replace(/^XSMAX$/, 'XSM').replace(/PRO$/, 'P');
+  if (/^[678]S?PLUS$/.test(t)) t = t.replace('PLUS', 'P');
+  if (t === 'AIR') t = '17AIR'; if (t === 'SE1') t = 'SE';
+  return t;
+};
+const rpPadCode = s => String(s).toUpperCase().replace(/IPAD/g, '').replace(/\(M\d\)|（M\d）|\(A\d+[^)]*\)/g, '').replace(/第\s*一/g, '第1').replace(/第\s*二/g, '第2').replace(/第\s*三/g, '第3').replace(/(\d)\s*TH/g, '$1').replace(/\s20\d\d/, '')
+  .replace(/^(.*?PRO.*?)[（(\s]*第\s*(\d)\s*代[)）]?/, '$1#$2').replace(/第\s*1\s*代/, '').replace(/[吋（）()\s\-]/g, '').replace(/^AIR1$/, 'AIR');
+/** 維修單機型 → 比對用代碼 */
+function rpDevCodes(o) {
+  const m = String(o.model || ''), a = m.toUpperCase().match(/A\d{4}/g);
+  if (/iPhone/i.test(m)) return { t: 'phone', codes: m.split(/[／/]/).map(rpPhoneCode).filter(Boolean) };
+  if (/iPad/i.test(m)) {
+    const p = m.replace(/\(.*?\)/g, '').split(/[／/]/), mini = /mini/i.test(p[0]) ? 'MINI' : '';
+    return { t: 'pad', codes: p.map((x, i) => i ? mini + rpPadCode(x) : rpPadCode(x)).filter(Boolean) };
+  }
+  if (/mac/i.test(m) && a) return { t: 'mac', codes: a };
+  return null;
+}
+/** 零件品名 → { t, codes, rest } */
+const rpPartCache = new Map();
+function rpPartKey(name) {
+  if (rpPartCache.has(name)) return rpPartCache.get(name);
+  let r = null; const n = String(name).trim(), U = n.toUpperCase();
+  const cut = n.search(/-?(?:原裝規格|副廠|國產|單觸控|觸控|液晶|螢幕|電池|單電池|後鏡頭|前鏡頭|尾插|聽筒|喇叭|震動器|開機|音量|HOME|防水膠條|後玻璃|後殼|機殼|背蓋|鐵片背蓋)/i);
+  if (/^IMAC|MACBOOK|_A?\d{4}|^MB-|(?:^|[ -])A\d{4}/.test(U)) { const a = (U.match(/(?:^|[^0-9])A?(\d{4})(?!\d)/g) || []).map(x => 'A' + x.replace(/\D/g, '')).filter(x => !/^A20[012]\d$/.test(x)); if (a.length && !/^MB-/.test(U)) r = { t: 'mac', codes: a, rest: n }; }
+  else if (cut > 0 && /^(IPAD|MINI\d)/.test(U)) {
+    const h = n.slice(0, cut), mini = /mini/i.test(h) ? 'MINI' : '';
+    let last = ''; const codes = h.split('/').map((x, i) => { let c = rpPadCode(x); if (i && mini && /^\d$/.test(c)) c = mini + c; return c; });
+    if (/PRO11吋1\.2代\/12\.9吋3\.4代/.test(h)) r = { t: 'pad', codes: ['PRO11#1', 'PRO11#2', 'PRO12.9#3', 'PRO12.9#4'], rest: n.slice(cut) };
+    else r = { t: 'pad', codes, rest: n.slice(cut) };
+  } else if (cut > 0 && /^(IPHONE|IP|I(?=[\dXS])|[67])/.test(U)) {
+    let codes = n.slice(0, cut).toUpperCase().replace(/^IPHONE|^IP|^I/, '').split('/').map(rpPhoneCode);
+    if (codes.includes('8') && codes.includes('SE')) codes = codes.filter(c => c !== 'SE').concat('SE2'); // 「8/SE」指的是 SE2
+    r = { t: 'phone', codes, rest: n.slice(cut) };
+  }
+  if (r) r.rest = r.rest.replace(/^-/, '');
+  rpPartCache.set(name, r); return r;
+}
+/** 顏色 → 零件品名用的短色名 */
+const RP_COLOR = [[/粉|玫瑰/, '粉'], [/原色/, '原色'], [/黑|石墨|午夜|灰/, '黑'], [/白|銀|星光/, '白'], [/沙漠|金(?!屬)/, '金'], [/紫/, '紫'], [/綠|青(?!$)|青色/, '綠'], [/藍|群青/, '藍'], [/黃/, '黃'], [/紅|RED/i, '紅'], [/橘|橙/, '橘']];
+const rpShortColor = c => c ? (/群青/.test(c) ? '藍' : (RP_COLOR.find(x => x[0].test(c)) || [])[1] || '') : '';
+/** 維修項目 → 要找的零件種類：[品名規則, 顏色要不要對, 是不是耗材] */
+function rpKinds(name) {
+  const n = String(name || ''), k = [];
+  if (!n || /^主機板/.test(n)) return k;
+  const seal = [/^防水膠條/, 0, 1];
+  if (/螢幕|液晶|觸控(?!板)|單玻璃/.test(n) && !/保護/.test(n)) {
+    if (/副廠|國產/.test(n)) k.push([/^(副廠|國產)螢幕/, 0], seal);
+    else k.push([/^(螢幕|原裝規格螢幕|螢幕總成|觸控|單觸控|液晶螢幕)|上蓋總成|MAC.*螢幕總成/i, 0], seal);
+  }
+  if (/電池/.test(n)) k.push([/^電池(?!專用)/, 0], [/^電池專用膠帶/, 0, 1], seal);
+  if (/尾插|充電/.test(n)) k.push([/^尾插|充電(板|孔|排線)/, 1], seal);
+  if (/後鏡頭玻璃/.test(n)) k.push([/^後鏡頭玻璃/, 0]);
+  else if (/後鏡頭|後相機/.test(n)) k.push([/^後鏡頭(?!玻璃)/, 0], seal);
+  if (/前鏡頭|前相機|感光/.test(n)) k.push([/^前鏡頭/, 0], seal);
+  if (/聽筒/.test(n)) k.push([/^聽筒(?!膜)/, 0], [/^聽筒膜/, 0, 1], seal);
+  if (/揚聲器|喇叭|響鈴/.test(n)) k.push([/^喇叭/, 0], seal);
+  if (/[振震]動(?!排線)/.test(n)) k.push([/^震動器/, 0], seal);
+  if (/開機鍵|開關鍵|按鍵/.test(n)) k.push([/^開機/, 0], seal);
+  if (/音量|按鍵/.test(n)) k.push([/^(開機)?音量/, 0], seal);
+  if (/背蓋|後玻璃|後殼|機殼/.test(n)) k.push([/^(後玻璃|後殼|機殼|背蓋|鐵片背蓋)/, 1], seal);
+  if (/home/i.test(n)) k.push([/^HOME/i, 0]);
+  if (/鍵盤/.test(n)) k.push([/鍵盤/, 0]);
+  if (/觸控板/.test(n)) k.push([/觸控板/, 0]);
+  if (/風扇/.test(n)) k.push([/風扇/, 0]);
+  return k;
+}
+/** 回傳建議零件（去重複）：[{ p, item, aux }]，aux＝膠帶膠條等耗材 */
+function rpSuggest(o, items, parts) {
+  const dev = rpDevCodes(o); if (!dev || !parts) return [];
+  const hit = (a, b) => a === b || (dev.t === 'pad' && /^PRO/.test(a) && !b.includes('#') && a.split('#')[0] === b); // iPad Pro 的零件沒寫第幾代：同尺寸都列出來
+  const mine = parts.filter(p => !p.disabled).map(p => ({ p, k: rpPartKey(p.name) })).filter(x => x.k && x.k.t === dev.t && x.k.codes.some(c => dev.codes.some(d => hit(d, c))));
+  const color = rpShortColor(o.color), out = [], seen = {};
+  items.forEach(it => { let main = false; rpKinds(it.name).forEach(([re, byColor, aux]) => {
+    if (aux && !main) return; // 主要零件都沒對到，就不單獨建議膠條
+    let L = mine.filter(x => re.test(x.k.rest) || (dev.t === 'mac' && re.test(x.p.name)));
+    if (dev.t === 'mac' && !/觸控板/.test(it.name)) L = L.filter(x => !/觸控板/.test(x.p.name));
+    if (byColor && color) { const c = L.filter(x => x.k.rest.endsWith('-' + color)); if (c.length) L = c; }
+    if (!aux && L.length) main = true;
+    L.forEach(x => { if (!seen[x.p.id]) { seen[x.p.id] = 1; out.push({ p: x.p, item: it.name, aux: !!aux }); } });
+  }); });
+  return out.sort((a, b) => a.aux - b.aux);
+}
+
 /** 維修單零件送後端：主檔零件帶 pid、數量（後端扣永和門市庫存） */
 // 維修單不顯示零件成本；庫存零件的成本仍在背景帶入，給報表算毛利
 const rpPartsOut = parts => parts.filter(p => p.pid || p.name.trim()).map(p => p.pid ? { pid: p.pid, name: p.name, qty: Math.max(1, numv(p.qty) || 1), cost: numv(p.cost) } : { name: p.name.trim(), cost: numv(p.cost) });
@@ -443,8 +530,49 @@ function repairDrawer(o) {
   d.classList.add('wide'); // 維修單比較長、要簽名：抽屜加寬
   const ed = { items: o.items.map(x => ({ ...x })), parts: o.parts.map(x => ({ ...x, uc: x.pid && x.cost != null ? (Number(x.cost) || 0) / (Number(x.qty) || 1) : undefined })), note: o.note || '' };
   const usePd = typeof partsForRepair === 'function' && can && o.status !== '已取件';
-  if (usePd && !pData) partsForRepair().then(r => { if (r && $('#drawer').classList.contains('show') && $('#drawer .d-head b')?.textContent === o.id) draw(); });
+  if (usePd && !pData) partsForRepair().then(r => { if (r && $('#drawer').classList.contains('show') && $('#drawer .d-head b')?.textContent === o.id) drawParts(); });
   const pickable = ['待取件', '無法維修', '維修中', '報價待確認', '待維修'].includes(o.status);
+  const sugNow = () => usePd && pData ? rpSuggest(o, ed.items, pData.parts) : [];
+  const qtyBox = j => `<label class="small rp-q">數量<input class="input num" data-pqty="${j}" inputmode="numeric" value="${esc(ed.parts[j].qty || 1)}"></label>`;
+  /** 使用零件：上面是依維修項目建議的（勾選才登記），下面是另外加的 */
+  const drawParts = () => {
+    const box = $('[data-parts]', d); if (!box) return;
+    const sug = sugNow(), inSug = {}; sug.forEach(x => { inSug[x.p.id] = 1; });
+    const have = pid => ed.parts.findIndex(p => p.pid === pid);
+    const stockOf = pid => { const n = pQty(pid, pData.repairWh); return `<span ${n > 0 ? '' : 'style="color:#e5484d"'}>現有 ${n}</span>`; };
+    const rest = ed.parts.map((p, j) => j).filter(j => !(ed.parts[j].pid && inSug[ed.parts[j].pid]));
+    box.innerHTML = `${sug.length ? `<p class="small muted" style="margin:0 0 6px">依維修項目帶出的零件，<b>有用到的請打勾</b>，儲存後扣 ${esc(pData.repairWh)}庫存。</p>
+      ${sug.map(x => { const j = have(x.p.id); return `<div class="rp-sug ${j >= 0 ? 'on' : ''}"><label><input type="checkbox" data-psug="${esc(x.p.id)}" ${j >= 0 ? 'checked' : ''}><span><b>${esc(x.p.name)}</b><small class="muted"><span class="num">${esc(x.p.id)}</span>・${stockOf(x.p.id)}</small></span></label>${j >= 0 ? qtyBox(j) : ''}</div>`; }).join('')}
+      ${ed.parts.some(p => p.pid) ? '' : '<p class="small" style="margin:6px 0 0;color:#8a5300">還沒勾選零件，庫存不會扣。</p>'}`
+      : usePd && pData && ed.items.some(x => x.name) && !rest.length ? '<p class="small muted" style="margin:0 0 6px">這個機型和維修項目沒有對到庫存零件，有用到零件請自己新增。</p>' : ''}
+      ${rest.length && sug.length ? '<p class="small muted" style="margin:12px 0 6px">另外新增的零件</p>' : ''}
+      ${rest.map(j => { const p = ed.parts[j]; return p.pid ? `<div class="rp-item rp-part rp-stock no-cost"><div class="rp-pk"><b>📦 ${esc(p.name)}</b><div class="small muted"><span class="num">${esc(p.pid)}</span>${pData ? `・${esc(pData.repairWh)} 現有 ${pQty(p.pid, pData.repairWh)}` : ''}・扣庫存</div></div>
+            ${qtyBox(j)}
+            <button type="button" class="ph-del static" data-pdel="${j}" aria-label="刪除">✕</button></div>`
+          : `<div class="rp-item rp-part no-cost"><input class="input" data-pname="${j}" list="rpPartList" value="${esc(p.name)}" placeholder="${pData ? '從零件庫存挑選（扣庫存），或直接輸入名稱' : '選擇或輸入零件名稱'}">
+            <button type="button" class="ph-del static" data-pdel="${j}" aria-label="刪除">✕</button></div>`; }).join('')}
+      <button type="button" class="link" data-padd>＋ 新增其他零件</button>
+      ${pData && rest.length ? `<p class="small muted" style="margin:4px 0 0">從清單選「編號　品名」的零件會扣 ${esc(pData.repairWh)} 庫存；直接打字的不扣庫存。</p>` : ''}`;
+    const pl = $('[data-plist]', d), key = (pData ? 1 : 0) + '|' + ed.items.map(x => x.name).join('|');
+    if (pl._k !== key) { pl._k = key; pl.innerHTML = `<datalist id="rpPartList">${[...(pData ? pData.parts.filter(p => !p.disabled).map(pLabel) : []), ...REPAIR_PARTS, ...ed.items.map(x => x.name).filter(Boolean)].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`; }
+    $$('[data-psug]', box).forEach(el => el.onchange = () => {
+      const j = have(el.dataset.psug), m = pPart(el.dataset.psug);
+      if (el.checked && j < 0) ed.parts.push({ pid: m.id, name: m.name, qty: 1, uc: m.cost, cost: m.cost ?? '' }); else if (!el.checked && j >= 0) ed.parts.splice(j, 1);
+      drawParts();
+    });
+    $$('[data-pname]', box).forEach(el => el.oninput = () => {
+      ed.parts[+el.dataset.pname].name = el.value;
+      const m = pData && el.value.includes('　') ? pResolve(el.value) : null; // 從清單選了主檔零件 → 變成扣庫存的零件
+      if (!m) return;
+      const j = have(m.id);
+      if (j >= 0) { ed.parts[j].qty = (numv(ed.parts[j].qty) || 1) + 1; ed.parts.splice(+el.dataset.pname, 1); toast('這個零件已經有了，數量加 1'); } // 同一個零件不要變成兩列
+      else ed.parts[+el.dataset.pname] = { pid: m.id, name: m.name, qty: 1, uc: m.cost, cost: m.cost ?? '' };
+      drawParts();
+    });
+    $$('[data-pqty]', box).forEach(el => el.oninput = () => { const p = ed.parts[+el.dataset.pqty]; p.qty = Math.max(1, numv(el.value) || 1); if (p.uc != null) { p.cost = Math.round(p.uc * p.qty); } });
+    $$('[data-pdel]', box).forEach(b => b.onclick = () => { ed.parts.splice(+b.dataset.pdel, 1); drawParts(); });
+    $('[data-padd]', box).onclick = () => { ed.parts.push({ name: '', cost: '' }); drawParts(); $$('[data-pname]', box).pop()?.focus({ preventScroll: true }); };
+  };
   const draw = () => {
     const keep = $('.d-body', d)?.scrollTop || 0;
     const quote = ed.items.reduce((t, x) => t + numv(x.amount), 0);
@@ -471,14 +599,7 @@ function repairDrawer(o) {
         ${o.inspect ? `<div class="rp-inspect-box" style="margin-bottom:10px"><b>檢測後另行報價</b>・檢測費 NT$ ${money(String(o.inspectFee || 0))}<div class="small" style="color:#8a5300">※ ${INSPECT_NOTE}</div></div>` : ''}
         ${can && o.status !== '已取件' ? rpItemsEditor(ed.items, 'd', priceListOf(o.category, o.model)) : `${o.items.length ? `<table class="rep-price">${o.items.map(x => `<tr><td>${esc(x.name)}<div class="sub">${x.warranty ? '保固 ' + x.warranty + ' 天' : '無保固'}</div></td><td>NT$ ${money(x.amount)}</td></tr>`).join('')}<tr class="sub"><td>報價合計</td><td>NT$ ${money(o.quote)}</td></tr></table>` : '<p class="small muted">尚未填寫</p>'}`}</div>
       <div class="card"><h3>使用零件</h3>
-        ${can && o.status !== '已取件' ? `<div data-parts>${ed.parts.map((p, j) => p.pid ? `<div class="rp-item rp-part rp-stock no-cost"><div class="rp-pk"><b>📦 ${esc(p.name)}</b><div class="small muted"><span class="num">${esc(p.pid)}</span>${pData ? `・${esc(pData.repairWh)} 現有 ${pQty(p.pid, pData.repairWh)}` : ''}・扣庫存</div></div>
-            <label class="small rp-q">數量<input class="input num" data-pqty="${j}" inputmode="numeric" value="${esc(p.qty || 1)}"></label>
-            <button type="button" class="ph-del static" data-pdel="${j}" aria-label="刪除">✕</button></div>`
-          : `<div class="rp-item rp-part no-cost"><input class="input" data-pname="${j}" list="rpPartList" value="${esc(p.name)}" placeholder="${pData ? '從零件庫存挑選（扣庫存），或直接輸入名稱' : '選擇或輸入零件名稱'}">
-            <button type="button" class="ph-del static" data-pdel="${j}" aria-label="刪除">✕</button></div>`).join('')}
-          <button type="button" class="link" data-padd>＋ 新增零件</button>
-          ${pData ? `<p class="small muted" style="margin:4px 0 0">從清單選「編號　品名」的零件會扣 ${esc(pData.repairWh)} 庫存；直接打字的不扣庫存。</p>` : ''}
-          <datalist id="rpPartList">${[...(pData ? pData.parts.filter(p => !p.disabled).map(pLabel) : []), ...REPAIR_PARTS, ...ed.items.map(x => x.name).filter(Boolean)].map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>`
+        ${can && o.status !== '已取件' ? '<div data-parts></div><div data-plist></div>'
           : (o.parts.length ? o.parts.map(p => `<div>${p.pid ? '📦 ' : ''}${esc(p.name)}${p.qty > 1 ? ' ×' + p.qty : ''}</div>`).join('') : '<p class="small muted">未登記</p>')}
 </div>
       <div class="card"><h3>內部備註</h3>${can ? `<textarea class="input" data-note placeholder="只有店內看得到">${esc(ed.note)}</textarea>` : `<p>${esc(o.note || '—')}</p>`}
@@ -525,15 +646,8 @@ function repairDrawer(o) {
     };
     if (!can) return;
     const itemsRoot = $('[data-items="d"]', d);
-    if (itemsRoot) bindItemsEditor(itemsRoot, ed.items, draw);
-    $$('[data-pname]', d).forEach(el => el.oninput = () => {
-      ed.parts[+el.dataset.pname].name = el.value;
-      const m = pData && el.value.includes('　') ? pResolve(el.value) : null; // 從清單選了主檔零件 → 變成扣庫存的零件
-      if (m) { ed.parts[+el.dataset.pname] = { pid: m.id, name: m.name, qty: 1, uc: m.cost, cost: m.cost ?? '' }; draw(); }
-    });
-    $$('[data-pqty]', d).forEach(el => el.oninput = () => { const p = ed.parts[+el.dataset.pqty]; p.qty = Math.max(1, numv(el.value) || 1); if (p.uc != null) { p.cost = Math.round(p.uc * p.qty); } });
-    $$('[data-pdel]', d).forEach(b => b.onclick = () => { ed.parts.splice(+b.dataset.pdel, 1); draw(); });
-    if ($('[data-padd]', d)) $('[data-padd]', d).onclick = () => { ed.parts.push({ name: '', cost: '' }); draw(); $$('[data-pname]', d).pop()?.focus({ preventScroll: true }); };
+    if (itemsRoot) { bindItemsEditor(itemsRoot, ed.items, draw); itemsRoot.addEventListener('change', e => { if (e.target.matches('[data-iname],[data-iother]')) drawParts(); }); } // 換了維修項目，建議零件跟著換
+    drawParts();
     if ($('[data-note]', d)) $('[data-note]', d).oninput = e => { ed.note = e.target.value; };
     $$('input[name=dpaid]', d).forEach(r => r.onchange = async () => { // 客戶付款：點了就存
       $$('input[name=dpaid]', d).forEach(x => { x.disabled = true; });
@@ -564,7 +678,8 @@ function repairDrawer(o) {
         '已取消': `取消這張維修單？\n\n取消後就不能再更新進度。`,
       }[st] || `改為「${st}」？`;
       const okText = { '待取件': '確定完修', '已取消': '取消維修單', '無法維修': '改為無法維修' }[st] || '確定';
-      if (!(await ask(msg, okText, '返回'))) return;
+      const noPart = st === '待取件' && !ed.parts.some(p => p.pid) && sugNow().length;
+      if (!(await ask(msg + (noPart ? '\n\n⚠️ 還沒勾選使用零件，庫存不會扣。' : ''), okText, '返回'))) return;
       b.disabled = true;
       try { const n = await save({ status: st }); if (n) { toast((st === '待取件' || st === '無法維修') && n.email ? '已更新，並寄信通知客人來取件' : '已更新為「' + st + '」'); repairDrawer(n); refreshRepairList(); } }
       catch (x) { if (x.auth) return start(); toast(x.message); b.disabled = false; }
