@@ -585,10 +585,12 @@ function repairDrawer(o) {
     const sug = sugNow(), inSug = {}; sug.forEach(x => { inSug[x.p.id] = 1; });
     const have = pid => ed.parts.findIndex(p => p.pid === pid);
     const stockOf = pid => { const n = pQty(pid, pData.repairWh); return `<span ${n > 0 ? '' : 'style="color:#e5484d"'}>現有 ${n}</span>`; };
+    const need = usePd && pData ? rpMissing(o, ed.items, ed.parts, '', pData.parts) : []; // 沒登記零件的維修項目
+    if (need.length || (pData && !['無法維修', '已取消'].includes(o.status))) ed.none = ed.none.split('｜').filter(n => need.includes(n)).join('｜'); // 後來登記了零件、或換了項目：之前的確認就不算
+    const left = need.filter(n => !ed.none.split('｜').includes(n));
     const rest = ed.parts.map((p, j) => j).filter(j => !(ed.parts[j].pid && inSug[ed.parts[j].pid]));
     box.innerHTML = `${sug.length ? `<p class="small muted" style="margin:0 0 6px">依維修項目帶出的零件，<b>有用到的請打勾</b>，儲存後扣 ${esc(pData.repairWh)}庫存。</p>
-      ${sug.map(x => { const j = have(x.p.id); return `<div class="rp-sug ${j >= 0 ? 'on' : ''}"><label><input type="checkbox" data-psug="${esc(x.p.id)}" ${j >= 0 ? 'checked' : ''}><span><b>${esc(x.p.name)}</b><small class="muted"><span class="num">${esc(x.p.id)}</span>・${stockOf(x.p.id)}</small></span></label>${j >= 0 ? qtyBox(j) : ''}</div>`; }).join('')}
-      ${(m => m.length ? `<p class="small" style="margin:6px 0 0;color:#8a5300">還沒登記零件：${esc(m.join('、'))}，庫存不會扣。</p>` : '')(rpMissing(o, ed.items, ed.parts, ed.none, pData.parts))}`
+      ${sug.map(x => { const j = have(x.p.id); return `<div class="rp-sug ${j >= 0 ? 'on' : ''}"><label><input type="checkbox" data-psug="${esc(x.p.id)}" ${j >= 0 ? 'checked' : ''}><span><b>${esc(x.p.name)}</b><small class="muted"><span class="num">${esc(x.p.id)}</span>・${stockOf(x.p.id)}</small></span></label>${j >= 0 ? qtyBox(j) : ''}</div>`; }).join('')}`
       : usePd && pData && ed.items.some(x => x.name) && !rest.length ? '<p class="small muted" style="margin:0 0 6px">這個機型和維修項目沒有對到庫存零件，有用到零件請自己新增。</p>' : ''}
       ${rest.length && sug.length ? '<p class="small muted" style="margin:12px 0 6px">另外新增的零件</p>' : ''}
       ${rest.map(j => { const p = ed.parts[j]; return p.pid ? `<div class="rp-item rp-part rp-stock no-cost"><div class="rp-pk"><b>📦 ${esc(p.name)}</b><div class="small muted"><span class="num">${esc(p.pid)}</span>${pData ? `・${esc(pData.repairWh)} 現有 ${pQty(p.pid, pData.repairWh)}` : ''}・扣庫存</div></div>
@@ -596,7 +598,8 @@ function repairDrawer(o) {
             <button type="button" class="ph-del static" data-pdel="${j}" aria-label="刪除">✕</button></div>`
           : `<div class="rp-item rp-part no-cost"><input class="input" data-pname="${j}" list="rpPartList" value="${esc(p.name)}" placeholder="${pData ? '從零件庫存挑選（扣庫存），或直接輸入名稱' : '選擇或輸入零件名稱'}">
             <button type="button" class="ph-del static" data-pdel="${j}" aria-label="刪除">✕</button></div>`; }).join('')}
-      ${ed.none ? `<p class="small muted" style="margin:6px 0">已確認沒有用到庫存零件：${esc(ed.none.split('｜').join('、'))}</p>` : ''}
+      ${need.length ? `<div class="rp-sug ${left.length ? '' : 'on'}"><label><input type="checkbox" data-pnone ${left.length ? '' : 'checked'}><span><b>${ed.parts.some(p => p.pid) ? '其他項目沒有使用零件' : '沒有使用零件'}</b><small class="muted">${esc(need.join('、'))}・不扣庫存（例：手工清潔）</small></span></label></div>` : ''}
+      ${left.length ? `<p class="small" style="margin:0 0 6px;color:#8a5300">還沒登記零件：${esc(left.join('、'))}。請勾選零件，或勾「沒有使用零件」。</p>` : ''}
       <button type="button" class="link" data-padd>＋ 新增其他零件</button>
       ${pData && rest.length ? `<p class="small muted" style="margin:4px 0 0">從清單選「編號　品名」的零件會扣 ${esc(pData.repairWh)} 庫存；直接打字的不扣庫存。</p>` : ''}`;
     const pl = $('[data-plist]', d), key = (pData ? 1 : 0) + '|' + ed.items.map(x => x.name).join('|');
@@ -606,6 +609,7 @@ function repairDrawer(o) {
       if (el.checked && j < 0) ed.parts.push({ pid: m.id, name: m.name, qty: 1, uc: m.cost, cost: m.cost ?? '' }); else if (!el.checked && j >= 0) ed.parts.splice(j, 1);
       drawParts();
     });
+    if ($('[data-pnone]', box)) $('[data-pnone]', box).onchange = e => { ed.none = e.target.checked ? need.join('｜') : ''; drawParts(); };
     $$('[data-pname]', box).forEach(el => el.oninput = () => {
       ed.parts[+el.dataset.pname].name = el.value;
       const m = pData && el.value.includes('　') ? pResolve(el.value) : null; // 從清單選了主檔零件 → 變成扣庫存的零件
