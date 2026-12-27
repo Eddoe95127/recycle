@@ -611,10 +611,10 @@ function lbBars(code, mm) {
   return { thin: u < 0.24, svg: `<svg viewBox="0 0 ${bits.length} 10" preserveAspectRatio="none" shape-rendering="crispEdges" style="width:${+(bits.length * u).toFixed(3)}mm">${r}</svg>` };
 }
 const lbCss = (w, h) => { const k = Math.min(w / 40, h / 30); return `.lb{box-sizing:border-box;width:${w}mm;height:${h - 0.2}mm;padding:${(1.4 * k).toFixed(2)}mm 1mm;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-between;color:#000;background:#fff;text-align:center;font-family:-apple-system,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;line-height:1.2}
-  .lb-n{font-size:${(3 * k).toFixed(2)}mm;font-weight:700;max-height:2.4em;overflow:hidden;width:100%;overflow-wrap:anywhere}.lb svg{flex:1 1 0;min-height:0;display:block;margin:${(0.8 * k).toFixed(2)}mm 0 ${(0.3 * k).toFixed(2)}mm}
+  .lb-n{font-size:${(3 * k).toFixed(2)}mm;font-weight:700;max-height:2.4em;overflow:hidden;width:100%;overflow-wrap:anywhere}.lb svg{flex:1 1 0;min-height:0;display:block;overflow:visible;margin:${(0.8 * k).toFixed(2)}mm 0 ${(0.3 * k).toFixed(2)}mm}
   .lb-c{font-size:${(2.5 * k).toFixed(2)}mm;letter-spacing:.04em}.lb-i{font-size:${(2.1 * k).toFixed(2)}mm}.lb-p{font-size:${(3.9 * k).toFixed(2)}mm;font-weight:800}`; };
 function lbHTML(p, cfg) {
-  const w = +cfg.size.split('x')[0], code = p.barcode || '2000000000008', b = lbBars(code, w - 2);
+  const w = +cfg.size.split('x')[0], code = p.barcode || '2000000000008', b = lbBars(code, w);
   return `<div class="lb"><div class="lb-n">${esc(p.name)}</div>${b ? b.svg : '<div>條碼有不能列印的字</div>'}<div class="lb-c">${p.barcode ? esc(code) : '列印時產生'}</div>${cfg.code ? `<div class="lb-i">${esc(p.id)}</div>` : ''}${cfg.price && p.price ? `<div class="lb-p">NT$ ${money(p.price)}</div>` : ''}</div>`;
 }
 /** 列印條碼的視窗。items：[{pid, qty}]，qty＝要印幾張 */
@@ -625,7 +625,7 @@ function labelDialog(items = [], title = '列印條碼標籤') {
   const count = () => list.reduce((t, x) => t + (numv(x.qty) || 0), 0);
   const draw = () => {
     const cfg = lbCfg(), [cw, ch] = cfg.size.split('x').map(Number), ps = list.map(x => pPart(x.pid)), none = ps.filter(p => !p.barcode).length, noPrice = cfg.price ? ps.filter(p => !p.price).length : 0;
-    const thin = ps.filter(p => { const b = p.barcode && lbBars(p.barcode, cw - 2); return p.barcode && (!b || b.thin); }).length, z = Math.min(1.7, 300 / (cw * 96 / 25.4));
+    const thin = ps.filter(p => { const b = p.barcode && lbBars(p.barcode, cw); return p.barcode && (!b || b.thin); }).length, z = Math.min(1.7, 300 / (cw * 96 / 25.4));
     w.innerHTML = `<div class="ask-box pos-box" role="dialog" aria-modal="true"><b style="font-size:18px">🏷 ${esc(title)}</b>
       <div style="display:flex;gap:8px;margin:12px 0"><input class="input" id="lbAdd" list="lblist" placeholder="輸入編號／品名，或掃描條碼" style="flex:1;min-width:0"><button type="button" class="btn btn-ghost btn-sm" id="lbAddB">加入</button>${pPickList('lblist')}</div>
       <div style="max-height:32vh;overflow:auto">${list.map((x, i) => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #ececf0"><div style="flex:1;min-width:0"><b>${esc(ps[i].name)}</b><div class="small muted num">${esc(ps[i].barcode || '還沒有條碼')}${cfg.price ? '・' + (ps[i].price ? '$' + money(ps[i].price) : '沒有售價') : ''}</div></div>
