@@ -147,8 +147,18 @@ function posCashierPage() {
   if (sh && !('ontouchstart' in window)) q.focus();
 }
 /* ---------- 帶入維修單 ---------- */
-function posRepairAdd(r) {
+async function posRepairAdd(r) {
   if (posCart.items.some(it => it.rid === r.id)) { toast('這張維修單已經在購物車裡了'); return; }
+  if (r.rep) { // 防呆：維修單沒登記零件，先補登記才能結帳
+    const all = (pData && pData.parts) || posD.parts;
+    const g = await rpPartsGate(r.rep, r.rep.items, r.rep.parts, r.rep.partsNone, all, '帶入結帳', pData ? pid => pQty(pid, pData.repairWh) : null);
+    if (!g) return;
+    if (g.add.length || g.none !== (r.rep.partsNone || '')) {
+      try { await api('repairParts', { id: r.id, add: g.add.map(p => ({ pid: p.id, qty: 1 })), partsNone: g.none }); posRepairsStale([{ kind: 'rep' }]); pData = null; if (g.add.length) toast('已登記零件並扣庫存'); }
+      catch (x) { if (x.auth) return start(); return toast(x.message); }
+      if (posCart.items.some(it => it.rid === r.id)) return;
+    }
+  }
   r.lines.forEach((l, ri) => posCart.items.push({ kind: 'rep', rid: r.id, ri, dev: r.dev, name: l.name, qty: 1, price: l.price, disc: '', ...(r.pre ? { pre: 1, pm: r.payment } : {}) }));
   if (r.pre) posCart.pm = ''; // 已收款的維修單照它的付款方式
   posCartSave(); posDrawCart(); toast(`已帶入 ${r.customer} 的維修單`);
@@ -819,7 +829,7 @@ function mockPosApi(action, d, need) {
       case 'posShiftClose': { const s = need('use_pos'), sh = M.shifts.find(x => x.id === d.id); if (sh.status !== '營業中') fail('這個班已經日結了'); const sm = sumOf(sh), counted = {}, diff = {};
         Object.keys({ ...sm.expected, ...d.counted }).forEach(m => { if (d.counted[m] == null || d.counted[m] === '') fail('請填寫「' + m + '」清點金額'); counted[m] = numv(d.counted[m]); diff[m] = counted[m] - (sm.expected[m] || 0); });
         Object.assign(sh, { status: '已日結', closeAt: now(), closeBy: s.name, expected: sm.expected, counted, diff, note: [sh.note, d.note].filter(Boolean).join('\n') }); return { ok: true, shift: shOut(sh) }; }
-      case 'posRepairs': need(); return { ok: true, list: mockRepairs.filter(o => !o.deletedAt && o.status !== '已取消' && (rpPaid(o) === '未付款' || rpToEnter(o))).map(o => { const lines = repLines(o); return { pre: rpPaid(o) === '已付款', payment: o.payment || '', pickupAt: o.pickupAt || '', id: o.id, status: o.status, customer: o.customer, phone: o.phone, dev: rpDev(o), serial: o.serial, lines, total: lines.reduce((t, x) => t + x.price, 0) }; }).filter(x => x.total > 0).reverse() };
+      case 'posRepairs': need(); return { ok: true, list: mockRepairs.filter(o => !o.deletedAt && o.status !== '已取消' && (rpPaid(o) === '未付款' || rpToEnter(o))).map(o => { const lines = repLines(o); return { pre: rpPaid(o) === '已付款', payment: o.payment || '', pickupAt: o.pickupAt || '', id: o.id, status: o.status, customer: o.customer, phone: o.phone, dev: rpDev(o), serial: o.serial, lines, total: lines.reduce((t, x) => t + x.price, 0), rep: { id: o.id, status: o.status, model: o.model, color: o.color, items: o.items.map(x => ({ name: x.name })), parts: (o.parts || []).map(p => ({ pid: p.pid, name: p.name, qty: p.qty })), partsNone: o.partsNone || '' } }; }).filter(x => x.total > 0).reverse() };
       case 'posCost': { const s = need('use_pos'), sh = M.shifts.find(x => x.id === d.id); if (sh.status !== '營業中') fail('這個班已經日結了，不能再改雜支'); sh.costs = sh.costs || []; if (d.act === 'del') sh.costs = sh.costs.filter(x => x.key !== d.key); else sh.costs.push({ key: d.key, at: now(), by: s.name, cat: d.cat, amt: numv(d.amt), note: d.note }); return { ok: true, shift: shOut(sh) }; }
       case 'posShifts': need(); return { ok: true, shifts: M.shifts.filter(x => !d.wh || x.wh === d.wh).slice().reverse().map(shOut) };
       case 'posSale': {

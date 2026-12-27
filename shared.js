@@ -1283,6 +1283,7 @@ async function mockApiInner(action, d) {
       if (o.posRef && (q2 !== o.quote || d.paid === '未付款' || (d.status !== o.status && ['無法維修', '已取消'].includes(d.status)))) throw new Error(`這張維修單已在 POS 收款（${o.posRef}），請先到 POS 退貨或作廢`);
       if (d.items) { o.items = d.items; o.quote = d.items.reduce((t, x) => t + (Number(x.amount) || 0), 0); }
       if (d.parts) { o.parts = d.parts; o.partsCost = d.parts.reduce((t, p) => t + (Number(p.cost) || 0), 0); if (typeof mockPartsRepair === 'function') mockPartsRepair(s, o); }
+      if (d.partsNone != null) o.partsNone = d.partsNone;
       if (d.note != null) o.note = d.note;
       if (d.inspectResult != null) o.inspectResult = d.inspectResult;
       if (['已付款', '未付款'].includes(d.paid)) { const was = o.paid || (o.status === '已取件' ? '已付款' : '未付款'); if (was !== d.paid) { addAudit(s, '維修單', o.id, '修改', [{ f: '客戶付款', a: was, b: d.paid }], ''); o.history.unshift(`${now()}｜客戶${d.paid}｜${s.name}`); } o.paid = d.paid; }
@@ -1290,6 +1291,11 @@ async function mockApiInner(action, d) {
       if (d.status && d.status !== o.status && o.status === '報價待確認') o.quoteReply = (d.status === '維修中' ? '同意維修' : '不維修') + '（' + now() + '）';
       if (d.status && d.status !== o.status) { if (d.status === '待取件' || d.status === '無法維修') { o.doneAt = now(); if (o.email) o.mailLog = `${now()} 已寄送（${d.status === '待取件' ? '完修通知' : '無法維修通知'}）→ ${o.email}（模擬）\n` + o.mailLog; } o.status = d.status; o.history.unshift(`${now()}｜${d.status}｜${s.name}`); }
       return { ok: true, repair: rpOut(o, need()) };
+    }
+    case 'repairParts': {
+      const s = need(), o = mockRepairs.find(x => x.id === d.id);
+      (d.add || []).forEach(a => { const p = mockParts.parts.find(x => x.id === a.pid); if (!o.parts.some(x => x.pid === p.id)) o.parts.push({ pid: p.id, name: p.name, qty: a.qty, cost: (p.cost || 0) * a.qty }); });
+      o.partsNone = d.partsNone || ''; mockPartsRepair(s, o); return { ok: true, repair: rpOut(o, s) };
     }
     case 'repairPickup': {
       const s = need('repair'), o = mockRepairs.find(x => x.id === d.id);
