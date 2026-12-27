@@ -831,6 +831,14 @@ const STATUS_TEXT = {
   '已取消': '此預約已取消。',
 };
 
+let quoteAct = ''; // 報價信的按鈕：accept＝跳到填寫欄位、reject＝跳出不同意確認（都還要客人自己按確認）
+function runQuoteAct(o) {
+  const act = quoteAct; quoteAct = '';
+  if (!act) return;
+  if (o.status !== '已報價') return toast('這筆報價已經處理過了，目前狀態：' + ((STATUS_META[o.status] || {}).label || o.status));
+  if (act === 'reject') return $('#reject').click();
+  window.scrollTo(0, $('.quote-card').getBoundingClientRect().top + scrollY - 70); // 回收價留在畫面上，下面就是要填的欄位
+}
 async function renderDetail(id) {
   app.innerHTML = `<div class="narrow">${spinner()}</div>`;
   const tok = otAll()[id];
@@ -840,6 +848,7 @@ async function renderDetail(id) {
     if (isLoggedIn()) { try { order = (await api('getOrder', { id })).order; } catch (e) { if (!tok) throw e; } }
     if (!order) { GUEST_TOKEN = tok; order = (await api('getOrder', { id })).order; } // 用這筆訂單的憑證（後續操作也用它）
     drawDetail(order);
+    runQuoteAct(order);
   }
   catch (e) { if (GUEST_TOKEN && (e.auth || /找不到/.test(e.message))) otDel(id); GUEST_TOKEN = null; if (e.auth && isLoggedIn()) return route(); app.innerHTML = `<div class="narrow"><div class="card empty" style="margin-top:28px">${esc(e.message)}<br><br><button class="link" onclick="go('orders')">回到查詢</button></div></div>`; }
 }
@@ -973,6 +982,7 @@ function drawDetail(o) {
   const q = new URLSearchParams(location.search);
   const page = q.get('page'), id = q.get('id');
   if (q.get('ot') && id) otSet(id, q.get('ot')); // 通知信的連結：不用登入就能看這筆訂單
+  if (page === 'detail' && ['accept', 'reject'].includes(q.get('act'))) quoteAct = q.get('act');
   if (page) {
     const hash = page === 'detail' && id ? 'order/' + encodeURIComponent(id) : page;
     history.replaceState(null, '', location.pathname + (MOCK ? '?mock=1' : '') + '#/' + hash);
