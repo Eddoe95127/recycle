@@ -528,7 +528,7 @@ async function posAfterChange(sale) {
 function posReturnDrawer(o) {
   const d = $('#drawer'), pick = o.items.map(() => 0);
   const firstPay = (o.pays.slice().sort((a, b) => b.amt - a.amt)[0] || {}).m || '現金'; // 預設退回原本付最多的方式
-  let method = firstPay, reasonKeep = '';
+  let method = firstPay, reasonKeep = '', partsBack = true;
   const keep = () => { const r = $('#rtR', d); if (r) reasonKeep = r.value; };
   const repAll = i => { const r = o.items[i]; if (r.kind === 'rep') o.items.forEach((x, j) => { if (x.rid === r.rid) pick[j] = pick[i]; }); }; // 維修單整張一起退
   const est = () => o.items.reduce((t, it, i) => { const left = it.qty - (it.ret || 0); const q = pick[i]; if (!q) return t; return t + (q === left ? it.amount - (it.retAmt || 0) : Math.round(it.amount * q / it.qty)); }, 0);
@@ -541,18 +541,21 @@ function posReturnDrawer(o) {
       <div class="pos-sum"><div class="pos-total"><span>退款</span><b class="num">NT$ ${pm(refund)}</b></div></div>
       <label class="field"><span>退款方式</span><select class="input" id="rtM">${posD && posD.settings ? posD.settings.pays.map(m => `<option ${m === method ? 'selected' : ''}>${esc(m)}</option>`).join('') : `<option>${esc(method)}</option>`}</select></label>
       <label class="field"><span>退貨原因（必填）</span><input class="input" id="rtR" placeholder="例：尺寸不合、商品瑕疵" value="${esc(reasonKeep)}"></label>
+      ${o.items.some((it, i) => it.kind === 'rep' && pick[i]) ? `<label style="display:flex;gap:8px;align-items:flex-start;margin:0 0 14px;cursor:pointer"><input type="checkbox" id="rtPB" ${partsBack ? 'checked' : ''} style="margin-top:4px"><span>維修用的零件加回庫存<small class="muted" style="display:block">零件已損壞、或還裝在客人手機上，請取消勾選</small></span></label>` : ''}
       <button class="btn btn-dark btn-block" id="rtGo" ${refund || pick.some(Boolean) ? '' : 'disabled'}>確認退貨（零件回庫存、二手機改回在庫）</button><p class="err" id="rtE"></p></div></div>`;
     $('.d-close', d).onclick = () => posSaleDrawer(o);
     $$('[data-dec]', d).forEach(b => b.onclick = () => { const i = +b.dataset.dec; pick[i] = Math.max(0, pick[i] - 1); repAll(i); keep(); draw(); });
     $$('[data-inc]', d).forEach(b => b.onclick = () => { const i = +b.dataset.inc, it = o.items[i]; pick[i] = Math.min(it.qty - (it.ret || 0), pick[i] + 1); repAll(i); keep(); draw(); });
     $('#rtM', d).onchange = e => { method = e.target.value; };
+    if ($('#rtPB', d)) $('#rtPB', d).onchange = e => { partsBack = e.target.checked; };
     $('#rtGo', d).onclick = async e => {
       const reason = $('#rtR', d).value.trim(); if (!reason) return ($('#rtE', d).textContent = '請填寫退貨原因');
       const btn = e.target; btn.disabled = true;
       try {
-        const r = await api('posReturn', { id: o.id, lines: pick.map((q, i) => ({ i, qty: q })).filter(l => l.qty), refund: refund ? [{ m: method, amt: refund }] : [], reason });
+        const r = await api('posReturn', { id: o.id, lines: pick.map((q, i) => ({ i, qty: q })).filter(l => l.qty), refund: refund ? [{ m: method, amt: refund }] : [], reason, partsBack });
         posRepairsStale(r.sale.items);
-        toast('退貨完成'); posD = null; posReceiptDialog(r.sale); posAfterChange(r.orig);
+        const pb = r.partsBack || [], hasRep = r.sale.items.some(it => it.kind === 'rep');
+        toast('退貨完成' + (pb.length ? `，已加回${pb[0].wh}庫存：${pb.map(x => x.name + '×' + x.qty).join('、')}` : hasRep && partsBack ? '（這張維修單沒有扣過庫存的零件）' : '')); posD = null; pData = null; posReceiptDialog(r.sale); posAfterChange(r.orig);
       } catch (x) { if (x.auth) return start(); $('#rtE', d).textContent = x.message; btn.disabled = false; }
     };
   };
@@ -802,8 +805,9 @@ function mockPosApi(action, d, need) {
   const devBack = (s, items) => items.filter(it => it.kind === 'dev').forEach(it => { const r = mockStock.find(x => x.sku === it.sku); if (r) Object.assign(r, { status: '在庫', saleDate: '', channel: '', salePrice: '', saleBy: '', posRef: '' }); });
   const fail = m => { throw new Error(m); };
   const repLines = o => { const q = o.items.reduce((t, x) => t + numv(x.amount), 0), f = o.inspect ? numv(o.inspectFee) : 0; if (o.status === '已取件' && rpPaid(o) === '已付款') { const g = numv(o.fee); if (!g) return []; if (g !== q) return [{ name: q ? '維修費用：' + o.items.map(x => x.name).join('、') : g === f ? '檢測費' : '維修費用', price: g }]; } return o.status === '無法維修' || !q ? (f ? [{ name: '檢測費', price: f }] : []) : o.status === '已取件' && o.fee && o.fee !== q ? [{ name: '維修費用：' + o.items.map(x => x.name).join('、'), price: o.fee }] : o.items.map(x => ({ name: x.name, price: numv(x.amount) })); };
-  const repMark = (s, items, sale, back) => [...new Set(items.filter(it => it.kind === 'rep').map(it => it.rid))].forEach(rid => { const o = mockRepairs.find(x => x.id === rid); if (!o || (back && o.posRef !== sale.id)) return; const amt = items.filter(it => it.rid === rid).reduce((t, it) => t + Math.abs(it.amount), 0);
-    if (back === 'void' && items.some(it => it.rid === rid && it.pre)) o.posRef = ''; else if (back) { Object.assign(o, { paid: '未付款', posRef: '' }); if (o.status !== '已取件') Object.assign(o, { fee: null, payment: '' }); } else Object.assign(o, { paid: '已付款', posRef: sale.id, fee: amt, payment: sale.pays.map(p => p.m).join('＋') }); o.history.unshift(`${now()}｜${back ? 'POS 已退款／作廢，改回未付款' : 'POS 收款 NT$ ' + pm(amt)}（${sale.id}）｜${s.name}`); });
+  const repMark = (s, items, sale, back, partsBack, added) => [...new Set(items.filter(it => it.kind === 'rep').map(it => it.rid))].forEach(rid => { const o = mockRepairs.find(x => x.id === rid); if (!o || (back && o.posRef !== sale.id)) return; const amt = items.filter(it => it.rid === rid).reduce((t, it) => t + Math.abs(it.amount), 0);
+    if (back === 'void' && items.some(it => it.rid === rid && it.pre)) o.posRef = ''; else if (back) { Object.assign(o, { paid: '未付款', posRef: '' }); if (o.status !== '已取件') Object.assign(o, { fee: null, payment: '' }); } else Object.assign(o, { paid: '已付款', posRef: sale.id, fee: amt, payment: sale.pays.map(p => p.m).join('＋') }); o.history.unshift(`${now()}｜${back ? 'POS 已退款／作廢，改回未付款' : 'POS 收款 NT$ ' + pm(amt)}（${sale.id}）｜${s.name}`);
+    if (back && partsBack) { const n = mockParts.moves.length; mockPartsRepair(s, { ...o, parts: [] }); mockParts.moves.slice(n).forEach(m => { m.note = 'POS 退貨，加回'; added.push({ name: m.name, qty: m.qty, wh: m.wh }); }); } else if (!back) mockPartsRepair(s, o); });
   try {
     switch (action) {
       case 'posData': { const s = need(); if (!canSee(s)) fail('您沒有這項權限'); const wh = d.wh || '永和門市', st = stock(), sh = openSh(wh);
@@ -843,7 +847,7 @@ function mockPosApi(action, d, need) {
         const o = { id: id('SR'), type: '退貨', date: localDay(), at: now(), wh: orig.wh, status: '已完成', cashier: s.name, shift: sh.id, phone: orig.phone, member: orig.member, subtotal: -refund, discount: 0, total: -refund, received: 0, change: 0, taxId: orig.taxId, carrier: orig.carrier, note: d.reason, ref: orig.id, voidAt: '', voidBy: '', voidReason: '', items: back, pays: d.refund.map(p => ({ m: p.m, amt: -p.amt })), cost: -back.reduce((t, it) => t + it.qty * it.cost, 0) };
         M.sales.push(o); orig.status = orig.items.every(it => (it.ret || 0) >= it.qty) ? '已退貨' : '部分退貨';
         move(s, back.filter(it => it.kind === 'part').map(it => ({ pid: it.pid, name: it.name, wh: orig.wh, qty: it.qty, kind: 'POS退貨', ref: o.id, cost: it.cost, note: '退貨 ' + orig.id }))); devBack(s, back);
-        repMark(s, back, orig, true); return { ok: true, sale: out(o, s), orig: out(orig, s) };
+        const added = []; repMark(s, back, orig, true, d.partsBack !== false, added); return { ok: true, sale: out(o, s), orig: out(orig, s), partsBack: added };
       }
       case 'posVoid': {
         const s = need(), o = M.sales.find(x => x.id === d.id); if (!d.reason) fail('請填寫作廢原因'); if (o.status === '已作廢') fail('這張單已經作廢了');
