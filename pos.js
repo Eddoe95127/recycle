@@ -299,28 +299,49 @@ function posPayDialog() {
       const r = await api('posSale', { requestId: reqId, wh: posWh, items: c.items.map(it => ({ kind: it.kind, pid: it.pid, sku: it.sku, rid: it.rid, ri: it.ri, pre: it.pre, name: it.name, qty: numv(it.qty), price: numv(it.price), disc: numv(it.disc) })),
         discount: numv(c.discount), pays: pays.filter(p => numv(p.amt)).map(p => ({ m: p.m, amt: numv(p.amt) })), received: received === '' ? cashAmt() : numv(received),
         phone: c.phone, member: c.member, taxId: c.taxId, carrier: c.carrier, note: c.note });
-      w.remove(); posCartClear(); posRepairsStale(r.sale.items); await posLoad(); posCashierPage(); posReceiptDialog(r.sale);
+      w.remove(); posCartClear(); posRepairsStale(r.sale.items); await posLoad(); posCashierPage(); posReceiptDialog(r.sale, true);
       if (low.length) toast(`提醒：${low.map(x => x.p.name).join('、')} 庫存已不足，記得補貨`);
     } catch (x) { if (x.auth) return start(); $('#ppErr', w).textContent = x.message; btn.disabled = false; btn.textContent = '確認收款'; }
   };
   draw();
 }
-function posReceiptDialog(o) {
+/** 收據列印設定：每台裝置各自記（有接出單機的那台才要自動印）。電腦預設自動印；iPad／手機預設不印 */
+const posPrn = () => { let x = {}; try { x = JSON.parse(localStorage.getItem('posPrn') || '{}') || {}; } catch (e) {} return { auto: x.auto == null ? !isIOS() && !/Android/i.test(navigator.userAgent) : !!x.auto, w: x.w === 58 ? 58 : 80 }; };
+const posPrnSet = x => { try { localStorage.setItem('posPrn', JSON.stringify({ ...posPrn(), ...x })); } catch (e) { toast('這台裝置沒辦法記住設定'); } };
+function posReceiptDialog(o, sold) {
+  const auto = sold && posPrn().auto;
   const w = document.createElement('div'); w.className = 'ask-wrap';
   w.innerHTML = `<div class="ask-box pos-box"><div style="font-size:42px;line-height:1">✅</div><b style="font-size:19px">${o.type === '退貨' ? '退貨完成' : '結帳完成'}</b>
     <p class="num" style="margin:4px 0 2px">${esc(o.id)}</p>
     <p style="font-size:22px;margin:6px 0"><b class="num">NT$ ${pm(Math.abs(o.total))}</b></p>
     ${o.change ? `<p class="pos-change" style="justify-content:center">找零 <b class="num">NT$ ${pm(o.change)}</b></p>` : ''}
     ${P('repair') ? [...new Set(o.items.filter(it => it.kind === 'rep' && !it.pre).map(it => it.rid))].map(rid => `<button class="btn btn-ghost btn-block" data-rp="${esc(rid)}" style="margin-bottom:10px">✍️ 回維修單 ${esc(rid)} 簽名取件</button>`).join('') : ''}
-    <div class="ask-btns"><button class="btn btn-ghost" data-v="p">🖨 列印收據</button><button class="btn btn-dark" data-v="0">完成</button></div></div>`;
+    ${sold ? `<label class="small muted" style="display:flex;gap:8px;align-items:center;justify-content:center;margin:0 0 12px;cursor:pointer"><input type="checkbox" id="rcAuto" ${auto ? 'checked' : ''}>結帳後自動列印收據（這台裝置）</label>` : ''}
+    <div class="ask-btns"><button class="btn btn-ghost" data-v="p">🖨 ${auto ? '再印一張' : '列印收據'}</button><button class="btn btn-dark" data-v="0">完成</button></div></div>`;
   document.body.appendChild(w);
   w.onclick = e => { const v = e.target.dataset && e.target.dataset.v, rid = e.target.dataset && e.target.dataset.rp; if (rid) { w.remove(); return posOpenRepair(rid); } if (v === 'p') posPrint(o); else if (v === '0' || e.target === w) w.remove(); };
+  if (sold) $('#rcAuto', w).onchange = e => { posPrnSet({ auto: e.target.checked }); toast(e.target.checked ? '下次結帳會自動列印' : '已關閉自動列印'); };
+  if (auto) posPrint(o);
+}
+/** 出單機列印：照內容長度裁紙，一張印完（80mm 可印 72mm、58mm 可印 48mm） */
+function posSlip(title, inner) {
+  const w = posPrn().w, bw = w === 58 ? 48 : 72, m = (w - bw) / 2;
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  const doc = f.contentDocument;
+  doc.open(); doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>html,body{margin:0;padding:0}body{width:${bw}mm;font-family:-apple-system,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;font-size:${w === 58 ? 11 : 12}px;color:#000;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}.c{text-align:center}hr{border:0;border-top:1px dashed #000;margin:6px 0}</style></head><body><div id="slip">${inner}</div></body></html>`); doc.close();
+  setTimeout(() => {
+    const h = Math.ceil(doc.getElementById('slip').getBoundingClientRect().height / 96 * 25.4) + 10; // 上下各留 4mm，再多 2mm 免得跳第二頁
+    const st = doc.createElement('style'); st.textContent = `@page{size:${w}mm ${Math.max(h, w + 1)}mm;margin:4mm ${m}mm}`; doc.head.appendChild(st);
+    f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000);
+  }, 300);
 }
 /** 收據：80mm 感熱紙（一般印表機也可以印） */
-function posPrint(o) {
-  const set = (posD && posD.settings) || {};
+function posPrint(o, cfg) {
+  const set = cfg || (posD && posD.settings) || {};
   const row = (a, b, st = '') => `<tr><td style="${st}">${a}</td><td style="text-align:right;${st}">${b}</td></tr>`;
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>收據 ${esc(o.id)}</title><style>@page{size:80mm auto;margin:4mm}body{width:72mm;margin:0 auto;font-family:-apple-system,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;font-size:12px;color:#000}table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}.c{text-align:center}hr{border:0;border-top:1px dashed #000;margin:6px 0}</style></head><body>
+  posSlip(`收據 ${o.id}`, `
     <div class="c" style="font-size:15px;font-weight:800">${esc(set.header || '佛斯特先生 FirstFix')}</div>${set.phone ? `<div class="c">${esc(set.phone)}</div>` : ''}
     <div class="c" style="margin-top:4px;font-weight:700">${o.type === '退貨' ? '退貨單' : '銷售收據'}${o.status === '已作廢' ? '（已作廢）' : ''}</div><hr>
     <table>${row('單號', esc(o.id))}${row('時間', esc(o.at))}${row('門市', esc(o.wh))}${row('收銀員', esc(o.cashier))}${o.ref ? row('原銷售單', esc(o.ref)) : ''}${o.member || o.phone ? row('會員', esc((o.member || '') + ' ' + (o.phone ? '***' + o.phone.slice(-3) : ''))) : ''}${o.taxId ? row('統一編號', esc(o.taxId)) : ''}${o.carrier ? row('載具', esc(o.carrier)) : ''}</table><hr>
@@ -328,12 +349,7 @@ function posPrint(o) {
     <table>${o.type === '銷售' ? row('小計', pm(o.subtotal)) + (o.discount ? row('整單折扣', '-' + pm(o.discount)) : '') : ''}${row(`<b>${o.type === '退貨' ? '退款' : '合計'}</b>`, `<b style="font-size:15px">NT$ ${pm(Math.abs(o.total))}</b>`)}
       ${o.pays.map(p => row(esc(p.m), pm(Math.abs(p.amt)))).join('')}${o.received ? row('收現金', pm(o.received)) + row('找零', pm(o.change)) : ''}</table><hr>
     ${o.note ? `<div>備註：${esc(o.note)}</div>` : ''}<div class="c" style="margin-top:6px">${esc(set.footer || '')}</div>
-  </body></html>`;
-  const f = document.createElement('iframe');
-  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-  document.body.appendChild(f);
-  f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
-  setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 300);
+  `);
 }
 
 /* ---------- 當日雜支（從收銀機拿現金付的小額支出，日結現金會扣掉） ---------- */
@@ -423,16 +439,13 @@ async function posShiftPage(refresh) {
 function posPrintShift(x) {
   const ms = [...new Set([...Object.keys(x.sum.expected || {}), ...Object.keys(x.counted || {})])];
   const td = 'border:1px solid #999;padding:4px 6px';
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>日結 ${esc(x.id)}</title><style>@page{size:80mm auto;margin:4mm}body{width:72mm;margin:0 auto;font-family:-apple-system,'PingFang TC','Microsoft JhengHei',sans-serif;font-size:12px}table{width:100%;border-collapse:collapse}</style></head><body>
+  posSlip(`日結 ${x.id}`, `
     <div style="text-align:center;font-size:15px;font-weight:800">日結表</div><div style="text-align:center">${esc(x.wh)}・${esc(x.id)}</div>
     <p>開班：${esc(x.openAt)} ${esc(x.openBy)}<br>日結：${esc(x.closeAt)} ${esc(x.closeBy)}<br>零用金：${pm(x.float)}<br>銷售 ${x.sum.count} 筆</p>
     <p style="margin-bottom:4px"><b>收款總額 NT$ ${pm(x.sum.net)}</b></p><table style="margin-bottom:10px">${Object.keys(x.sum.pays || {}).map(m => `<tr><td style="${td}">${esc(m)}</td><td style="${td};text-align:right">${pm(x.sum.pays[m])}</td></tr>`).join('')}</table><p style="margin-bottom:4px"><b>清點</b>（現金含零用金）</p>
     <table><tr><th style="${td}">方式</th><th style="${td}">系統</th><th style="${td}">清點</th><th style="${td}">差額</th></tr>${ms.map(m => `<tr><td style="${td}">${esc(m)}</td><td style="${td};text-align:right">${pm((x.sum.expected || {})[m] || 0)}</td><td style="${td};text-align:right">${pm((x.counted || {})[m] || 0)}</td><td style="${td};text-align:right">${pm((x.diff || {})[m] || 0)}</td></tr>`).join('')}</table>
     ${(x.costs || []).length ? `<p style="margin-bottom:4px"><b>當日雜支 NT$ ${pm(x.sum.cost)}</b>（系統現金已扣除）</p><table>${x.costs.map(c => `<tr><td style="${td}">${esc(c.cat)}${c.note ? '：' + esc(c.note) : ''}</td><td style="${td};text-align:right;white-space:nowrap">${pm(c.amt)}</td></tr>`).join('')}</table>` : ''}
-    ${x.note ? `<p>備註：${esc(x.note)}</p>` : ''}<div style="margin-top:30px;border-bottom:1px solid #000;height:30px"></div><div>日結人員簽名</div></body></html>`;
-  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
-  f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
-  setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 300);
+    ${x.note ? `<p>備註：${esc(x.note)}</p>` : ''}<div style="margin-top:30px;border-bottom:1px solid #000;height:30px"></div><div>日結人員簽名</div>`);
 }
 
 /* ---------- 銷售查詢 ---------- */
@@ -747,8 +760,14 @@ function posSettingsPage() {
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input class="input" id="psQN" placeholder="或手動品項名稱，例：貼膜工資" style="flex:2;min-width:180px"><input class="input num" id="psQPr" inputmode="numeric" placeholder="價格" style="width:110px"><button class="btn btn-ghost btn-sm" id="psQNAdd">加入手動品項</button></div></div>
     <div class="card"><h3>收據</h3><label class="field"><span>抬頭</span><input class="input" id="psH" value="${esc(st.header)}"></label><label class="field"><span>電話／地址（選填）</span><input class="input" id="psPh" value="${esc(st.phone)}"></label>
       <label class="field"><span>收據底部文字</span><textarea class="input" id="psF" rows="2">${esc(st.footer)}</textarea></label></div>
+    <div class="card"><h3>收據列印（只影響這台裝置）</h3>
+      <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px;cursor:pointer"><input type="checkbox" id="psAuto" ${posPrn().auto ? 'checked' : ''}>結帳後自動列印收據</label>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>紙張寬度</span><select class="input" id="psW" style="width:auto"><option value="80" ${posPrn().w === 80 ? 'selected' : ''}>80mm</option><option value="58" ${posPrn().w === 58 ? 'selected' : ''}>58mm</option></select><button type="button" class="btn btn-ghost btn-sm" id="psTest">🖨 測試列印</button></div></div>
     <button class="btn btn-dark btn-block" id="psSave">儲存設定</button><p class="err" id="psE"></p>`;
     const keep = () => { st.header = $('#psH').value; st.phone = $('#psPh').value; st.footer = $('#psF').value; $$('[data-ql]').forEach(i => { st.quick[+i.dataset.ql].label = i.value; }); };
+    $('#psAuto').onchange = e => { posPrnSet({ auto: e.target.checked }); toast(e.target.checked ? '這台裝置結帳後會自動列印' : '已關閉自動列印'); };
+    $('#psW').onchange = e => { posPrnSet({ w: +e.target.value }); toast('已改成 ' + e.target.value + 'mm'); };
+    $('#psTest').onclick = () => { keep(); posPrint({ id: '測試列印', type: '銷售', at: new Date().toLocaleString('zh-TW', { hour12: false }), wh: posWh, cashier: '測試', items: [{ name: '測試品項（不是真的銷售）', qty: 1, price: 100, amount: 100 }], subtotal: 100, total: 100, pays: [{ m: '現金', amt: 100 }], received: 100, change: 0 }, st); };
     $$('[data-pr]').forEach(b => b.onclick = () => { keep(); st.pays.splice(+b.dataset.pr, 1); draw(); });
     $$('[data-cr]').forEach(b => b.onclick = () => { keep(); st.costs.splice(+b.dataset.cr, 1); draw(); });
     $('#psCostAdd').onclick = () => { keep(); const v = $('#psCost').value.trim(); if (v && !st.costs.includes(v)) st.costs.splice(Math.max(0, st.costs.indexOf('其他')), 0, v); draw(); };

@@ -152,7 +152,7 @@ async function partDrawer(pid) {
         <dt>單位</dt><dd>${esc(p.unit)}</dd><dt>類別</dt><dd>${esc(p.category || '—')}</dd><dt>主供應商</dt><dd>${esc(p.supplier || '—')}</dd><dt>廠牌</dt><dd>${esc(p.brand || '—')}</dd>
         ${pCost() ? `<dt>進價</dt><dd class="num">$${money(p.cost)}</dd><dt>標準成本</dt><dd class="num">$${money(p.stdCost)}</dd>` : ''}<dt>售價</dt><dd class="num">$${money(p.price)}</dd>
         <dt>條碼</dt><dd class="num">${esc(p.barcode || '—')}</dd>${p.note ? `<dt>備註</dt><dd>${esc(p.note)}</dd>` : ''}</dl>
-        ${P('edit_parts') ? `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-ghost btn-sm" data-pedit>✏️ 編輯</button><button class="btn btn-ghost btn-sm" data-pcopy>⧉ 複製成新零件</button></div>` : ''}</div>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" data-plabel>🏷 印條碼</button>${P('edit_parts') ? `<button class="btn btn-ghost btn-sm" data-pedit>✏️ 編輯</button><button class="btn btn-ghost btn-sm" data-pcopy>⧉ 複製成新零件</button>` : ''}</div></div>
       <div class="card"><h3>各倉庫存</h3><table class="table" style="box-shadow:none;margin:0"><thead><tr><th>倉庫</th><th class="num">現有</th><th class="num">在途</th><th class="num">安全存量</th></tr></thead><tbody>
         ${pWhs().map(w => `<tr><td>${esc(w)}</td><td class="num"><b>${pQty(p.id, w)}</b></td><td class="num">${pTr(p.id, w) || '—'}</td><td class="num">${(p.safety || {})[w] || '—'}</td></tr>`).join('')}</tbody></table></div>
       <div class="card"><h3>異動明細</h3>${mv == null ? '<div class="spinner"></div>' : mv.length ? `<ul class="edit-log">${mv.slice(0, 80).map(m => `<li><div class="small"><b class="num" style="color:${m.qty < 0 ? '#e5484d' : '#1a7f37'}">${pSigned(m.qty)}</b>・${esc(m.wh)}・${esc(m.kind)}・<span class="num">${esc(m.ref)}</span></div><div class="small muted">${esc(m.at)}・${esc(m.by)}${m.note ? '・' + esc(m.note) : ''}</div></li>`).join('')}</ul>` : '<p class="small muted">還沒有異動</p>'}</div>
@@ -160,6 +160,7 @@ async function partDrawer(pid) {
   const bind = () => {
     d.classList.add('show'); $('#scrim').classList.add('show');
     $('.d-close', d).onclick = closeDrawer;
+    $('[data-plabel]', d).onclick = () => labelDialog([{ pid: p.id, qty: 1 }]);
     if ($('[data-pedit]', d)) $('[data-pedit]', d).onclick = () => partForm(p);
     if ($('[data-pcopy]', d)) $('[data-pcopy]', d).onclick = () => partForm({ ...p, id: pNextId(p.id), barcode: '', createdAt: '' }, true);
   };
@@ -178,7 +179,7 @@ function pNextId(id) {
 
 /* ---------- 零件主檔 ---------- */
 function partsItemsPage() {
-  app.innerHTML = `${pagesNav('parts/items')}${pToolbar(P('edit_parts') ? '<button class="btn btn-dark btn-sm" id="pnew" style="margin-left:auto">＋ 新增零件</button>' : '')}<div id="ptbl"></div>`;
+  app.innerHTML = `${pagesNav('parts/items')}${pToolbar(`<button class="btn btn-ghost btn-sm" id="plabel" style="margin-left:auto">🏷 條碼列印</button>${P('edit_parts') ? '<button class="btn btn-dark btn-sm" id="pnew">＋ 新增零件</button>' : ''}`)}<div id="ptbl"></div>`;
   const bat = P('edit_parts');
   const draw = () => {
     const list = pFilterParts();
@@ -198,6 +199,7 @@ function partsItemsPage() {
     sync();
   };
   pBindToolbar(draw);
+  $('#plabel').onclick = () => labelDialog([...pSel].map(pid => ({ pid, qty: 1 })));
   if ($('#pnew')) $('#pnew').onclick = () => partForm(null, true);
   draw();
 }
@@ -212,7 +214,7 @@ function pBatchBar(list, draw) {
   document.body.style.paddingBottom = '170px';
   const seen = new Set(list.map(p => p.id)), out = [...pSel].filter(id => !seen.has(id)).length, sel = [...pSel].map(pPart).filter(Boolean);
   const B = (a, t, c = '') => `<button type="button" class="btn btn-sm ${c}" data-pb="${a}">${t}</button>`;
-  bar.innerHTML = `<b>已選 ${pSel.size} 項${out ? `（${out} 項不在目前畫面）` : ''}</b>${B('category', '改類別')}${B('supplier', '改供應商')}${B('brand', '改廠牌')}${B('price', '改售價')}${B('safety', '安全存量')}${sel.some(p => !p.disabled) ? B('off', '停用') : ''}${sel.some(p => p.disabled) ? B('on', '恢復使用') : ''}${canManualIn() ? B('del', '刪除', 'st-bar-del') : ''}
+  bar.innerHTML = `<b>已選 ${pSel.size} 項${out ? `（${out} 項不在目前畫面）` : ''}</b>${B('label', '🏷 印條碼')}${B('category', '改類別')}${B('supplier', '改供應商')}${B('brand', '改廠牌')}${B('price', '改售價')}${B('safety', '安全存量')}${sel.some(p => !p.disabled) ? B('off', '停用') : ''}${sel.some(p => p.disabled) ? B('on', '恢復使用') : ''}${canManualIn() ? B('del', '刪除', 'st-bar-del') : ''}
     <button type="button" class="link st-bar-x" data-pb="clear">取消選取</button>`;
   $$('[data-pb]', bar).forEach(b => b.onclick = () => pBatchDo(b.dataset.pb, draw));
 }
@@ -235,6 +237,7 @@ function pBatchAsk(title, body, read) {
 }
 async function pBatchDo(act, draw) {
   if (act === 'clear') { pSel.clear(); return draw(); }
+  if (act === 'label') return labelDialog([...pSel].map(pid => ({ pid, qty: 1 })));
   const ids = [...pSel], n = ids.length, names = { category: '類別', supplier: '主供應商', brand: '廠牌' };
   let body = null;
   if (names[act]) {
@@ -289,13 +292,14 @@ function partForm(p, isNew) {
       <label class="field"><span>備註</span><input class="input" name="note" value="${esc(x.note)}"></label>
       <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" name="disabled" ${x.disabled ? 'checked' : ''}> 停用（不再進貨、選單不顯示，庫存與紀錄保留）</label>
       <button class="btn btn-dark btn-block" id="psave">儲存</button><p class="err" id="perr"></p>
-      ${!isNew ? '<button type="button" class="btn btn-ghost btn-block" id="pcopy2" style="margin-top:8px">⧉ 複製成新零件</button>' : ''}
+      ${!isNew ? '<button type="button" class="btn btn-ghost btn-block" id="plabel2" style="margin-top:8px">🏷 印條碼</button><button type="button" class="btn btn-ghost btn-block" id="pcopy2" style="margin-top:8px">⧉ 複製成新零件</button>' : ''}
       <datalist id="pcats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist><datalist id="psups">${sups.map(c => `<option value="${esc(c)}">`).join('')}</datalist><datalist id="pbrands">${brands.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     </form></div></div>`;
   d.classList.add('show'); $('#scrim').classList.add('show');
   $('.d-close', d).onclick = closeDrawer;
   const f = $('#pform', d);
   $('#pbar', d).onclick = () => { f.elements.barcode.value = 'AUTO'; toast('存檔時會自動產生內部條碼（200 開頭 13 碼）'); };
+  if ($('#plabel2', d)) $('#plabel2', d).onclick = () => { closeDrawer(); labelDialog([{ pid: x.id, qty: 1 }]); };
   if ($('#pcopy2', d)) $('#pcopy2', d).onclick = () => partForm({ ...x, id: pNextId(x.id), barcode: '' }, true);
   if (isNew) f.elements.id.focus();
   $('#psave', d).onclick = async e => {
@@ -355,7 +359,7 @@ function pDocDrawer(id) {
   const head = o.type === '盤點' ? '<th class="num">帳面</th><th class="num">實盤</th><th class="num">差異</th>' : `<th class="num">數量</th>${pDocMoney(o) ? `<th class="num">${pIsSell(o.type) ? '售價' : '單價'}</th><th class="num">小計</th>` : ''}${o.type === '調整' ? '<th>原因</th>' : ''}`;
   d.innerHTML = `<div class="d-head"><b class="num">${esc(o.id)}</b>${pTypeBadge(o)}${pBadge(o.status, PDOC_STATUS_COLOR[o.status])}<button class="d-close" aria-label="關閉">✕</button></div>
     <div class="d-body">
-      <div class="card" style="display:flex;gap:8px;flex-wrap:wrap">${o.type === '訂購' ? `<button class="btn btn-dark btn-sm" data-soprint="customer">🖨 列印${pSoName(o)}（客戶聯）</button><button class="btn btn-ghost btn-sm" data-soprint="shop">門市存聯</button>` : `<button class="btn btn-dark btn-sm" id="pdprint">🖨 列印${esc(o.type)}單</button>`}</div>
+      <div class="card" style="display:flex;gap:8px;flex-wrap:wrap">${o.type === '訂購' ? `<button class="btn btn-dark btn-sm" data-soprint="customer">🖨 列印${pSoName(o)}（客戶聯）</button><button class="btn btn-ghost btn-sm" data-soprint="shop">門市存聯</button>` : `<button class="btn btn-dark btn-sm" id="pdprint">🖨 列印${esc(o.type)}單</button>${o.type === '進貨' && o.status !== '已作廢' ? '<button class="btn btn-ghost btn-sm" id="pdlabel">🏷 列印條碼標籤</button>' : ''}`}</div>
       ${pPickCard(o)}
       <div class="card"><dl class="kv"><dt>單據日期</dt><dd>${esc(o.date)}</dd><dt>${o.type === '調撥' ? '撥出 → 撥入' : '倉庫'}</dt><dd>${esc(pDocWhText(o))}</dd>
         ${o.supplier ? `<dt>廠商</dt><dd>${esc(o.supplier)}</dd>` : ''}${o.customer ? `<dt>客戶</dt><dd>${esc(o.customer)}${o.phone ? `<div class="small num">${esc(o.phone)}</div>` : ''}${o.address ? `<div class="small">${esc(o.address)}</div>` : ''}</dd>` : ''}<dt>建立</dt><dd>${esc(o.createdAt)}・${esc(o.by)}</dd>
@@ -380,6 +384,7 @@ function pDocDrawer(id) {
     catch (x) { if (x.auth) return start(); toast(x.message); }
   };
   if ($('#pdprint', d)) $('#pdprint', d).onclick = () => pPrintDoc(o);
+  if ($('#pdlabel', d)) $('#pdlabel', d).onclick = () => labelDialog(o.items, `${o.id} 條碼標籤`);
   $$('[data-soprint]', d).forEach(b => b.onclick = () => orderPreview(o, b.dataset.soprint));
   $$('[data-pdref]', d).forEach(a => a.onclick = e => { e.preventDefault(); if (pData.docs.some(x => x.id === a.dataset.pdref)) pDocDrawer(a.dataset.pdref); else toast('這張單據比較舊，沒有載入'); });
   if (o.type === '訂購') pOrderBind(d, o);
@@ -543,6 +548,7 @@ function pDocForm(type, pre = {}) {
         (r.doc.photos || []).forEach((id, i) => { if (st.photos[i]) photoCache[id] = st.photos[i]; });
         await pReload(); toast(`已建立${type}單 ${r.doc.id}`); pDocDrawer(r.doc.id);
         if (location.hash !== '#parts/docs') location.hash = '#parts/docs'; else pRerender();
+        if (type === '進貨') labelDialog(r.doc.items, `${r.doc.id} 條碼標籤`); // 進貨完直接帶入品項和數量
       } catch (x) { if (x.auth) return start(); perr(x.message); btn.disabled = false; btn.textContent = '存檔'; }
     };
   };
@@ -574,6 +580,104 @@ function pPrintHTML(html) {
   document.body.appendChild(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
   setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 300);
+}
+
+/* ---------- 條碼標籤：進貨單帶入、單獨列印，可選要不要印價格 ---------- */
+const LB_SIZES = ['40x30', '50x30', '60x40', '30x20'];
+/** 標籤設定：每台裝置各自記（標籤紙尺寸跟著印表機走） */
+const lbCfg = () => { let x = {}; try { x = JSON.parse(localStorage.getItem('lbCfg') || '{}') || {}; } catch (e) {} return { size: /^\d{2,3}x\d{2,3}$/.test(x.size) ? x.size : '40x30', price: x.price !== false, code: x.code !== false }; };
+const lbSet = x => { try { localStorage.setItem('lbCfg', JSON.stringify({ ...lbCfg(), ...x })); } catch (e) {} };
+const eanOk = s => /^[1-9]\d{12}$/.test(s) && (10 - s.slice(0, 12).split('').reduce((t, c, i) => t + c * (i % 2 ? 3 : 1), 0) % 10) % 10 === +s[12];
+/** EAN-13 → '1010…'（1＝黑線） */
+function lbEan(s) {
+  const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'], P0 = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+  const inv = t => t.replace(/./g, c => c === '1' ? '0' : '1'), rev = t => t.split('').reverse().join(''), p = P0[+s[0]];
+  return '101' + s.slice(1, 7).split('').map((c, i) => p[i] === 'L' ? L[+c] : rev(inv(L[+c]))).join('') + '01010' + s.slice(7).split('').map(c => inv(L[+c])).join('') + '101';
+}
+/** Code 128（原廠條碼、英數字）：偶數長度的純數字用 C 組，其他用 B 組；有中文等不能編碼的字回 null */
+function lbC128(s) {
+  if (!s || !/^[\x20-\x7e]+$/.test(s)) return null;
+  const W = '212222222122222221121223121322131222122213122312132212221213221312231212112232122132122231113222123122123221223211221132221231213212223112312131311222321122321221312212322112322211212123212321232121111323131123131321112313132113132311211313231113231311112133112331132131113123113321133121313121211331231131213113213311213131311123311321331121312113312311332111314111221411431111111224111422121124121421141122141221112214112412122114122411142112142211241211221114413111241112134111111242121142121241114212124112124211411212421112421211212141214121412121111143111341131141114113114311411113411311113141114131311141411131211412211214211232'.match(/.{6}/g);
+  const c = s.length >= 4 && s.length % 2 === 0 && /^\d+$/.test(s), v = c ? [105, ...s.match(/../g).map(Number)] : [104, ...s.split('').map(x => x.charCodeAt(0) - 32)];
+  v.push(v.reduce((t, x, i) => t + x * (i || 1), 0) % 103);
+  return [...v.map(x => W[x]), '2331112'].map(w => w.split('').map((n, i) => (i % 2 ? '0' : '1').repeat(+n)).join('')).join('');
+}
+/** 條碼圖：線寬取印表機的整數點（203dpi 一點 0.125mm），太細會掃不到 → thin */
+function lbBars(code, mm) {
+  const ean = eanOk(code), bits = ean ? lbEan(code) : lbC128(code);
+  if (!bits) return null;
+  const quiet = ean ? 18 : 20, dots = Math.floor(mm / (bits.length + quiet) / 0.125), u = dots >= 1 ? Math.min(dots, 4) * 0.125 : mm / (bits.length + quiet);
+  let r = ''; bits.replace(/1+/g, (m, i) => { r += `<rect x="${i}" y="0" width="${m.length}" height="10"/>`; return m; });
+  return { thin: u < 0.24, svg: `<svg viewBox="0 0 ${bits.length} 10" preserveAspectRatio="none" shape-rendering="crispEdges" style="width:${+(bits.length * u).toFixed(3)}mm">${r}</svg>` };
+}
+const lbCss = (w, h) => { const k = Math.min(w / 40, h / 30); return `.lb{box-sizing:border-box;width:${w}mm;height:${h - 0.2}mm;padding:${(1.4 * k).toFixed(2)}mm 1mm;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-between;color:#000;background:#fff;text-align:center;font-family:-apple-system,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;line-height:1.2}
+  .lb-n{font-size:${(3 * k).toFixed(2)}mm;font-weight:700;max-height:2.4em;overflow:hidden;width:100%;overflow-wrap:anywhere}.lb svg{flex:1 1 0;min-height:0;display:block;margin:${(0.8 * k).toFixed(2)}mm 0 ${(0.3 * k).toFixed(2)}mm}
+  .lb-c{font-size:${(2.5 * k).toFixed(2)}mm;letter-spacing:.04em}.lb-i{font-size:${(2.1 * k).toFixed(2)}mm}.lb-p{font-size:${(3.9 * k).toFixed(2)}mm;font-weight:800}`; };
+function lbHTML(p, cfg) {
+  const w = +cfg.size.split('x')[0], code = p.barcode || '2000000000008', b = lbBars(code, w - 2);
+  return `<div class="lb"><div class="lb-n">${esc(p.name)}</div>${b ? b.svg : '<div>條碼有不能列印的字</div>'}<div class="lb-c">${p.barcode ? esc(code) : '列印時產生'}</div>${cfg.code ? `<div class="lb-i">${esc(p.id)}</div>` : ''}${cfg.price && p.price ? `<div class="lb-p">NT$ ${money(p.price)}</div>` : ''}</div>`;
+}
+/** 列印條碼的視窗。items：[{pid, qty}]，qty＝要印幾張 */
+function labelDialog(items = [], title = '列印條碼標籤') {
+  const by = {}, list = []; items.forEach(it => { if (!pPart(it.pid)) return; if (by[it.pid]) by[it.pid].qty += numv(it.qty); else list.push(by[it.pid] = { pid: it.pid, qty: numv(it.qty) || 1 }); });
+  const w = document.createElement('div'); w.className = 'ask-wrap'; document.body.appendChild(w);
+  let custom = !LB_SIZES.includes(lbCfg().size);
+  const count = () => list.reduce((t, x) => t + (numv(x.qty) || 0), 0);
+  const draw = () => {
+    const cfg = lbCfg(), [cw, ch] = cfg.size.split('x').map(Number), ps = list.map(x => pPart(x.pid)), none = ps.filter(p => !p.barcode).length, noPrice = cfg.price ? ps.filter(p => !p.price).length : 0;
+    const thin = ps.filter(p => { const b = p.barcode && lbBars(p.barcode, cw - 2); return p.barcode && (!b || b.thin); }).length, z = Math.min(1.7, 300 / (cw * 96 / 25.4));
+    w.innerHTML = `<div class="ask-box pos-box" role="dialog" aria-modal="true"><b style="font-size:18px">🏷 ${esc(title)}</b>
+      <div style="display:flex;gap:8px;margin:12px 0"><input class="input" id="lbAdd" list="lblist" placeholder="輸入編號／品名，或掃描條碼" style="flex:1;min-width:0"><button type="button" class="btn btn-ghost btn-sm" id="lbAddB">加入</button>${pPickList('lblist')}</div>
+      <div style="max-height:32vh;overflow:auto">${list.map((x, i) => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #ececf0"><div style="flex:1;min-width:0"><b>${esc(ps[i].name)}</b><div class="small muted num">${esc(ps[i].barcode || '還沒有條碼')}${cfg.price ? '・' + (ps[i].price ? '$' + money(ps[i].price) : '沒有售價') : ''}</div></div>
+        <input class="input num" data-lq="${i}" inputmode="numeric" aria-label="張數" value="${esc(x.qty)}" style="width:72px;text-align:center"><span class="small">張</span><button type="button" class="ph-del static" data-lx="${i}" aria-label="移除">✕</button></div>`).join('') || '<p class="small muted" style="margin:12px 0">先加入要印條碼的零件</p>'}</div>
+      <div style="display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;margin:12px 0">
+        <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="lbP" ${cfg.price ? 'checked' : ''}>顯示價格</label>
+        <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="lbC" ${cfg.code ? 'checked' : ''}>顯示產品編號</label>
+        <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">標籤紙<select class="input" id="lbS" style="width:auto">${LB_SIZES.map(s => `<option value="${s}" ${!custom && s === cfg.size ? 'selected' : ''}>${s.replace('x', '×')} mm</option>`).join('')}<option value="c" ${custom ? 'selected' : ''}>自訂</option></select>
+        ${custom ? `<input class="input num" id="lbW" inputmode="numeric" aria-label="寬 mm" value="${cw}" style="width:64px">×<input class="input num" id="lbH" inputmode="numeric" aria-label="高 mm" value="${ch}" style="width:64px">` : ''}</span></div>
+      ${list.length ? `<style>${lbCss(cw, ch)}</style><div style="background:#f2f2f7;border-radius:12px;padding:12px;display:flex;justify-content:center"><div style="zoom:${z.toFixed(2)};box-shadow:0 1px 6px rgba(0,0,0,.2)">${lbHTML(ps[0], cfg)}</div></div>` : ''}
+      ${none ? `<p class="small muted" style="margin:10px 0 0;text-align:left">${none} 項還沒有條碼，${P('edit_parts') ? '按列印時會自動產生，並存進零件主檔。' : '請有零件權限的人先產生。'}</p>` : ''}
+      ${noPrice ? `<p class="small muted" style="margin:6px 0 0;text-align:left">${noPrice} 項沒有填售價，標籤上不會印價格。</p>` : ''}
+      ${thin ? `<p class="err" style="margin:6px 0 0;text-align:left">${thin} 項的條碼太長，這個尺寸的線條太細，可能掃不到，請換寬一點的標籤紙。</p>` : ''}
+      <p class="err" id="lbE" style="margin:8px 0;text-align:left"></p>
+      <div class="ask-btns"><button type="button" class="btn btn-ghost" data-lc>關閉</button><button type="button" class="btn btn-dark" id="lbGo">🖨 列印 <span id="lbN">${count()}</span> 張</button></div></div>`;
+    const add = () => { const v = $('#lbAdd', w).value; if (!v.trim()) return; const p = pResolve(v); $('#lbAdd', w).value = ''; if (!p) return toast('找不到這個零件'); const x = list.find(y => y.pid === p.id); if (x) x.qty = numv(x.qty) + 1; else list.push({ pid: p.id, qty: 1 }); draw(); $('#lbAdd', w).focus(); };
+    $('#lbAdd', w).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+    $('#lbAdd', w).onchange = () => { if ($('#lbAdd', w) && pResolve($('#lbAdd', w).value)) add(); };
+    $('#lbAddB', w).onclick = add;
+    $$('[data-lq]', w).forEach(el => el.oninput = () => { list[+el.dataset.lq].qty = el.value; $('#lbN', w).textContent = count(); });
+    $$('[data-lx]', w).forEach(b => b.onclick = () => { list.splice(+b.dataset.lx, 1); draw(); });
+    $('#lbP', w).onchange = e => { lbSet({ price: e.target.checked }); draw(); };
+    $('#lbC', w).onchange = e => { lbSet({ code: e.target.checked }); draw(); };
+    $('#lbS', w).onchange = e => { custom = e.target.value === 'c'; if (!custom) lbSet({ size: e.target.value }); draw(); };
+    if (custom) ['#lbW', '#lbH'].forEach(k => { $(k, w).onchange = () => { const a = numv($('#lbW', w).value), b = numv($('#lbH', w).value); if (a < 20 || a > 120 || b < 15 || b > 120) return toast('寬 20～120、高 15～120 mm'); lbSet({ size: a + 'x' + b }); draw(); }; });
+    $('[data-lc]', w).onclick = () => w.remove();
+    $('#lbGo', w).onclick = async e => {
+      const btn = e.currentTarget, er = m => { $('#lbE', w).textContent = m || ''; }, n = count(); er();
+      if (!n) return er('請加入零件並填寫張數');
+      if (list.some(x => String(x.qty).trim() !== '' && !/^\d+$/.test(String(x.qty).trim()))) return er('張數要填整數');
+      if (n > 500) return er('一次最多印 500 張，請分批列印');
+      const use = list.filter(x => numv(x.qty)), ids = use.filter(x => !pPart(x.pid).barcode).map(x => x.pid);
+      if (ids.length) {
+        if (!P('edit_parts')) return er('有零件還沒有條碼，請有零件權限的人先產生');
+        btn.disabled = true; btn.textContent = '產生條碼中…';
+        try {
+          const r = await api('partsBatch', { ids, change: { barcode: 'AUTO' } }), m = new Map(r.parts.map(p => [p.id, p]));
+          pData.parts = pData.parts.map(p => m.get(p.id) || p);
+          if (ids.some(id => !(pPart(id) || {}).barcode)) await pReload();
+        } catch (x) { if (x.auth) { w.remove(); return start(); } draw(); return er(x.message); }
+        draw();
+        if (ids.some(id => !(pPart(id) || {}).barcode)) return er('條碼沒有產生成功，請重新整理再試');
+      }
+      const bad = use.find(x => !lbBars(pPart(x.pid).barcode, 40)); if (bad) return er(`${pPart(bad.pid).name}：條碼裡有不能列印的字，請先修改`);
+      labelPrint(use);
+    };
+  };
+  draw();
+}
+function labelPrint(list) {
+  const cfg = lbCfg(), [w, h] = cfg.size.split('x').map(Number);
+  pPrintHTML(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>條碼標籤</title><style>@page{size:${w}mm ${h}mm;margin:0}html,body{margin:0;padding:0}${lbCss(w, h)}.lb{break-after:page;break-inside:avoid}.lb:last-child{break-after:auto}</style></head><body>${list.map(x => lbHTML(pPart(x.pid), cfg).repeat(numv(x.qty))).join('')}</body></html>`);
 }
 
 /* ---------- 客戶訂購單 ---------- */
@@ -1114,7 +1218,7 @@ function mockPartsApi(action, d, need) {
         const s = need('edit_parts'), used = new Set([...M.moves.map(m => m.pid), ...M.docs.flatMap(o => o.items.map(i => i.pid))]), skipped = [], done = [];
         M.parts.filter(p => d.ids.includes(p.id)).forEach(p => {
           if (d.del) return used.has(p.id) ? skipped.push(p.id) : done.push(p);
-          const { safety, ...c } = d.change; Object.assign(p, c); if (safety) { p.safety = { ...p.safety, ...safety }; Object.keys(p.safety).forEach(w => { if (!p.safety[w]) delete p.safety[w]; }); } done.push(p);
+          const { safety, ...c } = d.change; if (c.barcode === 'AUTO') { if (p.barcode) return; const b = '200' + String(++M.bar).padStart(9, '0'); c.barcode = b + ((10 - b.split('').reduce((t, x, i) => t + x * (i % 2 ? 3 : 1), 0) % 10) % 10); } Object.assign(p, c); if (safety) { p.safety = { ...p.safety, ...safety }; Object.keys(p.safety).forEach(w => { if (!p.safety[w]) delete p.safety[w]; }); } done.push(p);
         });
         if (d.del) M.parts = M.parts.filter(p => !done.includes(p));
         mockPartsSave();
