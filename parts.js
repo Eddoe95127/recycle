@@ -584,7 +584,7 @@ function pPrintHTML(html) {
 }
 
 /* ---------- 條碼標籤：進貨單帶入、單獨列印，可選要不要印價格 ---------- */
-const LB_SIZES = ['40x30', '50x30', '60x40', '30x20'];
+const LB_SIZES = ['40x30', '50x30', '50x40', '60x40', '30x20'];
 /** 標籤設定：每台裝置各自記（標籤紙尺寸跟著印表機走） */
 const lbCfg = () => { let x = {}; try { x = JSON.parse(localStorage.getItem('lbCfg') || '{}') || {}; } catch (e) {} return { size: /^\d{2,3}x\d{2,3}$/.test(x.size) ? x.size : '40x30', price: x.price !== false, code: x.code !== false }; };
 const lbSet = x => { try { localStorage.setItem('lbCfg', JSON.stringify({ ...lbCfg(), ...x })); } catch (e) {} };
