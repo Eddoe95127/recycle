@@ -651,7 +651,7 @@ function labelDialog(items = [], title = '列印條碼標籤') {
       <div style="max-height:32vh;overflow:auto${devs ? ';margin-top:12px' : ''}">${list.map((x, i) => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #ececf0"><div style="flex:1;min-width:0"><b>${esc(ps[i].name)}</b><div class="small muted num">${esc(devs ? ps[i].id : ps[i].barcode || '還沒有條碼')}${cfg.price ? '・' + (ps[i].price ? '$' + money(ps[i].price) : devs ? '沒有建議售價' : '沒有售價') : ''}</div></div>
         <input class="input num" data-lq="${i}" inputmode="numeric" aria-label="張數" value="${esc(x.qty)}" style="width:72px;text-align:center"><span class="small">張</span><button type="button" class="ph-del static" data-lx="${i}" aria-label="移除">✕</button></div>`).join('') || '<p class="small muted" style="margin:12px 0">先加入要印條碼的零件</p>'}</div>
       <div style="display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;margin:12px 0">
-        <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="lbP" ${cfg.price ? 'checked' : ''}>顯示價格</label>
+        <div class="chips" role="radiogroup" aria-label="標籤價格" style="width:100%">${[[1, '有價格'], [0, '沒有價格']].map(([v, l]) => `<label class="chip"><input type="radio" name="lbP" value="${v}" ${!!cfg.price === !!v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
         <label style="display:${devs ? 'none' : 'flex'};gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="lbC" ${cfg.code ? 'checked' : ''}>顯示產品編號</label>
         <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">標籤紙<select class="input" id="lbS" style="width:auto">${LB_SIZES.map(s => `<option value="${s}" ${!custom && s === cfg.size ? 'selected' : ''}>${s.replace('x', '×')} mm</option>`).join('')}<option value="c" ${custom ? 'selected' : ''}>自訂</option></select>
         ${custom ? `<input class="input num" id="lbW" inputmode="numeric" aria-label="寬 mm" value="${cw}" style="width:64px">×<input class="input num" id="lbH" inputmode="numeric" aria-label="高 mm" value="${ch}" style="width:64px">` : ''}</span></div>
@@ -669,7 +669,7 @@ function labelDialog(items = [], title = '列印條碼標籤') {
     $('#lbAddB', w).onclick = add;
     $$('[data-lq]', w).forEach(el => el.oninput = () => { list[+el.dataset.lq].qty = el.value; $('#lbN', w).textContent = count(); });
     $$('[data-lx]', w).forEach(b => b.onclick = () => { list.splice(+b.dataset.lx, 1); draw(); });
-    $('#lbP', w).onchange = e => { lbSet({ price: e.target.checked }); draw(); };
+    $$('input[name=lbP]', w).forEach(x => x.onchange = () => { lbSet({ price: x.value === '1' }); draw(); $('input[name=lbP]:checked', w).focus({ preventScroll: true }); });
     $('#lbC', w).onchange = e => { lbSet({ code: e.target.checked }); draw(); };
     $('#lbS', w).onchange = e => { custom = e.target.value === 'c'; if (!custom) lbSet({ size: e.target.value }); draw(); };
     if (custom) ['#lbW', '#lbH'].forEach(k => { $(k, w).onchange = () => { const a = numv($('#lbW', w).value), b = numv($('#lbH', w).value); if (a < 20 || a > 120 || b < 15 || b > 120) return toast('寬 20～120、高 15～120 mm'); lbSet({ size: a + 'x' + b }); draw(); }; });
