@@ -160,7 +160,7 @@ function drawRepairForm() {
       <div class="chips" style="margin-bottom:10px">${Object.keys(IN_CATS).map(c => `<label class="chip"><input type="radio" name="rpcat" data-rcat value="${c}" ${rp.category === c ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div>
       <div class="grid2">
         ${repairModelsOf(rp.category).length ? pickField('型號 *', 'data-rf="model"', rp.model, repairModelsOf(rp.category), rp._m.model, '輸入完整型號') : `<label class="field"><span>型號 *</span><input class="input" data-rf="model" value="${esc(rp.model)}" placeholder="例：AirPods Pro 2、Switch"></label>`}
-        ${rp.category === '筆電' ? '' : pickField('容量／規格', 'data-rf="capacity"', rp.capacity, IN_CAPS, rp._m.capacity)}
+        ${['筆電', '平板'].includes(rp.category) ? '' : pickField('容量／規格', 'data-rf="capacity"', rp.capacity, IN_CAPS, rp._m.capacity)}
         ${pickField('顏色', 'data-rf="color"', rp.color, ['手機', '平板', '筆電'].includes(rp.category) ? colorsFor(rp.model) : IN_COLORS, rp._m.color)}
       </div>
       <div id="rpMac"></div>
@@ -253,7 +253,7 @@ function bindRepairForm() {
     if (other || f === 'model') { drawRepairForm(); if (other) $(`input[data-rf="${f}"][data-manual]`)?.focus(); }
   });
   $$('input[data-rf]').forEach(el => el.oninput = () => { rp[el.dataset.rf] = el.value; });
-  macBox($('#rpMac'), rp, 'rp');
+  macBox($('#rpMac'), rp, 'rp'); tabBox($('#rpMac'), rp, 'rp'); // 筆電：處理器等規格；平板：容量與 Wi-Fi／LTE（選填）
   $('#rpScan').onclick = () => scanDevice(rp, () => drawRepairForm());
   const addText = (key, field) => $$(`[data-add-${key}]`).forEach(b => b.onclick = () => {
     const v = b.getAttribute(`data-add-${key}`);
@@ -797,7 +797,7 @@ function repairEdit(o) {
       <div style="display:flex;gap:8px"><button class="btn btn-ghost" id="efCancel" style="flex:1">取消</button><button class="btn btn-dark" id="efSave" style="flex:2">儲存修改</button></div>
       <p class="err" id="efErr"></p></div>`;
   $('.d-body', d).scrollTop = 0;
-  macEdit({ box: $('#efMac', d), capWrap: $('#efCap', d), capIn: $('[data-ef=capacity]', d), catIn: $('[data-ef=category]', d), modelIn: $('[data-ef=model]', d), uid: 'ef' });
+  macEdit({ box: $('#efMac', d), capWrap: $('#efCap', d), capIn: $('[data-ef=capacity]', d), catIn: $('[data-ef=category]', d), modelIn: $('[data-ef=model]', d), uid: 'ef', net: true });
   $('#efInspect', d).onchange = e => { $('#efFeeBox', d).hidden = !e.target.checked; };
   $('#efCancel', d).onclick = () => repairDrawer(o);
   $('#efSave', d).onclick = async e => {

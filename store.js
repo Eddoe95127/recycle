@@ -16,7 +16,7 @@ const IN_CAPS = ['32GB', '64GB', '128GB', '256GB', '512GB', '1TB', '2TB'];
 const IN_NETS = [['Wi-Fi', 'Wi-Fi'], ['LTE', 'LTE（行動網路）']];
 const splitNet = c => { const m = (c || '').match(/[\s\/]*(?:\b(Wi-?Fi|LTE)|行動網路)\s*$/i); return { gb: m ? c.slice(0, m.index) : (c || ''), net: m ? (/^w/i.test(m[1] || '') ? 'Wi-Fi' : 'LTE') : '' }; }; // 舊資料的「256GB/LTE」「256GB WiFi」也認得
 const joinNet = (gb, net) => [gb, net].filter(Boolean).join(' ');
-/** 平板規格：容量、網路版本都用點選，畫進 box；手動入庫、修改收購單、庫存資料卡共用。沒動就不改原本的文字 */
+/** 平板規格：容量、網路版本都用點選，畫進 box；手動入庫、修改收購單、庫存資料卡、維修單共用。沒動就不改原本的文字 */
 function tabBox(box, it, uid, onSet) {
   if (!box || it.category !== '平板') return;
   const v = splitNet(it.capacity), gb = v.gb.trim(), man = (it._m || {}).tabgb || (gb && !IN_CAPS.includes(gb));
