@@ -589,6 +589,15 @@ function progressPct(status) {
 const batteryReq = (row, rules) => row && row.battery !== '' && row.battery != null ? Number(row.battery) : Number(rules.batteryDefault ?? 90);
 /** 電池未達型號標準：iPhone 依系列固定扣一筆（不管健康度多低都一樣）；其他類別照扣款規則的 % */
 const BATTERY_OFF = [[/^iPhone 1[1-3]\b/, 500], [/^iPhone 1[45]\b/, 1000], [/^iPhone (1[6-9]|Air|Duo)/, 1500]];
+/** 個別型號的故障選項（蓋過扣款規則的同名項目，不改規則資料）：iPhone Duo 摺疊螢幕、轉軸都要檢測後報價 */
+const MODEL_ISSUES = [[/^iPhone Duo/, [{ label: '螢幕有破裂', pct: 0, inspect: true }, { label: '內螢幕摺痕異常或壞點', pct: 0, inspect: true }, { label: '轉軸故障', pct: 0, inspect: true }]]];
+const issuesFor = (model, rules) => {
+  const base = rules.issues || [], h = MODEL_ISSUES.find(([re]) => re.test(String(model || '')));
+  return h ? [...h[1], ...base.filter(x => !h[1].some(y => y.label === x.label))] : base;
+};
+/** 外觀扣款依程度給範圍 [最少%, 最多%]（iPhone、iPad、Mac）：線上顯示價格範圍，門市由店員看實機填金額 */
+const APPEAR_OFF = [['小刮傷', [1, 10]], ['凹撞傷', [5, 20]]];
+const appearOff = label => { const h = APPEAR_OFF.find(([k]) => String(label || '').includes(k)); return h ? h[1] : null; };
 const batteryOff = model => { const h = BATTERY_OFF.find(([re]) => re.test(String(model || ''))); return h ? h[1] : null; };
 /** 這個型號適用的盒子／配件項目與各項扣款：[{label, amount}]
  *  價格表「配件項目」空白＝全部項目、每項扣「配件扣款」；「無」＝不扣；可寫「沒有原廠盒子:1500,沒有原廠充電器:2000」個別指定金額 */
@@ -604,13 +613,17 @@ const accItemsFor = (row, rules) => {
 function estimatePrice(price, sel, rules, req = 0, accList = [], model = '') {
   const find = (list, label) => (list || []).find(x => x.label === label);
   const ap = find(rules.appearance, sel.appearance), bt = find(rules.battery, sel.battery);
-  const issues = (sel.issues || []).map(l => find(rules.issues, l)).filter(Boolean);
+  const issues = (sel.issues || []).map(l => find(issuesFor(model, rules), l)).filter(Boolean);
   if (issues.some(i => i.inspect)) return { inspect: true, issues };
   const below = !!bt && !(bt.min != null && bt.min >= req), batOff = below ? batteryOff(model) : null;
   const btPct = !below || batOff != null ? 100 : bt.pct;
-  let v = price * (ap ? ap.pct : 100) / 100 * btPct / 100;
+  const rng = ap ? appearOff(ap.label) : null;
+  let v = price * (rng ? 100 - rng[0] : ap ? ap.pct : 100) / 100 * btPct / 100;
   issues.forEach(i => { v *= (100 - i.pct) / 100; });
+  const lowV = rng ? v * (100 - rng[1]) / (100 - rng[0]) : 0; // 外觀扣最多時
   const accOff = (sel.missing || []).reduce((t, l) => t + ((accList.find(a => a.label === l) || {}).amount || 0), 0);
+  const net = x => Math.max(0, Math.floor(Math.max(0, x - accOff - (batOff || 0)) / 100 + 1e-6) * 100);
+  if (rng) return { low: net(lowV), high: net(v), issues, deducted: issues.length > 0, accOff, range: { label: ap.label, off: rng } };
   v = Math.max(0, v - accOff - (batOff || 0)); // 缺盒子／配件：每項扣該項金額；電池未達標準固定扣款
   const high = Math.max(0, Math.floor(v / 100) * 100);
   const low = Math.max(0, Math.floor(high * (100 - (rules.spread || 0)) / 100 / 100) * 100);

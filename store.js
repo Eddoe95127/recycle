@@ -601,6 +601,7 @@ const itemName = it => [it.model, it.capacity, it.color].filter(Boolean).join(' 
 const newItem = () => ({ category: '手機', cond: IN_USED, model: '', capacity: '', color: '', serial: '', base: '', price: '', notes: '', photos: [],
   grade: '', battery: '', checks: CHECK_ITEMS.map(c => ({ k: c.k, label: c.label, r: 'ok', note: '' })), deductions: [] });
 /** 收購金額 = 基本收購價 − 扣減 */
+const hintText = h => `${h[0] ? money(h[0]) : 0}～${money(h[1])}`; // 外觀扣款的參考範圍
 const itemPrice = it => Math.max(0, numv(it.base) - (it.deductions || []).reduce((s, d) => s + numv(d.amount), 0));
 
 /* ---------- 檢測說明的預選句子：按一下帶入、再按一下移除，也可以自己改字（客人會看到這些文字） ---------- */
@@ -661,7 +662,7 @@ function evalBlock(it, i) {
             ${DEDUCT_SUGGEST.map(s => `<option ${!manual && d.reason === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
             <option value="${IN_OTHER}" ${manual ? 'selected' : ''}>其他（手動輸入）</option></select>
           <input class="input" data-dr="${j}" value="${esc(manual ? d.reason : '')}" placeholder="輸入扣減原因" ${manual ? '' : 'hidden'}></div>
-        <input class="input num" data-da="${j}" inputmode="numeric" value="${esc(d.amount)}" placeholder="金額"><button type="button" class="ph-del static" data-deld="${j}" aria-label="刪除">✕</button></div>`; }).join('')}
+        <input class="input num" data-da="${j}" inputmode="numeric" value="${esc(d.amount)}" placeholder="${d._hint ? hintText(d._hint) : '金額'}"><button type="button" class="ph-del static" data-deld="${j}" aria-label="刪除">✕</button></div>`; }).join('')}
       <button type="button" class="link" data-addd>＋ 新增扣減項目</button>
       <div class="price-row sub"><span>收購金額</span><b class="num" data-sub>NT$ ${money(itemPrice(it))}</b></div>
     </div></div>`;
@@ -995,7 +996,7 @@ async function submitIntake(err) {
   drBusy = true;
   const btn = $('#inNext'); btn.disabled = true; btn.textContent = '上傳中，請勿關閉…';
   try {
-    const items = dr.items.map(({ _m, _est, _estSel, _open, ...it }) => ({ ...it, deductions: (it.deductions || []).map(({ _other, _auto, ...d }) => d) }));
+    const items = dr.items.map(({ _m, _est, _estSel, _open, ...it }) => ({ ...it, deductions: (it.deductions || []).map(({ _other, _auto, _hint, ...d }) => d) }));
     for (const it of items) it.photos = await stagedList(it.photos); // 已在背景上傳的照片只送代號
     const ids = dr.trade ? [] : [dr.idPhotos[0], dr.idPhotos[1]].filter(Boolean);
     dr.sellerSign = await trimSign(dr.sellerSign); if (dr.staffSign) dr.staffSign = await trimSign(dr.staffSign);
@@ -1063,7 +1064,7 @@ function sigPad(canvas, existing, onChange) {
 let inEst = null;
 const EST_CAT_MAP = { iPhone: '手機', iPad: '平板', Mac: '筆電' };
 const EST_ISSUE_CHECK = [[/螢幕|顯示|觸控/, 'display'], [/相機|鏡頭/, 'camera'], [/按鍵|按鈕/, 'buttons'], [/水/, 'water'], [/Face ?ID|Touch ?ID/i, 'faceid'],
-  [/喇叭|麥克風|聲音/, 'audio'], [/充電|連接埠/, 'charge'], [/訊號|網路/, 'signal'], [/維修|非原廠/, 'repair'], [/帳號|尋找|鎖/, 'lock'], [/背蓋/, 'back'], [/邊框|機身/, 'body']];
+  [/喇叭|麥克風|聲音/, 'audio'], [/充電|連接埠/, 'charge'], [/訊號|網路/, 'signal'], [/維修|非原廠/, 'repair'], [/帳號|尋找|鎖/, 'lock'], [/背蓋/, 'back'], [/邊框|機身|轉軸/, 'body']];
 async function estPick(it) {
   const w = document.createElement('div');
   w.className = 'ask-wrap';
@@ -1097,6 +1098,7 @@ async function estPick(it) {
     sel.missing = sel.missing.filter(l => accList.some(a => a.label === l));
     if (detail && !sel.appearance && rules.appearance[0]) sel.appearance = rules.appearance[0].label;
     if (detail && !sel.battery && rules.battery[0]) sel.battery = rules.battery[0].label;
+    sel.issues = sel.issues.filter(l => issuesFor(sel.model, rules).some(x => x.label === l)); // 換型號時去掉不適用的項目
     const plan = row ? estPlan(row, sel, rules, req, accList, isNew, detail) : null;
     const chips = (key, list, multi, okLabel) => `<div class="chips">${(okLabel ? [okLabel, ...list] : list).map(l => `<label class="chip"><input type="${multi ? 'checkbox' : 'radio'}" name="ie_${key}" value="${esc(l)}" ${multi ? ((l === okLabel ? !sel[key].length : sel[key].includes(l)) ? 'checked' : '') : (sel[key] === l ? 'checked' : '')}><span>${esc(l)}</span></label>`).join('')}</div>`;
     box.innerHTML = `<h3 style="margin:0 0 12px">用估價表填寫</h3>
@@ -1107,11 +1109,11 @@ async function estPick(it) {
       ${row && detail ? `<div class="field"><span>外觀</span>${chips('appearance', rules.appearance.map(x => x.label))}</div>
         <div class="field"><span>電池健康度 <small class="muted" style="font-weight:400">${req ? `標準 ${req}% 以上` : '此型號不看電池'}</small></span>${chips('battery', rules.battery.map(x => x.label))}</div>
         ${accList.length ? `<div class="field"><span>盒子與配件</span>${chips('missing', accList.map(a => a.label), true, '盒子配件都有')}</div>` : ''}
-        <div class="field"><span>功能狀況（可複選）</span>${chips('issues', rules.issues.map(x => x.label), true, '功能都正常')}</div>` : ''}
+        <div class="field"><span>功能狀況（可複選）</span>${chips('issues', issuesFor(sel.model, rules).map(x => x.label), true, '功能都正常')}</div>` : ''}
       <div class="est-foot">${plan ? `<table class="rep-price">
           <tr><td>基本收購價${isNew ? '（全新）' : ''}</td><td>NT$ ${money(plan.base)}</td></tr>
-          ${plan.deductions.map(d => `<tr class="minus"><td>${esc(d.reason)}</td><td>${d.amount === '' ? '需實際檢測' : '− NT$ ' + money(d.amount)}</td></tr>`).join('')}
-          <tr class="sub"><td>收購金額</td><td>NT$ ${money(Math.max(0, plan.base - plan.deductions.reduce((s, d) => s + numv(d.amount), 0)))}</td></tr></table>
+          ${plan.deductions.map(d => `<tr class="minus"><td>${esc(d.reason)}</td><td>${d.hint ? `店員填（參考 ${hintText(d.hint)}）` : d.amount === '' ? '需實際檢測' : '− NT$ ' + money(d.amount)}</td></tr>`).join('')}
+          <tr class="sub"><td>收購金額${plan.deductions.some(d => d.hint) ? '（還沒扣外觀）' : ''}</td><td>NT$ ${money(Math.max(0, plan.base - plan.deductions.reduce((s, d) => s + numv(d.amount), 0)))}</td></tr></table>
         ${plan.inspect ? '<p class="small" style="color:#8a5300;margin:8px 0 0">⚠ 有需檢測的故障，扣款金額請依實際狀況填寫</p>' : ''}` : `<p class="small muted">${sel.model ? '請選擇規格' : '選擇型號後顯示價格'}</p>`}
       <div class="ask-btns" style="margin-top:12px"><button class="btn btn-ghost" data-x>取消</button><button class="btn btn-dark" data-ok ${plan ? '' : 'disabled'}>帶入此商品</button></div></div>`;
     box.scrollTop = keepY; // 點選項後保持原本捲動位置（不要跳回最上面）
@@ -1140,17 +1142,21 @@ function estPlan(row, sel, rules, req, accList, isNew, detail) {
   const deductions = [];
   let v = base;
   const ap = find(rules.appearance, sel.appearance);
-  if (ap && ap.pct < 100) { const nv = v * ap.pct / 100; deductions.push({ reason: '外觀：' + ap.label, amount: r100(v - nv) }); v = nv; }
+  let look = null;
+  const rng = ap ? appearOff(ap.label) : null;
+  if (rng) deductions.push(look = { reason: '外觀：' + ap.label, amount: '' }); // 店員看實機填
+  else if (ap && ap.pct < 100) { const nv = v * ap.pct / 100; deductions.push({ reason: '外觀：' + ap.label, amount: r100(v - nv) }); v = nv; }
   const bt = find(rules.battery, sel.battery);
   const below = !!bt && !(bt.min != null && bt.min >= req), batOff = below ? batteryOff(row.model) : null;
   const btPct = !below || batOff != null ? 100 : bt.pct;
   if (bt && btPct < 100) { const nv = v * btPct / 100; deductions.push({ reason: '電池健康度 ' + bt.label, amount: r100(v - nv) }); v = nv; }
   if (batOff) deductions.push({ reason: BAT_LOW, amount: batOff }); // iPhone 固定扣一筆
   let inspect = false;
-  sel.issues.map(l => find(rules.issues, l)).filter(Boolean).forEach(i => {
+  sel.issues.map(l => find(issuesFor(row.model, rules), l)).filter(Boolean).forEach(i => {
     if (i.inspect) { inspect = true; deductions.push({ reason: '故障：' + i.label, amount: '' }); return; }
     const nv = v * (100 - i.pct) / 100; deductions.push({ reason: '故障：' + i.label, amount: r100(v - nv) }); v = nv;
   });
+  if (look) look.hint = rng.map(p => r100(v * p / 100)); // [最少, 最多]，和線上估價的範圍一致
   sel.missing.forEach(l => { const a = accList.find(x => x.label === l); if (a && a.amount) deductions.push({ reason: l, amount: a.amount }); });
   return { base, deductions: deductions.filter(d => d.amount === '' || d.amount > 0), inspect };
 }
@@ -1163,7 +1169,7 @@ function estApply(it, sel, row, plan, isNew, rules) {
   if (oldMac) it.capacity = joinMac({ ...oldMac, cpu: it.capacity });
   it._m.capgb = !!it.capacity && !IN_CAPS.includes(splitNet(it.capacity).gb);
   it.base = String(plan.base);
-  it.deductions = plan.deductions.map(d => ({ reason: d.reason, amount: d.amount === '' ? '' : String(d.amount) }));
+  it.deductions = plan.deductions.map(d => ({ reason: d.reason, amount: d.amount === '' ? '' : String(d.amount), ...(d.hint ? { _hint: d.hint } : {}) }));
   it.price = String(itemPrice(it));
   const apIdx = rules.appearance.findIndex(x => x.label === sel.appearance);
   it.cond = isNew ? IN_NEW : IN_USED;

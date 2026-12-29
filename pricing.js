@@ -218,10 +218,10 @@ function pzRulesTab() {
     `<button type="button" class="link" data-radd="${key}" style="font-size:13px">＋ 新增選項</button>`;
   $('#pzBody').innerHTML = `<p class="small muted pz-hint">客戶看到的預估價＝最高收購價 × 外觀% × 電池% ×（1 − 故障扣%）− 缺少配件；再往下顯示 ${esc(R.spread)}% 的區間。<button class="link" id="ruleHist">🕘 規則修改紀錄</button></p>
     <div class="pz-grid">
-      <div class="card"><h3>外觀</h3>${ruleRows('appearance')}</div>
+      <div class="card"><h3>外觀</h3><p class="small muted" style="margin:-4px 0 10px">${APPEAR_OFF.map(([k, r]) => `「${k}」扣 ${r[0]}～${r[1]}%`).join('、')}：線上顯示價格範圍，門市由店員填金額（不看這裡的 %）</p>${ruleRows('appearance')}</div>
       <div class="card"><h3>電池健康度</h3><p class="small muted" style="margin:-4px 0 10px">客戶選的級距「下限」達到該型號的「電池要求%」就不扣；未達才乘「未達標準 %」。</p>${ruleRows('battery')}</div>
       <div class="card"><h3>盒子與配件</h3><p class="small muted" style="margin:-4px 0 10px">每缺一項扣該型號的「配件扣款」（在收購價格的「進階」設定）。</p>${ruleRows('accessories')}</div>
-      <div class="card"><h3>故障</h3><p class="small muted" style="margin:-4px 0 10px">勾「需檢測」＝不顯示價格，改顯示「需實際檢測後報價」</p>${ruleRows('issues', true)}</div>
+      <div class="card"><h3>故障</h3><p class="small muted" style="margin:-4px 0 10px">勾「需檢測」＝不顯示價格，改顯示「需實際檢測後報價」<br>例外：iPhone Duo 的螢幕破裂、內螢幕、轉軸一律檢測後報價</p>${ruleRows('issues', true)}</div>
       <div class="card"><h3>其他</h3>
         <div class="grid2"><label class="field"><span>價格區間（%）</span><input class="input num" id="prSpread" inputmode="numeric" value="${esc(R.spread)}" style="max-width:100px"></label>
         <label class="field"><span>預設電池要求（%）</span><input class="input num" id="prBatDef" inputmode="numeric" value="${esc(R.batteryDefault ?? 90)}" style="max-width:100px"></label></div>

@@ -130,7 +130,7 @@
 </footer>
 
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261225b"></script>
+<script src="shared.js?v=20261229i"></script>
 <script>
 const app = $('#app');
 
@@ -274,6 +274,7 @@ function drawEstimate(box = app, book = false) {
   const accList = row && detail ? accItemsFor(row, rules) : [];
   const accLabels = accList.map(a => a.label);
   estSel.missing = estSel.missing.filter(l => accLabels.includes(l)); // 換型號時去掉不適用的項目
+  estSel.issues = estSel.issues.filter(l => issuesFor(estSel.model, rules).some(x => x.label === l));
   const res = !row ? null : !detail ? { fixed: isNew ? row.newPrice : row.price } : (estSel.appearance && estSel.battery ? estimatePrice(row.price, estSel, rules, req, accList, estSel.model) : null);
   const accHint = !accList.length ? '' : new Set(accList.map(a => a.amount)).size === 1 ? `📦 每少一項扣 NT$ ${money(accList[0].amount)}` : '📦 ' + accList.map(a => `${a.label.replace('沒有原廠', '缺')}扣 NT$ ${money(a.amount)}`).join('、');
   // okLabel：複選題的「都沒問題」選項，沒勾任何問題時預設勾它
@@ -290,7 +291,7 @@ function drawEstimate(box = app, book = false) {
         ${accList.length ? `<div class="field"><span>盒子與配件</span>
           <p class="small muted" style="margin:0 0 8px">${accHint}</p>
           ${chips('missing', accLabels, true, EST_ACC_OK)}</div>` : ''}
-        <div class="field"><span>功能狀況（有問題的請勾選，可複選）</span>${chips('issues', rules.issues.map(x => x.label), true, EST_FUNC_OK)}</div>` : ''}`;
+        <div class="field"><span>功能狀況（有問題的請勾選，可複選）</span>${chips('issues', issuesFor(estSel.model, rules).map(x => x.label), true, EST_FUNC_OK)}</div>` : ''}`;
   const result = res ? `<div class="card est-result rise">
       ${res.fixed != null ? `<div class="est-label">${esc(estSel.model)} ${esc(estSel.capacity)}　${isNew ? '全新收購價' : '收購價'}</div>
           <div class="est-price">NT$ ${money(res.fixed)}</div>
@@ -300,6 +301,7 @@ function drawEstimate(box = app, book = false) {
         : `<div class="est-label">${esc(estSel.model)} ${esc(estSel.capacity)}　預估收購價</div>
           <div class="est-price">NT$ ${money(res.high)} <span>–</span> ${money(res.low)}</div>
           ${res.accOff ? `<p class="small muted" style="margin:6px 0 0">已扣缺少盒子／配件 NT$ ${money(res.accOff)}</p>` : ''}
+          ${res.range ? `<p class="est-warn">⚠ 「${esc(res.range.label)}」依程度扣 ${res.range.off[0]}～${res.range.off[1]}%，實際金額由門市檢測後決定。</p>` : ''}
           ${res.deducted ? `<p class="est-warn">⚠ 已依「${esc(res.issues.map(i => i.label).join('、'))}」預估扣款，故障程度不同價格會有差異，請以實際檢測為準。</p>` : ''}`}
       <p class="small muted" style="margin:10px 0 16px">${esc(rules.note)}</p>
       ${book && !(draft && draft.items.length) ? '<p class="small" style="margin:0;color:var(--accent);font-weight:600">✓ 按下方「下一步」就會帶入這項商品</p>' // 第一項商品：直接帶入，不用再按「加入這項商品」
