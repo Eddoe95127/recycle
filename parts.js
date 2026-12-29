@@ -91,14 +91,14 @@ function partsStockPage() {
       <a class="stat ${low.length ? 'hot' : ''}" style="--c:#FF3B30;text-decoration:none" href="#parts/low"><div class="n">${low.length}</div><div class="l">低於安全存量 ›</div></a>
       <a class="stat ${transitDocs.length ? 'hot' : ''}" style="--c:#FF9500;text-decoration:none" ${SHOP && !P('edit_parts') ? '' : 'href="#parts/docs"'} data-transit><div class="n">${transitDocs.length}</div><div class="l">調撥在途待驗收${SHOP && !P('edit_parts') ? '' : ' ›'}</div></a>
     </div>
-    ${pToolbar(`<div class="tabs"><button data-pw="" class="${!pWh ? 'on' : ''}">全部倉庫</button>${whs.map(w => `<button data-pw="${esc(w)}" class="${pWh === w ? 'on' : ''}">${esc(w)}</button>`).join('')}</div>
+    ${pToolbar(`<div class="tabs"><button data-pw="" class="${!pWh ? 'on' : ''}">全部倉庫</button>${whs.map(w => `<button data-pw="${esc(w)}" class="${whCls(w)} ${pWh === w ? 'on' : ''}">${esc(w)}</button>`).join('')}</div>
       <button class="btn btn-ghost btn-sm" id="pcsv" style="margin-left:auto">⬇ 匯出 CSV</button>`)}
     <div id="ptbl"></div>`;
   const draw = () => {
     const list = pFilterParts(), cols = pWh ? [pWh] : whs;
     if (!pData.parts.length) { $('#ptbl').innerHTML = `<div class="card empty">還沒有零件。${P('edit_parts') && !SHOP ? '<a href="#parts/items">到「零件主檔」新增 ›</a>' : ''}</div>`; return; }
     if (!list.length) { $('#ptbl').innerHTML = '<div class="card empty">沒有符合的零件</div>'; return; }
-    $('#ptbl').innerHTML = `<table class="table"><thead><tr><th>零件</th><th class="hide-m">類別</th>${cols.map(w => `<th class="num">${esc(w)}</th>`).join('')}<th class="num">在途</th>${pWh ? '' : '<th class="num">合計</th>'}${pCost() ? '<th class="num">成本金額</th>' : ''}</tr></thead><tbody>
+    $('#ptbl').innerHTML = `<table class="table"><thead><tr><th>零件</th><th class="hide-m">類別</th>${cols.map(w => `<th class="num">${whTag(w)}</th>`).join('')}<th class="num">在途</th>${pWh ? '' : '<th class="num">合計</th>'}${pCost() ? '<th class="num">成本金額</th>' : ''}</tr></thead><tbody>
       ${list.map(p => { const tot = pWh ? pQty(p.id, pWh) : pTotal(p.id), tr = pWh ? pTr(p.id, pWh) : pTrTotal(p.id);
         const lowAt = w => { const s = Number((p.safety || {})[w]) || 0; return s && pQty(p.id, w) + pTr(p.id, w) < s; };
         return `<tr data-pid="${esc(p.id)}"><td><span class="num pt-id">${esc(p.id)}</span>${p.disabled ? ' ' + pBadge('停用') : ''}<div class="pt-name">${esc(p.name)}</div></td><td class="hide-m">${esc(p.category || '—')}</td>
@@ -130,7 +130,7 @@ function partsLowPage() {
     ${rows.length ? names.map(n => `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${esc(n)}<span class="small muted">・${groups[n].length} 項</span></h3>
         ${P('edit_parts') ? `<button class="btn btn-dark btn-sm" data-plbuy="${esc(n)}">＋ 依此建立進貨單</button>` : ''}</div>
       <table class="table" style="box-shadow:none;margin-top:8px"><thead><tr><th>零件</th><th>倉庫</th><th class="num">現有</th><th class="num">在途</th><th class="num">安全存量</th><th class="num">建議叫貨</th></tr></thead><tbody>
-      ${groups[n].map(r => `<tr data-pid="${esc(r.p.id)}"><td><span class="num pt-id">${esc(r.p.id)}</span><div class="pt-name">${esc(r.p.name)}</div></td><td data-l="倉庫">${esc(r.wh)}</td><td class="num" data-l="現有">${r.have}</td><td class="num" data-l="在途">${r.tr || '—'}</td><td class="num" data-l="安全存量">${r.safe}</td><td class="num" data-l="建議叫貨" style="color:#e5484d;font-weight:700">${r.short} ${esc(r.p.unit)}</td></tr>`).join('')}</tbody></table></div>`).join('')
+      ${groups[n].map(r => `<tr data-pid="${esc(r.p.id)}"><td><span class="num pt-id">${esc(r.p.id)}</span><div class="pt-name">${esc(r.p.name)}</div></td><td data-l="倉庫">${whTag(r.wh)}</td><td class="num" data-l="現有">${r.have}</td><td class="num" data-l="在途">${r.tr || '—'}</td><td class="num" data-l="安全存量">${r.safe}</td><td class="num" data-l="建議叫貨" style="color:#e5484d;font-weight:700">${r.short} ${esc(r.p.unit)}</td></tr>`).join('')}</tbody></table></div>`).join('')
       : '<div class="card empty">👍 目前沒有低於安全存量的零件<div class="small muted" style="margin-top:6px">在「零件主檔」設定各倉的安全存量後，這裡會自動列出要叫貨的品項。</div></div>'}`;
   $$('tbody tr[data-pid]').forEach(tr => tr.onclick = () => partDrawer(tr.dataset.pid));
   if ($('#plcsv')) $('#plcsv').onclick = () => csvDownload(`叫貨單_${localDay()}.csv`, ['主供應商', '產品編號', '品名', '單位', '倉庫', '現有', '在途', '安全存量', '建議叫貨'],
@@ -154,8 +154,8 @@ async function partDrawer(pid) {
         <dt>條碼</dt><dd class="num">${esc(p.barcode || '—')}</dd>${p.note ? `<dt>備註</dt><dd>${esc(p.note)}</dd>` : ''}</dl>
         <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" data-plabel>🏷 印條碼</button>${P('edit_parts') ? `<button class="btn btn-ghost btn-sm" data-pedit>✏️ 編輯</button><button class="btn btn-ghost btn-sm" data-pcopy>⧉ 複製成新零件</button>` : ''}</div></div>
       <div class="card"><h3>各倉庫存</h3><table class="table" style="box-shadow:none;margin:0"><thead><tr><th>倉庫</th><th class="num">現有</th><th class="num">在途</th><th class="num">安全存量</th></tr></thead><tbody>
-        ${pWhs().map(w => `<tr><td>${esc(w)}</td><td class="num"><b>${pQty(p.id, w)}</b></td><td class="num">${pTr(p.id, w) || '—'}</td><td class="num">${(p.safety || {})[w] || '—'}</td></tr>`).join('')}</tbody></table></div>
-      <div class="card"><h3>異動明細</h3>${mv == null ? '<div class="spinner"></div>' : mv.length ? `<ul class="edit-log">${mv.slice(0, 80).map(m => `<li><div class="small"><b class="num" style="color:${m.qty < 0 ? '#e5484d' : '#1a7f37'}">${pSigned(m.qty)}</b>・${esc(m.wh)}・${esc(m.kind)}・<span class="num">${esc(m.ref)}</span></div><div class="small muted">${esc(m.at)}・${esc(m.by)}${m.note ? '・' + esc(m.note) : ''}</div></li>`).join('')}</ul>` : '<p class="small muted">還沒有異動</p>'}</div>
+        ${pWhs().map(w => `<tr><td>${whTag(w)}</td><td class="num"><b>${pQty(p.id, w)}</b></td><td class="num">${pTr(p.id, w) || '—'}</td><td class="num">${(p.safety || {})[w] || '—'}</td></tr>`).join('')}</tbody></table></div>
+      <div class="card"><h3>異動明細</h3>${mv == null ? '<div class="spinner"></div>' : mv.length ? `<ul class="edit-log">${mv.slice(0, 80).map(m => `<li><div class="small"><b class="num" style="color:${m.qty < 0 ? '#e5484d' : '#1a7f37'}">${pSigned(m.qty)}</b>・${whTag(m.wh)}・${esc(m.kind)}・<span class="num">${esc(m.ref)}</span></div><div class="small muted">${esc(m.at)}・${esc(m.by)}${m.note ? '・' + esc(m.note) : ''}</div></li>`).join('')}</ul>` : '<p class="small muted">還沒有異動</p>'}</div>
     </div>`;
   const bind = () => {
     d.classList.add('show'); $('#scrim').classList.add('show');
@@ -324,6 +324,7 @@ const pSoName = o => o.kind === '預購' ? '預購單' : '訂購單', pTypeBadge
 let pSoTab = '', pSoQuery = '';
 const pDocMoney = o => pIsSell(o.type) || (o.type === '進貨' && pCost());
 const pShip = o => o.ship || (o.address ? '宅配寄送' : '門市取貨');
+const pDocWhHTML = o => o.type === '調撥' ? `${whTag(o.from)} → ${whTag(o.wh)}` : whTag(o.wh);
 function pDocWhText(o) { return o.type === '調撥' ? `${o.from} → ${o.wh}` : o.wh; }
 /** ord：主選單「訂購單」，只看客戶訂購單；否則是零件的進貨／出貨／調撥／調整／盤點 */
 function partsDocsPage(ord) {
@@ -341,7 +342,7 @@ function partsDocsPage(ord) {
     if (!list.length) { $('#pdtbl').innerHTML = `<div class="card empty">${all.length ? '沒有符合的單據' : ord ? '還沒有訂購單' : '還沒有單據'}</div>`; return; }
     $('#pdtbl').innerHTML = `<table class="table"><thead><tr><th>單號</th><th>類別</th><th>${ord ? '客戶' : '倉庫'}</th><th>${ord ? '商品' : '品項'}</th><th class="num">合計</th><th>狀態</th></tr></thead><tbody>
       ${list.map(o => `<tr data-pdoc="${esc(o.id)}"><td><b class="num">${esc(o.id)}</b><div class="sub">${esc(o.date)}・${esc(o.by)}</div>${pOrderOpen(o) && o.due ? `<div class="sub"${o.status === '訂購中' && o.due < localDay() ? ' style="color:#e5484d"' : ''}>預計到貨 ${esc(o.due)}</div>` : ''}</td><td>${pTypeBadge(o)}</td>
-        <td>${ord ? `${esc(o.customer)}<div class="sub num">${esc(o.phone)}</div>` : esc(pDocWhText(o))}${ord ? '' : o.supplier || o.customer ? `<div class="sub">${esc(o.customer ? '客戶：' + o.customer : o.supplier)}</div>` : ''}</td>
+        <td>${ord ? `${esc(o.customer)}<div class="sub num">${esc(o.phone)}</div>` : pDocWhHTML(o)}${ord ? '' : o.supplier || o.customer ? `<div class="sub">${esc(o.customer ? '客戶：' + o.customer : o.supplier)}</div>` : ''}</td>
         <td>${esc((o.items[0] || {}).name || '')}${o.items.length > 1 ? ` <span class="sub">等 ${o.items.length} 項</span>` : ''}${o.photoCount ? ` <span class="sub" title="單據照片">📷 ${o.photoCount}</span>` : ''}</td>
         <td class="num">${pDocMoney(o) ? '$' + money(o.total) : '<span class="sub">—</span>'}${ord && o.deposit ? `<div class="sub">訂金 $${money(o.deposit)}</div>` : ''}</td><td>${pBadge(o.status, PDOC_STATUS_COLOR[o.status])} ${pPayBadge(o)}</td></tr>`).join('')}</tbody></table>
       ${pData.docs.length >= 400 ? '<p class="small muted" style="margin:8px 4px">只顯示最近 400 張單據</p>' : ''}`;
@@ -361,7 +362,7 @@ function pDocDrawer(id) {
     <div class="d-body">
       <div class="card" style="display:flex;gap:8px;flex-wrap:wrap">${o.type === '訂購' ? `<button class="btn btn-dark btn-sm" data-soprint="customer">🖨 列印${pSoName(o)}（客戶聯）</button><button class="btn btn-ghost btn-sm" data-soprint="shop">門市存聯</button>` : `<button class="btn btn-dark btn-sm" id="pdprint">🖨 列印${esc(o.type)}單</button>${o.type === '進貨' && o.status !== '已作廢' ? '<button class="btn btn-ghost btn-sm" id="pdlabel">🏷 列印條碼標籤</button>' : ''}`}</div>
       ${pPickCard(o)}
-      <div class="card"><dl class="kv"><dt>單據日期</dt><dd>${esc(o.date)}</dd><dt>${o.type === '調撥' ? '撥出 → 撥入' : '倉庫'}</dt><dd>${esc(pDocWhText(o))}</dd>
+      <div class="card"><dl class="kv"><dt>單據日期</dt><dd>${esc(o.date)}</dd><dt>${o.type === '調撥' ? '撥出 → 撥入' : '倉庫'}</dt><dd>${pDocWhHTML(o)}</dd>
         ${o.supplier ? `<dt>廠商</dt><dd>${esc(o.supplier)}</dd>` : ''}${o.customer ? `<dt>客戶</dt><dd>${esc(o.customer)}${o.phone ? `<div class="small num">${esc(o.phone)}</div>` : ''}${o.address ? `<div class="small">${esc(o.address)}</div>` : ''}</dd>` : ''}<dt>建立</dt><dd>${esc(o.createdAt)}・${esc(o.by)}</dd>
         ${o.type === '訂購' ? `<dt>取貨方式</dt><dd>${esc(pShip(o))}</dd>${o.email ? `<dt>Email</dt><dd>${esc(o.email)}<div class="small muted">到貨自動寄信：${o.notify ? '開' : '關'}</div></dd>` : ''}${o.mailLog ? `<dt>寄信紀錄</dt><dd>${o.mailLog.split('\n').slice(0, 3).map(l => `<div class="small"${/失敗/.test(l) ? ' style="color:#e5484d"' : ''}>${esc(l)}</div>`).join('')}</dd>` : ''}<dt>預計到貨</dt><dd>${esc(o.due || '未定')}</dd>` : ''}${o.ref ? `<dt>${o.type === '訂購' ? '出貨單' : '訂購單'}</dt><dd><a href="javascript:void 0" class="num" data-pdref="${esc(o.ref)}">${esc(o.ref)} ›</a></dd>` : ''}
         ${o.recvAt ? `<dt>驗收</dt><dd>${esc(o.recvAt)}・${esc(o.recvBy)}</dd>` : ''}${o.note ? `<dt>備註</dt><dd>${esc(o.note)}</dd>` : ''}
@@ -1169,7 +1170,7 @@ async function partsMovesPage(refresh) {
   const draw = () => {
     if (!pMoves.length) { $('#pmtbl').innerHTML = '<div class="card empty">沒有符合的異動</div>'; return; }
     $('#pmtbl').innerHTML = `<table class="table"><thead><tr><th>時間</th><th>零件</th><th>倉庫</th><th>類別</th><th class="num">數量</th>${pCost() ? '<th class="num">單位成本</th>' : ''}<th class="hide-m">單號／備註</th><th class="hide-m">人員</th></tr></thead><tbody>
-      ${pMoves.map(m => `<tr data-ref="${esc(m.ref)}"><td class="num small">${esc(m.at)}</td><td><b class="num">${esc(m.pid)}</b><div class="sub">${esc(m.name)}</div></td><td>${esc(m.wh)}</td><td>${esc(m.kind)}</td>
+      ${pMoves.map(m => `<tr data-ref="${esc(m.ref)}"><td class="num small">${esc(m.at)}</td><td><b class="num">${esc(m.pid)}</b><div class="sub">${esc(m.name)}</div></td><td>${whTag(m.wh)}</td><td>${esc(m.kind)}</td>
         <td class="num" style="font-weight:700;color:${m.qty < 0 ? '#e5484d' : '#1a7f37'}">${pSigned(m.qty)}</td>${pCost() ? `<td class="num">$${money(m.cost)}</td>` : ''}
         <td class="hide-m"><span class="num">${esc(m.ref)}</span>${m.note ? `<div class="sub">${esc(m.note)}</div>` : ''}</td><td class="hide-m">${esc(m.by)}</td></tr>`).join('')}</tbody></table>
       ${pMoves.length >= 3000 ? '<p class="small muted" style="margin:8px 4px">只顯示最近 3000 筆，請縮小條件</p>' : ''}`;

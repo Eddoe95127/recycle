@@ -105,6 +105,8 @@ const IPHONE_APPEARANCE = ['完全無刮傷', '外觀小刮傷', '外觀有凹�
 const IPHONE_ISSUES = ['功能都完全正常', '無法開機運作', '螢幕有破裂', '機身進過水', '按鍵功能不正常', '相機功能不正常', '其他問題'];
 const IPAD_CONNECTIVITY = ['Wi-Fi', 'Wi-Fi + 行動網路'];
 const WAREHOUSES = ['總倉', '永和門市']; // 庫存倉庫
+const whCls = w => w === '總倉' ? 'wh-a' : w === '永和門市' ? 'wh-b' : ''; // 倉庫顏色：總倉藍、永和門市綠
+const whTag = w => w ? `<span class="pill ${whCls(w) || 'off'}">${esc(w)}</span>` : '';
 /** 搜尋不分大小寫、忽略空格：「iPhone15」也找得到「iPhone 15」 */
 const qNorm = v => String(v == null ? '' : v).toLowerCase().replace(/\s+/g, '');
 const qHit = (hay, q) => qNorm(hay).includes(qNorm(q));

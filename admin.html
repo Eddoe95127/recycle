@@ -167,6 +167,9 @@
   .perm-list .danger { background: #fff1f0; }
   .u-off td { opacity: .45; }
   .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #e8f8ee; color: #1a7f3c; white-space: nowrap; }
+  .pill.wh-a { background: #e3efff; color: #0a5dc2; } .pill.wh-b { background: #e8f8ee; color: #1a7f3c; } /* 倉庫顏色：總倉藍、永和門市綠 */
+  .tabs button.wh-a { color: #0a5dc2; } .tabs button.wh-b { color: #1a7f3c; } .tabs button.wh-a.on, .chip.wh-a input:checked + span { background: #0a66d6; border-color: #0a66d6; color: #fff; } .tabs button.wh-b.on, .chip.wh-b input:checked + span { background: #1a7f3c; border-color: #1a7f3c; color: #fff; }
+  @media (max-width: 760px) { .table td[data-l="總倉"]::before { color: #0a5dc2; font-weight: 700; } .table td[data-l="永和門市"]::before { color: #1a7f3c; font-weight: 700; } }
   .pill.off { background: #f2f2f4; color: #8e8e93; }
   .pill.warn { background: #fff4e5; color: #8a5300; }
   .mini-perms { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -640,15 +643,15 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261229b"></script>
-<script src="store.js?v=20261229c"></script>
+<script src="shared.js?v=20261229d"></script>
+<script src="store.js?v=20261229d"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261225a"></script>
 <script src="hr-calc.js?v=20261204e"></script>
 <script src="hr.js?v=20261229a"></script>
 <script src="repair.js?v=20261229c"></script>
 <script src="weborder.js?v=20261225a"></script>
-<script src="parts.js?v=20261228a"></script>
+<script src="parts.js?v=20261229d"></script>
 <script src="pos.js?v=20261228c"></script>
 <script>
 const app = $('#app');
@@ -1401,6 +1404,8 @@ function openDrawer(id) {
 
 /** 宅配訂單：修改客戶資料（在抽屜裡編輯） */
 /** 手動新增宅配單：客人打電話、LINE 私訊或到店口頭預約時，由員工代填 */
+/** iPad：點選的容量、網路版本接在型號後面（例：iPad Air 5 256GB LTE）；只點規格沒填型號不算 */
+const moText = r => { const t = $('[data-mt]', r).value.trim(), c = $('[data-mc]', r).value === 'iPad' && r._tab ? r._tab.capacity : ''; return t && c && !t.includes(c) ? t + ' ' + c : t; };
 function manualOrderForm() {
   closeDrawer();
   const d = $('#drawer');
@@ -1438,17 +1443,18 @@ function manualOrderForm() {
   box.onclick = e => { const x = e.target.closest('[data-mdel]'); if (x && $$('.mo-item', box).length > 1) x.closest('.mo-item').remove(); };
   box.onchange = e => { // Mac：型號從清單選，規格用點選
     if (!e.target.matches('[data-mc], [data-mt]')) return;
-    const r = e.target.closest('.mo-item'), t = $('[data-mt]', r), mb = $('[data-macbox]', r), on = $('[data-mc]', r).value === 'Mac';
+    const r = e.target.closest('.mo-item'), t = $('[data-mt]', r), mb = $('[data-macbox]', r), on = $('[data-mc]', r).value === 'Mac', pad = $('[data-mc]', r).value === 'iPad';
     const m = r._mac = r._mac || { category: '筆電', model: '', capacity: '', _m: {}, uid: 'mo' + Math.random().toString(36).slice(2) };
-    mb.hidden = !on; t.placeholder = on ? '選擇或輸入型號，例：MacBook Pro 14吋' : '型號／容量／狀況，例：iPhone 15 Pro 256GB 電池 88%';
+    mb.hidden = !on && !pad; t.placeholder = on ? '選擇或輸入型號，例：MacBook Pro 14吋' : pad ? '型號／狀況，例：iPad Air 5 電池 88%' : '型號／容量／狀況，例：iPhone 15 Pro 256GB 電池 88%';
     if (on) t.setAttribute('list', 'moMacs'); else t.removeAttribute('list');
+    if (pad && e.target.matches('[data-mc]')) { r._tab = r._tab || { category: '平板', capacity: '', _m: {} }; tabBox(mb, r._tab, m.uid); } // iPad：容量與 Wi-Fi／LTE
     if (!on) return;
     m.model = t.value.trim(); macModel(m); macBox(mb, m, m.uid);
   };
   $('#moSave', d).onclick = async e => {
     const btn = e.currentTarget, v = id => $(id, d).value.trim();
     const body = { name: v('#moName'), phone: v('#moPhone').replace(/[\s-]/g, ''), email: v('#moEmail'), city: v('#moCity'), address: v('#moAddr'), pickDate: v('#moDate'), slot: v('#moSlot'),
-      items: $$('.mo-item', box).map(r => ({ category: $('[data-mc]', r).value, text: $('[data-mt]', r).value.trim(), spec: $('[data-mc]', r).value === 'Mac' && r._mac ? r._mac.capacity : '' })).filter(x => x.text),
+      items: $$('.mo-item', box).map(r => ({ category: $('[data-mc]', r).value, text: moText(r), spec: $('[data-mc]', r).value === 'Mac' && r._mac ? r._mac.capacity : '' })).filter(x => x.text),
       bank: { bankName: v('#moBank'), bankBranch: v('#moBranch'), bankAccount: v('#moAcct'), bankHolder: v('#moHolder') },
       note: v('#moNote'), internal: v('#moInternal'), notify: $('#moNotify', d).checked };
     const err = !body.name ? '請填寫姓名' : !/^09\d{8}$/.test(body.phone) ? '手機號碼格式不正確' : !body.city || body.address.length < 5 ? '請填寫完整收件地址' : !body.items.length ? '請至少填一項回收商品' : '';
@@ -1508,7 +1514,7 @@ function newReport(o) {
     summary: '',
     items: (o.items.length ? o.items : [{ category: '其他', name: '商品' }]).map(it => ({
       title: it.category === '其他' ? (it.name || '其他商品') : itemTitle(it),
-      ...(it.category === 'Mac' ? { spec: it.spec || '' } : {}),
+      ...(it.category === 'Mac' ? { spec: it.spec || '' } : it.category === 'iPad' ? padSpec(it, itemTitle(it)) : {}),
       serial: it.imei || it.serial || '', // 客戶預約時填的 IMEI，檢測時核對
       grade: '', battery: '', acc: {}, base: '', deductions: [], photos: [],
       checks: CHECK_ITEMS.map(c => ({ k: c.k, label: c.label, r: 'ok', note: '' })),
@@ -1516,11 +1522,17 @@ function newReport(o) {
   };
 }
 
+const isPadItem = (o, i) => !!o.items[i] && o.items[i].category === 'iPad';
+/** iPad：把標題後面的容量、網路版本移到規格（256GB LTE），入庫的容量才有 Wi-Fi／LTE */
+function padSpec(it, title) {
+  const v = splitNet(title), m = v.gb.match(/^(.*\S)\s+(\d+(?:GB|TB))$/i);
+  return { title: (m ? m[1] : v.gb).trim() || title, spec: joinNet((m && m[2]) || it.capacity || '', v.net || (/行動|LTE/i.test(it.connectivity || '') ? 'LTE' : it.connectivity ? 'Wi-Fi' : '')) };
+}
 const isMacItem = (o, i) => !!o.items[i] && o.items[i].category === 'Mac';
 function openReport(o) {
   repOrder = o;
   rep = o.report ? JSON.parse(JSON.stringify(o.report)) : newReport(o);
-  rep.items.forEach((x, i) => { if (!x.serial && o.items[i]) x.serial = o.items[i].imei || o.items[i].serial || ''; if (isMacItem(o, i) && x.spec == null) x.spec = o.items[i].spec || ''; }); // 舊報告沒有序號：先帶客戶填的
+  rep.items.forEach((x, i) => { if (!x.serial && o.items[i]) x.serial = o.items[i].imei || o.items[i].serial || ''; if (isMacItem(o, i) && x.spec == null) x.spec = o.items[i].spec || ''; if (isPadItem(o, i) && x.spec == null) Object.assign(x, padSpec(o.items[i], x.title || '')); }); // 舊報告沒有序號：先帶客戶填的
   let ed = $('#repEd');
   if (!ed) { ed = document.createElement('div'); ed.id = 'repEd'; ed.className = 'rep-ed'; document.body.appendChild(ed); }
   drawReport();
@@ -1539,7 +1551,7 @@ function drawReport() {
       <datalist id="dedList">${DEDUCT_SUGGEST.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
       ${rep.items.map((it, i) => `<div class="card" data-i="${i}">
         <label class="field"><span>商品 ${rep.items.length > 1 ? i + 1 : ''}</span><input class="input" data-f="title" value="${esc(it.title)}"></label>
-        ${isMacItem(o, i) ? '<div data-macbox></div>' : ''}
+        ${isMacItem(o, i) || isPadItem(o, i) ? '<div data-macbox></div>' : ''}
         <label class="field"><span>IMEI／序號 <small class="muted" style="font-weight:400">${o.items[i] && o.items[i].imei ? `客戶填的：${esc(o.items[i].imei)}，請核對實機` : '請填實機上的 IMEI 或序號'}</small></span>
           <input class="input num" data-f="serial" value="${esc(it.serial || '')}" placeholder="${/mac/i.test(it.title || '') ? '左上角蘋果選單 → 關於這台 Mac → 序號' : '設定 → 一般 → 關於本機，或撥 *#06#'}" autocomplete="off" spellcheck="false"></label>
         <div class="grid2">
@@ -1582,10 +1594,10 @@ function drawReport() {
       <button class="btn btn-ghost" id="reSave">儲存草稿</button>
       ${canSubmit ? `<button class="btn btn-dark" id="reSubmit">${o.status === '已報價' ? '更新並重寄報價' : '送出報價給客戶'}</button>` : ''}
     </div>`;
-  rep.items.forEach((it, i) => { // Mac 規格：先帶客人填的，核對實機後點選（印在報告上，入庫也用這個）
+  rep.items.forEach((it, i) => { // Mac 規格、iPad 容量與 Wi-Fi／LTE：先帶客人填的，核對實機後點選（印在報告上，入庫也用這個）
     const box = $(`[data-i="${i}"] [data-macbox]`, ed); if (!box) return;
-    const m = { category: '筆電', model: it.title, capacity: it.spec || '', _m: {} };
-    macBox(box, m, 'rep' + i, () => { it.spec = m.capacity; });
+    const m = { category: isPadItem(o, i) ? '平板' : '筆電', model: it.title, capacity: it.spec || '', _m: {} }, put = () => { it.spec = m.capacity; };
+    macBox(box, m, 'rep' + i, put); tabBox(box, m, 'rep' + i, put);
   });
   $('.rep-ed-body', ed).scrollTop = keep;
   loadPhotos(ed);
@@ -1655,7 +1667,7 @@ async function saveReport(submit) {
     if (!rep.total) { $('#reErr').textContent = '請先填寫基本收購價'; return; }
     const photos = rep.items.reduce((s, it) => s + it.photos.length, 0);
     const miss = rep.items.map((it, i) => { const m = accKeys(it).filter(k => !(it.acc || {})[k]).map(k => REPORT_ACC[k]); return m.length ? (rep.items.length > 1 ? `商品 ${i + 1} ` : '') + m.join('、') : ''; }).filter(Boolean);
-    if (!(await ask(`送出檢測報告給客戶？\n\n回收價：NT$ ${money(rep.total)}\n照片：${photos} 張\n${miss.length ? `⚠️ 還沒勾有無：${miss.join('；')}\n` : ''}\n客戶會收到含照片的檢測估價報告 Email，並可在網站上同意或不同意。`, '送出'))) return;
+    if (!(await ask(`送出檢測報告給客戶？\n\n回收價：NT$ ${money(rep.total)}\n照片：${photos} 張\n${miss.length ? `⚠️ 還沒勾有無：${miss.join('；')}\n` : ''}${rep.items.some((it, i) => isPadItem(repOrder, i) && !splitNet(it.spec).net) ? '⚠️ iPad 還沒選 Wi-Fi 或 LTE\n' : ''}\n客戶會收到含照片的檢測估價報告 Email，並可在網站上同意或不同意。`, '送出'))) return;
   }
   const btns = $$('#reSave, #reSubmit'); btns.forEach(b => b.disabled = true);
   try {

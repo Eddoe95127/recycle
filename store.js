@@ -726,7 +726,7 @@ const newDraft = () => ({ requestId: (crypto.randomUUID && crypto.randomUUID()) 
 const DEFAULT_WH = '永和門市';
 const lastWh = () => DEFAULT_WH;
 const saveWh = () => {};
-const whChips = (name, val) => `<div class="chips">${WAREHOUSES.map(w => `<label class="chip"><input type="radio" name="${name}" value="${w}" ${val === w ? 'checked' : ''}><span>${w}</span></label>`).join('')}</div>`;
+const whChips = (name, val) => `<div class="chips">${WAREHOUSES.map(w => `<label class="chip ${whCls(w)}"><input type="radio" name="${name}" value="${w}" ${val === w ? 'checked' : ''}><span>${w}</span></label>`).join('')}</div>`;
 
 let inPrefill = null; // 從搜尋手機號碼帶過來
 function intakeForm() {
@@ -1535,7 +1535,7 @@ async function stockPage(refresh) {
       ${stView === 'list' ? `<select class="input st-model" id="stModel"><option value="">全部型號</option>${modelOptions()}</select>` : ''}
       <div class="tabs">${stView === 'list' ? [['active', '在庫'], ['整理中', '整理中'], ['已售出', '已售出'], ['all', '全部']].map(([k, l]) => `<button data-st="${k}" class="${stStatus === k ? 'on' : ''}">${l}</button>`).join('') : ''}
         ${stView === 'price' ? '' : [['', '全部來源'], ['門市', '門市'], ['宅配', '宅配'], ['手動入庫', '手動入庫']].map(([k, l]) => `<button data-src="${k}" class="${stSource === k ? 'on' : ''}">${l}</button>`).join('')}
-        ${stView === 'price' ? '' : [['', '全部倉庫'], ...WAREHOUSES.map(w => [w, w]), ['none', '未指定倉庫']].filter(([k]) => k !== 'none' || stockCache.some(r => !r.warehouse && r.status !== '已售出')).map(([k, l]) => `<button data-wh="${k}" class="${stWh === k ? 'on' : ''}">${l}</button>`).join('')}
+        ${stView === 'price' ? '' : [['', '全部倉庫'], ...WAREHOUSES.map(w => [w, w]), ['none', '未指定倉庫']].filter(([k]) => k !== 'none' || stockCache.some(r => !r.warehouse && r.status !== '已售出')).map(([k, l]) => `<button data-wh="${k}" class="${whCls(k)} ${stWh === k ? 'on' : ''}">${l}</button>`).join('')}
         ${P('edit_stock') ? `${stView === 'price' ? '' : '<button id="csv">⬇ 匯出盤點 CSV</button>'}<button id="feeBtn">💳 刷卡手續費 ${esc(stFee)}%</button>` : ''}
 </div>
     </div><div id="stTbl"></div>`;
@@ -1771,14 +1771,14 @@ async function batchDo(act) {
     stockPage();
   } catch (x) { if (x.auth) return start(); toast(x.message); }
 }
-const stockBadge = r => `<span class="pill ${r.status === '在庫' ? '' : r.status === '整理中' ? 'warn' : 'off'}">${esc(r.status)}${r.status === '在庫' && r.warehouse ? '-' + esc(r.warehouse) : ''}</span>`; // 在庫-永和門市；整理中、已售出不加倉庫
+const stockBadge = r => `<span class="pill ${r.status === '在庫' ? whCls(r.warehouse) : r.status === '整理中' ? 'warn' : 'off'}">${esc(r.status)}${r.status === '在庫' && r.warehouse ? '-' + esc(r.warehouse) : ''}</span>`; // 在庫-永和門市；整理中、已售出不加倉庫
 function stockDrawer(r) {
   const can = P('edit_stock');
   const d = $('#drawer');
   d.innerHTML = `<div class="d-head"><b>${esc(r.model)}</b>${stockBadge(r)}<button class="d-close" aria-label="關閉">✕</button></div>
     <div class="d-body">
       <div class="card" id="seCard">${canManualIn() || r.status !== '已售出' ? `<div style="display:flex;justify-content:flex-end;gap:8px;margin:-6px 0 2px">${r.status !== '已售出' ? '<button type="button" class="btn btn-ghost btn-sm" id="seLabel">🏷 印標籤</button>' : ''}${canManualIn() ? '<button type="button" class="btn btn-ghost btn-sm" id="seOpen">✏️ 修改／刪除</button>' : ''}</div>` : ''}<dl class="kv" id="seKv"><dt>庫存編號</dt><dd class="num">${esc(r.sku)}</dd><dt>來源</dt><dd>${esc(r.source)}・<a href="${r.source === '宅配' ? '#' : '#intake'}" data-ref="${esc(r.ref)}">${esc(r.ref)}</a></dd>
-        <dt>倉庫</dt><dd>${esc(r.warehouse || '未指定')}</dd>
+        <dt>倉庫</dt><dd>${whTag(r.warehouse) || '未指定'}</dd>
         <dt>電池健康度</dt><dd>${r.battery ? esc(r.battery) + '%' : '未記錄'}${r.cycles ? `・循環 ${esc(r.cycles)} 次` : ''}</dd>
         <dt>規格</dt><dd>${esc([r.category, r.capacity, r.color].filter(Boolean).join('・'))}</dd><dt>IMEI／序號</dt><dd class="num">${esc(r.serial || '—')}</dd>
         <dt>原盒</dt><dd>${boxTag(r.box || '無')}</dd>
