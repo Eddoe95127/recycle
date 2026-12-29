@@ -67,7 +67,7 @@ function posFind(v) {
   const u = s.toUpperCase();
   const p = posD.parts.find(x => x.id === u || (x.barcode && x.barcode === s));
   if (p) return { kind: 'part', p };
-  const d = posD.devs.find(x => x.sku.toUpperCase() === u || (x.serial && x.serial === s));
+  const d = posD.devs.find(x => x.sku.toUpperCase() === u || devCode(x.sku) === s || (x.serial && x.serial === s));
   if (d) return { kind: 'dev', d };
   return null;
 }

@@ -1546,7 +1546,7 @@ function stockVisible(ignoreStatus, anyFam) { // anyFam：不管分類和型號�
     && (!stWh || (stWh === 'none' ? !r.warehouse : r.warehouse === stWh))
     && (ignoreStatus || anyFam || !stFam || famOf(r.model, r.category) === stFam)
     && (ignoreStatus || anyFam || !stModel || (r.model || '（未填型號）') === stModel)
-    && (!q || qHit([r.sku, r.ref, r.model, r.serial, r.capacity, r.color, r.category, r.notes].join(' '), q)));
+    && (!q || qHit([r.sku, devCode(r.sku), r.ref, r.model, r.serial, r.capacity, r.color, r.category, r.notes].join(' '), q)));
 }
 /** 依型號總清單 */
 /* 明細、總清單共用的分類：依型號名稱判斷，看不出來再看類別；其他品牌、AirPods、配件都算「其他」 */
@@ -1676,6 +1676,7 @@ function batchBar() {
     <button type="button" class="btn btn-sm" data-ba="status">改狀態</button>
     <button type="button" class="btn btn-sm" data-ba="warehouse">改倉庫</button>
     <button type="button" class="btn btn-sm" data-ba="price">定建議售價</button>
+    <button type="button" class="btn btn-sm" data-ba="label">🏷 印標籤</button>
     ${admin ? '<button type="button" class="btn btn-sm" data-ba="box">改原盒</button><button type="button" class="btn btn-sm st-bar-del" data-ba="del">刪除</button>' : ''}
     <button type="button" class="link st-bar-x" data-ba="clear">取消選取</button>`;
   $$('[data-ba]', bar).forEach(b => b.onclick = () => batchDo(b.dataset.ba));
@@ -1717,6 +1718,12 @@ function priceAsk(title) {
 async function batchDo(act) {
   if (act === 'clear') { stSel.clear(); return drawStock(); }
   const skus = [...stSel], n = skus.length, list = stockCache.filter(r => stSel.has(r.sku));
+  if (act === 'label') { // 只印還沒賣掉的，照畫面上的順序
+    const L = stockVisible().sort(stByTime).filter(r => stSel.has(r.sku) && r.status !== '已售出');
+    if (!L.length) return toast('勾選的都是已售出的機器');
+    if (L.length < n) toast(`${n - L.length} 台已售出，不印`);
+    return devLabelDialog(L);
+  }
   let body = null, msg = '';
   try {
     if (act === 'status') {
@@ -1752,7 +1759,7 @@ function stockDrawer(r) {
   const d = $('#drawer');
   d.innerHTML = `<div class="d-head"><b>${esc(r.model)}</b>${stockBadge(r)}<button class="d-close" aria-label="關閉">✕</button></div>
     <div class="d-body">
-      <div class="card" id="seCard">${canManualIn() ? '<div style="display:flex;justify-content:flex-end;margin:-6px 0 2px"><button type="button" class="btn btn-ghost btn-sm" id="seOpen">✏️ 修改／刪除</button></div>' : ''}<dl class="kv" id="seKv"><dt>庫存編號</dt><dd class="num">${esc(r.sku)}</dd><dt>來源</dt><dd>${esc(r.source)}・<a href="${r.source === '宅配' ? '#' : '#intake'}" data-ref="${esc(r.ref)}">${esc(r.ref)}</a></dd>
+      <div class="card" id="seCard">${canManualIn() || r.status !== '已售出' ? `<div style="display:flex;justify-content:flex-end;gap:8px;margin:-6px 0 2px">${r.status !== '已售出' ? '<button type="button" class="btn btn-ghost btn-sm" id="seLabel">🏷 印標籤</button>' : ''}${canManualIn() ? '<button type="button" class="btn btn-ghost btn-sm" id="seOpen">✏️ 修改／刪除</button>' : ''}</div>` : ''}<dl class="kv" id="seKv"><dt>庫存編號</dt><dd class="num">${esc(r.sku)}</dd><dt>來源</dt><dd>${esc(r.source)}・<a href="${r.source === '宅配' ? '#' : '#intake'}" data-ref="${esc(r.ref)}">${esc(r.ref)}</a></dd>
         <dt>倉庫</dt><dd>${esc(r.warehouse || '未指定')}</dd>
         <dt>電池健康度</dt><dd>${r.battery ? esc(r.battery) + '%' : '未記錄'}${r.cycles ? `・循環 ${esc(r.cycles)} 次` : ''}</dd>
         <dt>規格</dt><dd>${esc([r.category, r.capacity, r.color].filter(Boolean).join('・'))}</dd><dt>IMEI／序號</dt><dd class="num">${esc(r.serial || '—')}</dd>
@@ -1785,6 +1792,7 @@ function stockDrawer(r) {
     ${can ? '<div class="d-foot"><span class="err" id="sErr" style="flex:1;margin:0"></span><button class="btn btn-dark" id="sSave">儲存</button></div>' : ''}`;
   d.classList.add('show'); $('#scrim').classList.add('show');
   $('.d-close', d).onclick = closeDrawer;
+  if ($('#seLabel', d)) $('#seLabel', d).onclick = () => devLabelDialog([r]);
   loadPhotos(d);
   bindSuggest(d, r, it => { stockDrawer(it); if ($('#stTbl')) drawStock(); });
   bindPrep(d, r);

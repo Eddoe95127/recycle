@@ -37,7 +37,7 @@ const hrPut = (a, m, r, at = Date.now()) => { hrCache[a + '|' + m] = { r, at, da
 function hrGet(a, m) { const c = hrCache[a + '|' + m]; return c && c.day === localDay() ? c : null; }
 function hrFetch(a, m) {
   const g = hrGen;
-  return bgFetch(a + '|' + m + '|' + g, a, { month: m }).then(r => { if (g === hrGen) hrPut(a, m, r); return r; });
+  return bgFetch(a + '|' + m + '|' + g, a, { month: m }).then(r => { if (g === hrGen) hrPut(a, m, r); if (a === 'hrMe') hrSlipNotice(r); return r; });
 }
 /** 有資料就先畫，超過 1 分鐘再背景更新；ok() 說現在能不能重畫 */
 function hrShow(a, m, draw, ok) {
@@ -395,7 +395,7 @@ function hrMeDraw(me) {
     </div>
     <div class="card"><h3>我的申請</h3>${me.requests.length ? `<ul class="hr-list">${me.requests.slice(0, 12).map(q => `<li>${hrBadge(q.status)} <b>${esc(q.kind === '請假' ? q.leaveType : q.kind)}</b> ${esc(hrReqLine(q))}
       ${q.decideNote ? `<div class="sub">審核：${esc(q.decideNote)}（${esc(q.decidedBy)}）</div>` : ''}${q.status === '待核准' ? ` <button class="link" data-cancel="${esc(q.id)}">取消</button>` : ''}</li>`).join('')}</ul>` : '<p class="small muted" style="margin:0">還沒有申請紀錄</p>'}</div>
-    ${me.payslips.length ? `<div class="card"><h3>我的薪資單</h3><div class="hr-slips">${me.payslips.map(x => `<button class="btn btn-ghost btn-sm" data-slip="${esc(x.month)}">${esc(x.month)}・NT$ ${money(x.net)}</button>`).join('')}</div></div>` : ''}
+    ${me.payslips.length ? `<div class="card"><h3>我的薪資單</h3><div class="hr-slips">${me.payslips.map(x => `<button class="btn btn-ghost btn-sm" data-slip="${esc(x.month)}">${esc(x.month)}・NT$ ${money(x.net)}${x.isNew ? ' <span class="pill warn slip-new">新</span>' : ''}</button>`).join('')}</div></div>` : ''}
     <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">出勤紀錄</h3>${hrMonthNav('meM', me.month)}</div>
       ${hrSumCards(me.att.sum)}${hrDaysTable(me.att.days)}</div>`;
   hrBindMonth('meM', m => { hrState.meMonth = m; hrMePage(); });
@@ -404,7 +404,7 @@ function hrMeDraw(me) {
     if (!(await ask('取消這張申請？', '取消申請', '返回'))) return;
     try { await api('hrCancel', { id: b.dataset.cancel }); toast('已取消'); hrMePage(); } catch (e) { if (e.auth) return start(); toast(e.message); }
   });
-  $$('[data-slip]').forEach(b => b.onclick = async () => { try { hrSlipDrawer((await api('hrMyPayslip', { month: b.dataset.slip })).slip, false); } catch (e) { toast(e.message); } });
+  $$('[data-slip]').forEach(b => b.onclick = () => hrOpenSlip(b.dataset.slip));
 }
 function hrReqLine(q) {
   if (q.kind === '請假') return `${q.start}${q.end && q.end !== q.start ? '～' + q.end : ''}・${q.unit === '時數' ? q.hours + ' 小時' : q.unit === '全天' ? q.hours + ' 小時' : q.unit}`;
@@ -643,6 +643,43 @@ function hrStaffDrawer(x) {
   d.classList.add('show'); $('#scrim').classList.add('show');
 }
 
+/* ---------- 薪資單通知（員工）：主管確認後，登入時跳出；打開看過就不再跳。不顯示金額，旁邊可能有客人 ---------- */
+let slipAsking = false;
+const slipLaterKey = L => 'slip_' + String(auth.session || '').slice(-12) + '_' + localDay() + '_' + L.map(x => x.month + x.confirmedAt).join(',');
+/** 正在打單、收銀、開著視窗或正在打字：先不要打斷 */
+function slipBusy() {
+  const p = location.hash.slice(1), el = document.activeElement;
+  return ['intake/new', 'repair/new', 'pos'].includes(p) || $('#drawer').classList.contains('show') || !!document.querySelector('.ask-wrap, .lightbox, .scan-wrap') || document.hidden
+    || !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+}
+async function hrSlipNotice(r) {
+  const L = (r && r.payslips || []).filter(x => x.isNew);
+  if (!L.length || slipAsking || VIEW_AS) return;
+  const key = slipLaterKey(L), who = auth.session;
+  try { if (sessionStorage.getItem(key)) return; } catch (e) {}
+  slipAsking = true;
+  try {
+    while (slipBusy()) { await new Promise(ok => setTimeout(ok, 3000)); if (auth.session !== who || !me) return; }
+    if (!L.some(x => x.isNew)) return; // 等的時候他自己看過了
+    const name = L.length === 1 ? `${Number(L[0].month.slice(5))} 月薪資單` : `${L.length} 張薪資單`;
+    const go = await ask(`📄 ${name}已確認\n${L.length === 1 ? '可以查看明細了' : L.map(x => `${Number(x.month.slice(0, 4))} 年 ${Number(x.month.slice(5))} 月`).join('、')}`, '查看薪資單', '稍後再看');
+    if (!go) { try { sessionStorage.setItem(key, '1'); } catch (e) {} return; } // 今天這次登入不再跳；下次登入或隔天再提醒
+    if (L.length === 1) await hrOpenSlip(L[0].month); else { try { sessionStorage.setItem(key, '1'); } catch (e) {} location.hash = '#hr/me'; }
+  } finally { slipAsking = false; }
+}
+/** 員工打開自己的薪資單（後台會記下已看過） */
+async function hrOpenSlip(month) {
+  try {
+    const x = (await api('hrMyPayslip', { month })).slip;
+    const read = r => (r && r.payslips || []).forEach(p => { if (p.month === month) p.isNew = false; });
+    Object.values(hrCache).forEach(c => read(c.r)); read(hrState.me);
+    $$(`[data-slip="${month}"] .slip-new`).forEach(b => b.remove());
+    hrSlipDrawer(x, false);
+  } catch (e) { if (e.auth) return start(); toast(e.message); }
+}
+/** 薪資計算表：員工看過了沒 */
+const slipSeen = x => x.status !== '已確認' ? '' : x.seenAt ? `已看 ${x.seenAt.slice(5, 16)}` : x.isNew ? '員工還沒看' : '';
+
 /* ---------- 薪資（主管） ---------- */
 /* ---------- 薪資計算表（主管）：自動帶入出勤算好的金額，每一格都能改；清空＝改回自動計算 ---------- */
 const PY = { dirty: {} };
@@ -660,7 +697,7 @@ async function hrPayrollPage(refresh) {
   };
   const row = x => {
     const ok = x.detail && x.detail.cols, done = x.status === '已確認';
-    const head = `<th class="py-n" scope="row"><button type="button" class="link" data-slip="${esc(x.id)}">${esc(x.name)}</button><div class="sub">${esc((x.detail || {}).payType || '')}　${done ? '<span class="pill ok">已確認</span>' : '<span class="pill warn">草稿</span>'}</div></th>`;
+    const head = `<th class="py-n" scope="row"><button type="button" class="link" data-slip="${esc(x.id)}">${esc(x.name)}</button><div class="sub">${esc((x.detail || {}).payType || '')}　${done ? '<span class="pill ok">已確認</span>' : '<span class="pill warn">草稿</span>'}${slipSeen(x) ? `<div>${esc(slipSeen(x))}</div>` : ''}</div></th>`;
     if (!ok) return `<tr data-py="${esc(x.id)}">${head}<td colspan="${C.length + 2}" class="sub" style="text-align:left;padding:0 12px">${done ? '舊版薪資單' : '舊版資料，請按上方「重新計算」更新'}</td><td class="py-net num">${money(x.net)}</td><td></td></tr>`;
     return `<tr data-py="${esc(x.id)}" class="${done ? 'py-done' : ''}">${head}${E.map(c => cell(x, c)).join('')}<td class="py-sum num" data-g>${money(x.gross)}</td>${D.map(c => cell(x, c)).join('')}<td class="py-sum ded num" data-d>${money(x.deduct)}</td><td class="py-net num" data-n>${money(x.net)}</td>
       <td><input class="py-note" data-note value="${esc(x.note || '')}" placeholder="備註" ${done ? 'disabled' : ''}></td></tr>`;
@@ -686,7 +723,7 @@ async function hrPayrollPage(refresh) {
   };
   if ($('#pyAll')) $('#pyAll').onclick = async () => {
     if (Object.keys(PY.dirty).length) return toast('請先按「儲存計算表」再確認');
-    if (!(await ask(`確認 ${drafts.length} 張薪資單？\n\n確認後員工就能在「我的出勤」看到。`, '全部確認'))) return;
+    if (!(await ask(`確認 ${drafts.length} 張薪資單？\n\n確認後員工就能在「我的出勤」看到，下次登入會跳出通知。`, '全部確認'))) return;
     try { await api('payrollConfirm', { ids: drafts.map(x => x.id) }); toast('已確認'); hrPayrollPage(); } catch (y) { if (y.auth) return start(); toast(y.message); }
   };
   if ($('#pyCsv')) $('#pyCsv').onclick = () => csvDownload(`薪資計算表_${month}.csv`, ['員工', '狀態', ...E.map(c => c[0] === 'bonus' ? '本月獎金' : c[1]), '應發', ...D.map(c => c[1]), '應扣', '實發', '備註'],
@@ -750,7 +787,7 @@ function hrSlipDrawer(x, manage) {
           <tr class="sub"><td>應扣合計</td><td>NT$ ${money(x.deduct)}</td></tr></table>
         <p class="small muted" style="margin:10px 0 0">${esc(D.payType || '')}・換算時薪 ${D.rate || '—'}・出勤工時 ${D.workedHours || 0} 小時・加班 ${D.otHours || 0} 小時${D.absentDays ? `・曠職 ${D.absentDays} 天` : ''}${D.lateMin ? `・遲到 ${D.lateMin} 分` : ''}</p>
         ${x.note ? `<p class="small" style="margin:6px 0 0">備註：${esc(x.note)}</p>` : ''}
-        ${x.confirmedAt ? `<p class="small muted" style="margin:6px 0 0">${esc(x.confirmedBy)} 於 ${esc(x.confirmedAt)} 確認</p>` : ''}</div>
+        ${x.confirmedAt ? `<p class="small muted" style="margin:6px 0 0">${esc(x.confirmedBy)} 於 ${esc(x.confirmedAt)} 確認${manage && slipSeen(x) ? '・' + esc(slipSeen(x)) : ''}</p>` : ''}</div>
       ${draft ? `<div class="card"><h3>調整項目</h3><p class="small muted" style="margin:-4px 0 8px">正數＝加項（獎金），負數＝扣項（例：曠職扣薪 -1200）</p>
         ${adj.map((a, i) => `<div class="rp-item" style="grid-template-columns:1fr 120px 30px"><input class="input" data-jn="${i}" value="${esc(a.name)}" placeholder="例：業績獎金"><input class="input num" data-ja="${i}" value="${esc(a.amount)}" placeholder="+/- 金額"><button type="button" class="ph-del static" data-jd="${i}">✕</button></div>`).join('')}
         <button type="button" class="link" id="jAdd">＋ 新增調整</button>
@@ -767,7 +804,7 @@ function hrSlipDrawer(x, manage) {
     if ($('#jSave', d)) $('#jSave', d).onclick = async e => { const b = e.currentTarget; b.disabled = true; try { const s = await saveAdj(); toast('已重新計算'); hrSlipDrawer(s, true); hrPayrollPage(); } catch (y) { $('#jErr', d).textContent = y.message; b.disabled = false; } };
     if ($('#jOk', d)) $('#jOk', d).onclick = async e => {
       const b = e.currentTarget;
-      if (!(await ask(`確認 ${x.name} ${x.month} 的薪資單？\n實發 NT$ ${money(x.net)}`, '確認'))) return;
+      if (!(await ask(`確認 ${x.name} ${x.month} 的薪資單？\n實發 NT$ ${money(x.net)}\n\n確認後員工下次登入會跳出通知。`, '確認'))) return;
       b.disabled = true;
       try { await saveAdj(); await api('payrollConfirm', { ids: [x.id] }); toast('已確認'); closeDrawer(); hrPayrollPage(); } catch (y) { $('#jErr', d).textContent = y.message; b.disabled = false; }
     };

@@ -1406,7 +1406,7 @@ function mockHrApi(action, d, need, me) {
       return { ok: true, month, today, hasLocation: !!S.lat, radius: S.radius, dayHours: S.dayHours, profile: { ...p, seniority: HRC.seniority(p.hireDate, today) },
         todayClocks: H.clocks.filter(c => c.username === s.username && c.date === today && !c.deletedAt), att: att(p, month), annual: annual(p), leaveUsed: used,
         upcoming: HRC.upcoming(p, H.reqs.filter(q => q.username === s.username && q.kind === '請假' && q.status === '已核准'), S, today, 14),
-        requests: H.reqs.filter(q => q.username === s.username).slice().reverse(), payslips: H.slips.filter(x => x.username === s.username && x.status === '已確認').map(x => ({ id: x.id, month: x.month, net: x.net })) };
+        requests: H.reqs.filter(q => q.username === s.username).slice().reverse(), payslips: H.slips.filter(x => x.username === s.username && x.status === '已確認').map(x => ({ id: x.id, month: x.month, net: x.net, isNew: !x.seenAt, confirmedAt: x.confirmedAt })) };
     }
     case 'hrClock': {
       const s = emp(); const R = 6371000, rad = x => x * Math.PI / 180, a = S.lat, b = S.lng, c2 = Number(d.lat), e2 = Number(d.lng);
@@ -1424,7 +1424,7 @@ function mockHrApi(action, d, need, me) {
       H.reqs.push(q); return { ok: true, request: q };
     }
     case 'hrCancel': { const s = emp(), q = H.reqs.find(x => x.id === d.id && x.username === s.username); if (q.status !== '待核准') throw new Error('已審核的申請不能自己取消'); q.status = '已取消'; return { ok: true, request: q }; }
-    case 'hrMyPayslip': { const s = emp(), x = H.slips.find(y => y.username === s.username && y.month === d.month && y.status === '已確認'); if (!x) throw new Error('這個月的薪資單還沒確認'); return { ok: true, slip: x }; }
+    case 'hrMyPayslip': { const s = emp(), x = H.slips.find(y => y.username === s.username && y.month === d.month && y.status === '已確認'); if (!x) throw new Error('這個月的薪資單還沒確認'); if (!x.seenAt) x.seenAt = today + ' 12:00'; x.isNew = false; return { ok: true, slip: x }; }
     case 'hrRequests': need('hr_manage'); return { ok: true, requests: H.reqs.filter(q => !d.status || q.status === d.status).slice().reverse() };
     case 'hrDecide': {
       const s = need('hr_manage'), q = H.reqs.find(x => x.id === d.id);
@@ -1462,6 +1462,6 @@ function mockHrApi(action, d, need, me) {
         const x = { id, month, username: u.username, name: u.name, status: '草稿', gross: pay.gross, deduct: pay.deduct, net: pay.net, detail: pay, adjustments: adj, overrides: ov, note: old ? old.note : '' }; if (old) Object.assign(old, x); else H.slips.push(x); }); return mockHrApi('payrollList', d, need, me); }
     case 'payrollSave': { need('payroll'); const x = H.slips.find(y => y.id === d.id), adj = (d.adjustments || []).filter(a => a.name && a.amount), ov = d.overrides !== undefined ? d.overrides : x.overrides || {}, pay = calc(x.username, x.month, adj, ov); Object.assign(x, { gross: pay.gross, deduct: pay.deduct, net: pay.net, detail: pay, adjustments: adj, overrides: ov, note: d.note }); return { ok: true, slip: x }; }
     case 'payrollSaveAll': { need('payroll'); (d.rows || []).forEach(r => { const x = H.slips.find(y => y.id === r.id); if (x.status === '已確認') throw new Error(x.name + ' 的薪資單已確認'); const ov = {}; Object.entries(r.overrides || {}).forEach(([k, v]) => { if (v !== '' && v != null) ov[k] = Math.abs(Number(v)) || 0; }); const pay = calc(x.username, x.month, x.adjustments || [], ov); Object.assign(x, { gross: pay.gross, deduct: pay.deduct, net: pay.net, detail: pay, overrides: ov, note: r.note !== undefined ? r.note : x.note }); }); return { ...mockHrApi('payrollList', d, need, me), changed: (d.rows || []).map(r => r.id) }; }
-    case 'payrollConfirm': { const s = need('payroll'); const ids = []; H.slips.filter(x => d.ids.includes(x.id)).forEach(x => { x.status = d.reopen ? '草稿' : '已確認'; x.confirmedAt = d.reopen ? '' : today; x.confirmedBy = d.reopen ? '' : s.name; ids.push(x.id); }); return { ok: true, ids }; }
+    case 'payrollConfirm': { const s = need('payroll'); const ids = []; H.slips.filter(x => d.ids.includes(x.id)).forEach(x => { x.status = d.reopen ? '草稿' : '已確認'; x.confirmedAt = d.reopen ? '' : today; x.confirmedBy = d.reopen ? '' : s.name; x.seenAt = ''; x.isNew = !d.reopen; ids.push(x.id); }); return { ok: true, ids }; }
   }
 }
