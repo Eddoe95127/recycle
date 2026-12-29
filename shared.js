@@ -225,10 +225,10 @@ function macBox(box, it, uid, onSet) {
   });
 }
 /** 修改表單（收購單、維修單、庫存資料卡）的 Mac 規格：筆電改成點選，結果寫回原本的容量欄 capIn；沒動就不改原本的文字 */
-function macEdit({ box, capWrap, capIn, catIn, modelIn, category, uid }) {
+function macEdit({ box, capWrap, capIn, catIn, modelIn, category, uid, net }) { // net：平板也改成點選容量與 Wi-Fi／LTE
   if (!box || !capIn) return;
   const mac = { category: catIn ? catIn.value : category, model: modelIn.value.trim(), capacity: capIn.value, _m: {} };
-  const draw = () => { const on = mac.category === '筆電'; capWrap.hidden = on; box.hidden = !on; macBox(box, mac, uid, () => { capIn.value = mac.capacity; }); };
+  const draw = () => { const tab = net && mac.category === '平板', on = tab || mac.category === '筆電', put = () => { capIn.value = mac.capacity; }; capWrap.hidden = on; box.hidden = !on; macBox(box, mac, uid, put); if (tab) tabBox(box, mac, uid, put); };
   if (catIn) catIn.onchange = () => { mac.category = catIn.value; mac.capacity = capIn.value; draw(); };
   modelIn.onchange = () => {
     const was = macCpus(mac.model), now = macCpus(modelIn.value), v = splitMac(mac.capacity);
