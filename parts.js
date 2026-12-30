@@ -26,15 +26,15 @@ function pResolve(v) {
   const code = s.split(/[\s　]/)[0].toUpperCase();
   return pData.parts.find(p => p.id === code) || pData.parts.find(p => p.barcode && p.barcode === s) || pData.parts.find(p => pLabel(p) === s) || null;
 }
-const pComboParts = all => pData.parts.filter(p => all || !p.disabled).map(p => ({ v: pLabel(p), b: p.name, s: p.id, k: [p.id, p.name, p.barcode, p.category].join(' ') }));
-/** 打關鍵字，下面列出全部符合的項目，可以一直往下滑（瀏覽器內建的選單在手機上只看得到一小段）。items()＝[{v 選到後填入的值, b 名稱, s 小字, k 搜尋用的字}] */
+const pComboParts = all => pData.parts.filter(p => all || !p.disabled).map(p => ({ v: pLabel(p), b: p.name, s: p.id, code: p.id + ' ' + (p.barcode || ''), more: p.category }));
+/** 打關鍵字，下面列出全部符合的項目，可以一直往下滑（瀏覽器內建的選單在手機上只看得到一小段）。items()＝[{v 選到後填入的值, b 名稱, s 小字, code 編號條碼, more 類別}] */
 function pCombo(el, items, pick) {
   const row = el.closest('label.field') || el.parentNode; let box = null;
   const close = () => { if (box) box.remove(); box = null; };
   el.autocomplete = 'off';
   el.addEventListener('input', () => {
     if (!el.isConnected || !el.value.trim()) return close();
-    const L = items().filter(x => qHit(x.k || x.v, el.value));
+    const L = partSearch(items(), el.value, x => ({ name: x.b, code: x.code || '', more: x.more }));
     if (!L.length) return close();
     if (!box) { box = document.createElement('div'); box.className = 'pk-list'; row.after(box); }
     box.innerHTML = `<div class="pk-n">符合 ${L.length} 項${L.length > 6 ? '・往下滑看更多' : ''}</div><div class="pos-hits">${L.map((x, i) => `<button type="button" data-i="${i}"><span><b>${esc(x.b)}</b>${x.s ? `<small class="num">${esc(x.s)}</small>` : ''}</span></button>`).join('')}</div>`;
@@ -81,7 +81,7 @@ const pRerender = () => { const h = location.hash.slice(1); if (isPartsRoute(h))
 /* ---------- 庫存 ---------- */
 function pFilterParts() {
   const q = pQuery.trim();
-  return pData.parts.filter(p => (pShowOff || !p.disabled) && (!pCat || p.category === pCat) && (!q || qHit([p.id, p.name, p.barcode, p.supplier, p.brand, p.category].join(' '), q)));
+  return partSearch(pData.parts.filter(p => (pShowOff || !p.disabled) && (!pCat || p.category === pCat)), q, p => ({ name: p.name, code: p.id + ' ' + (p.barcode || ''), more: [p.supplier, p.brand, p.category].join(' ') }));
 }
 function pToolbar(extra = '') {
   const cats = [...new Set([...pData.cats, ...pData.parts.map(p => p.category).filter(Boolean)])];
@@ -295,7 +295,7 @@ function partForm(p, isNew) {
     <div class="d-body"><div class="card"><form id="pform" autocomplete="off" onsubmit="return false">
       <label class="field"><span>產品編號${isNew ? '' : '（建立後不能改）'}</span><input class="input num" name="id" value="${esc(x.id)}" ${isNew ? '' : 'readonly'} placeholder="例：WA13IP13M000002" style="text-transform:uppercase"></label>
       ${isNew ? '<p class="small muted" style="margin:-6px 0 10px">編號規則沿用：尾插 WA13IP＋機型＋顏色碼＋流水（…000002＝黑、…000001＝白）；電池 DEA12IP＋機型＋流水。</p>' : ''}
-      <label class="field"><span>品名</span><input class="input" name="name" value="${esc(x.name)}" placeholder="例：IP-13MINI-尾插模組-黑"></label>
+      <label class="field"><span>品名</span><input class="input" name="name" value="${esc(x.name)}" placeholder="例：iPhone 13MINI-尾插模組-黑"></label>
       <div class="grid2"><label class="field"><span>單位</span><select class="input" name="unit">${[...new Set([...pData.units, x.unit].filter(Boolean))].map(u => `<option ${u === x.unit ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
         <label class="field"><span>類別</span><input class="input" name="category" list="pcats" value="${esc(x.category)}"></label></div>
       <div class="grid2"><label class="field"><span>主供應商</span><input class="input" name="supplier" list="psups" value="${esc(x.supplier)}"></label>

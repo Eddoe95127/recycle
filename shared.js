@@ -110,6 +110,48 @@ const whTag = w => w ? `<span class="pill ${whCls(w) || 'off'}">${esc(w)}</span>
 /** 搜尋不分大小寫、忽略空格：「iPhone15」也找得到「iPhone 15」 */
 const qNorm = v => String(v == null ? '' : v).toLowerCase().replace(/\s+/g, '');
 const qHit = (hay, q) => qNorm(hay).includes(qNorm(q));
+/* 零件搜尋：iPhone、IP、IP-、I 都當成同一個字，Pro＝P、Pro Max＝PM；品名不用改 */
+const PH_M = '(?:xsm|xs|xr|x|se[23]?|\\d{1,2}(?:pm|plus|p|mini|air|sp|s|c|e)?)(?![a-z0-9.])';
+const PH_OTHER = /ipad|mac|watch|airpod|earpod|^mb-|^mini\d/; // 這些不是 iPhone，數字不能當成 iPhone 型號
+const phCanon = v => String(v == null ? '' : v).toLowerCase()
+  .replace(/(\d)[\s-]*pro[\s-]*(max|ma|m)(?![a-z])/g, '$1pm').replace(/(\d)[\s-]*(pro|pr)(?![a-z])/g, '$1p')
+  .replace(/(\d{1,2})(s?)[\s-]*(?:plus|plu|\+)(?![a-z])/g, (m, n, s) => n + s + (+n <= 8 ? 'p' : 'plus'))
+  .replace(/(\d)[\s-]*(mini|air|pm)(?![a-z])/g, '$1$2').replace(/xs[\s-]*max/g, 'xsm').replace(/\bse[\s-]+([23])(?!\d)/g, 'se$1');
+const phCache = new Map();
+/** 品名裡的 iPhone 型號：「IP-15P-喇叭」→ ['15p']、「17P/17/16P-…」→ ['17p','17','16p'] */
+function phModels(name) {
+  if (phCache.has(name)) return phCache.get(name);
+  const s = phCanon(name).replace(/^\([^)]*\)[\s-]*/, ''), out = []; // 前面的「(黑)」顏色先拿掉
+  if (!PH_OTHER.test(s)) {
+    const run = new RegExp(`(?:^\\s*|(?:^|[^a-z0-9])(?:iphone|ip|i)[\\s-]*)(${PH_M}(?:\\s*/\\s*(?:iphone|ip)?[\\s-]*${PH_M})*)`, 'g');
+    let m; while ((m = run.exec(s))) out.push(...m[1].match(new RegExp(PH_M, 'g')));
+  }
+  phCache.set(name, out); return out;
+}
+/** list 裡符合 q 的零件，型號完全一樣的排前面。get(x)＝{ name, code 編號與條碼, more 其他文字 } */
+function partSearch(list, q, get, split) {
+  const raw = String(q || '').trim(); if (!raw) return list.slice();
+  const c = phCanon(raw), other = PH_OTHER.test(c);
+  const m = !other && (c.match(new RegExp(`(?:^|[^a-z0-9])(?:iphone|ip|i)[\\s-]*(${PH_M})`)) || c.match(new RegExp(`(?:^|\\s)(${PH_M})(?!\\s*[年吋寸])`)));
+  const model = m ? m[1] : '', pre = m && /[ip]/.test(m[0].slice(0, m[0].length - model.length));
+  const rest = (m ? c.slice(0, m.index) + ' ' + c.slice(m.index + m[0].length) : c).replace(/([a-z0-9.])(?=[^\x00-\x7f])|([^\x00-\x7f])(?=[a-z0-9])/g, '$1$2 ').split(/[\s-]+/).filter(Boolean);
+  const series = /^(\d+|se)$/.test(model); // 只打「15」：整個 15 系列都列；打「15 Pro」就只列 15 Pro
+  const same = x => x === model || (series && x.startsWith(model) && (model.length === 1 && model !== '1' ? !/^\d/.test(x.slice(1)) : true));
+  const loose = !model || /[\/(]/.test(raw) || (!pre && !rest.length); // 沒打型號，或只打一個數字：原本的比對也要算
+  const out = [];
+  list.forEach(x => {
+    const g = get(x), code = qNorm(g.code), hay = (h => h + ' ' + h.replace(/[-_]/g, ''))(qNorm(phCanon(g.name) + ' ' + g.name + ' ' + (g.more || ''))); // 有沒有空格、橫線都一樣
+    const ms = model || rest.some(t => t === 'iphone' || t === 'ip') ? phModels(g.name) : [];
+    const word = t => hay.includes(t) || (split && [...t].some((_, i) => i && hay.includes(t.slice(0, i)) && hay.includes(t.slice(i)))) || ((t === 'iphone' || t === 'ip') && ms.length > 0);
+    let r = -1;
+    if (code.includes(qNorm(raw)) || (loose && qNorm(g.name + ' ' + (g.more || '')).includes(qNorm(raw)))) r = 1;
+    if (model ? ms.some(same) && rest.every(word) : rest.length && rest.every(word)) r = Math.max(r, 1);
+    if (r > 0 && model && ms.includes(model)) r = 0;
+    if (r >= 0) out.push({ x, r });
+  });
+  if (!out.length && !split && rest.some(t => /[^\x00-\x7f]{2}/.test(t))) return partSearch(list, q, get, true); // 「尾插黑」沒空格也當成「尾插 黑」
+  return out.filter(o => o.r === 0).concat(out.filter(o => o.r > 0)).map(o => o.x);
+}
 /* Mac 規格：年份＋處理器、RAM、硬碟分開點選，存成一行「2023 M3 Pro / 18GB / 512GB」（單據、庫存都用這一行） */
 const MAC_CPUS = {
   'MacBook Neo 13吋': ['2026 A18 Pro'],
