@@ -695,6 +695,13 @@ async function hrPayrollPage(refresh) {
     if (k === 'bonus') return `<td class="py-bcell"><input class="py-in py-bonus num" data-k="bonus" value="${v || ''}" placeholder="填寫" inputmode="numeric" title="本月獎金：依當月營業額填寫" ${x.status === '已確認' ? 'disabled' : ''}></td>`;
     return `<td><input class="py-in num${ov ? ' ov' : ''}" data-k="${k}" value="${v || ''}" placeholder="${auto || 0}" inputmode="numeric" title="自動計算：${money(auto)}" ${x.status === '已確認' ? 'disabled' : ''}></td>`;
   };
+  const sales = r.sales || { rate: 0, rows: [], other: [] };
+  const stale = drafts.filter(x => ((sales.rows.find(y => y.id === x.username) || {}).amt || 0) !== (((x.detail || {}).auto || {}).sale || 0)); // 計算後又有新的銷售或退貨
+  const saleRow = (x, no) => `<details class="py-sale"><summary><b>${esc(x.name)}</b><span class="sub">${esc(x.note)}</span><span class="num">${no ? '不計獎金' : '$' + money(x.amt)}</span></summary>${x.items.map(i => `<div class="sub"><span class="num">${esc(i.date.slice(5).replace('-', '/'))}</span> ${esc(i.model)} <span class="num">${esc(i.sku)}</span></div>`).join('')}</details>`;
+  const saleCard = `<div class="card"><h3 style="margin:0 0 4px">🏆 門市銷售獎金 <span class="small muted" style="font-weight:400">每台 $${money(sales.rate)}</span></h3>
+      <p class="small muted" style="margin:0 0 8px">依庫存的銷售紀錄自動算：這個月「門市銷售」賣出的手機、平板、電腦。點名字可以看是哪幾台。</p>
+      ${sales.rows.map(x => saleRow(x)).join('')}${sales.other.length ? `${sales.other.map(x => saleRow(x, 1)).join('')}<p class="small muted" style="margin:8px 0 0">「不計獎金」是銷售人員對不到員工帳號（例如老闆自己賣的）。如果選錯人，到庫存點那台改「銷售人員」就會重算。</p>` : ''}${sales.rows.length || sales.other.length ? '' : '<p class="small muted" style="margin:0">這個月還沒有門市銷售</p>'}
+      ${stale.length ? `<p class="py-stale">⚠️ ${stale.map(x => esc(x.name)).join('、')} 的銷售獎金有變動，請按上方「🧮 重新計算」帶入。</p>` : ''}</div>`;
   const row = x => {
     const ok = x.detail && x.detail.cols, done = x.status === '已確認';
     const head = `<th class="py-n" scope="row"><button type="button" class="link" data-slip="${esc(x.id)}">${esc(x.name)}</button><div class="sub">${esc((x.detail || {}).payType || '')}　${done ? '<span class="pill ok">已確認</span>' : '<span class="pill warn">草稿</span>'}${slipSeen(x) ? `<div>${esc(slipSeen(x))}</div>` : ''}</div></th>`;
@@ -706,8 +713,9 @@ async function hrPayrollPage(refresh) {
     <div class="ro-head"><h2>${Number(month.slice(0, 4))} 年 ${Number(month.slice(5))} 月薪資計算表</h2>
       <div class="ro-nav">${hrMonthNav('pyM', month)}<button class="btn btn-dark btn-sm" id="pyCalc">🧮 ${S.length ? '重新計算' : '計算本月薪資'}</button>
         ${drafts.length ? `<button class="btn btn-ghost btn-sm" id="pyAll">✓ 全部確認（${drafts.length}）</button>` : ''}${S.length ? '<button class="btn btn-ghost btn-sm" id="pyCsv">⬇ 匯出</button>' : ''}</div></div>
+    ${saleCard}
     ${S.length ? `<div class="card py-bonus-tip">💰 <b>本月獎金</b>：依這個月的營業額，直接在表格的「本月獎金」欄填金額，填完按「💾 儲存計算表」。每個月都要重新填，不會沿用上個月。</div>
-      <div class="card py-tip">系統依出勤、請假、加班<b>自動帶入</b>每一格，<b>每一格都可以直接改</b>；改過的格子會變<span class="py-ovs">黃底</span>（手指或滑鼠停在格子上可看自動算的金額），<b>清空格子＝改回自動計算</b>。獎金、其他加項、其他扣項請自己填。「已確認」的薪資單員工才看得到，重新計算也不會被覆蓋。</div>
+      <div class="card py-tip">系統依出勤、請假、加班、門市銷售<b>自動帶入</b>每一格，<b>每一格都可以直接改</b>；改過的格子會變<span class="py-ovs">黃底</span>（手指或滑鼠停在格子上可看自動算的金額），<b>清空格子＝改回自動計算</b>。獎金、其他加項、其他扣項請自己填。「已確認」的薪資單員工才看得到，重新計算也不會被覆蓋。</div>
       <div class="py-wrap"><table class="py-t"><thead>
         <tr class="py-grp"><th class="py-n" rowspan="2">員工</th><th colspan="${E.length}" class="g-earn">加項</th><th rowspan="2" class="py-sum">應發</th><th colspan="${D.length}" class="g-ded">扣項</th><th rowspan="2" class="py-sum ded">應扣</th><th rowspan="2" class="py-net">實發</th><th rowspan="2">備註</th></tr>
         <tr>${E.map(c => c[0] === 'bonus' ? '<th class="c-earn c-bonus">💰 本月獎金<span>每月填寫</span></th>' : `<th class="c-earn">${c[1]}</th>`).join('')}${D.map(c => `<th class="c-ded">${c[1]}</th>`).join('')}</tr></thead>
@@ -842,6 +850,7 @@ async function hrSettingsPage() {
       <div class="grid2"><label class="field"><span>遲到寬限（分鐘）</span><input class="input num" id="hsGr" inputmode="numeric" value="${esc(S.grace)}"></label>
         <label class="field"><span>一天工時（小時）</span><input class="input num" id="hsDh" inputmode="numeric" value="${esc(S.dayHours)}"></label></div>
       <label class="field"><span>開始使用日<small class="muted">　這天以前不算曠職、缺卡</small></span><input class="input" type="date" id="hsSince" value="${esc(S.since || localDay())}" style="max-width:200px"></label>
+      ${P('payroll') ? `<label class="field"><span>門市銷售獎金（每台）<small class="muted">　賣出手機、平板、電腦</small></span><input class="input num" id="hsSb" inputmode="numeric" value="${esc(S.saleBonus ?? 200)}" style="max-width:120px"></label>` : ''}
       <label class="check"><input type="checkbox" id="hsLd" ${S.lateDeduct ? 'checked' : ''}> 遲到依分鐘扣薪（月薪：時薪 ÷ 60 × 遲到分鐘）</label></div>
     <div class="in-foot" style="max-width:620px"><span class="err" id="hsErr" style="flex:1;margin:0"></span><button class="btn btn-dark" id="hsSave">儲存</button></div>`;
   $('#hsHere').onclick = () => {
@@ -857,7 +866,7 @@ async function hrSettingsPage() {
     if (all && !(await ask('把這個上班時間套用到所有員工？\n\n每個人原本在「員工資料」設定的班別都會被覆蓋。', '套用到所有人'))) return;
     b.disabled = true;
     try {
-      const r = await api('hrSettingsSave', { settings: { lat: $('#hsLat').value.trim(), lng: $('#hsLng').value.trim(), radius: $('#hsRad').value, grace: $('#hsGr').value, dayHours: $('#hsDh').value, since: $('#hsSince').value, lateDeduct: $('#hsLd').checked,
+      const r = await api('hrSettingsSave', { settings: { lat: $('#hsLat').value.trim(), lng: $('#hsLng').value.trim(), radius: $('#hsRad').value, grace: $('#hsGr').value, dayHours: $('#hsDh').value, since: $('#hsSince').value, lateDeduct: $('#hsLd').checked, ...($('#hsSb') ? { saleBonus: $('#hsSb').value } : {}),
         workdays: $$('input[name=hsWd]:checked').map(c => Number(c.value)), shiftStart: $('#hsSt').value, shiftEnd: $('#hsEn').value, breakMin: $('#hsBrk').value, applyAll: all } });
       toast(r.applied ? `已儲存，並套用到 ${r.applied} 位員工` : '已儲存'); hrSettingsPage();
     } catch (y) { if (y.auth) return start(); $('#hsErr').textContent = y.message; b.disabled = false; }

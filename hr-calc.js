@@ -181,11 +181,12 @@ const HRC = (() => {
   }
 
   /** 薪資計算表的欄位：[代號, 名稱, earn 加項｜deduct 扣項] */
-  const PAY_COLS = [['base', '本薪', 'earn'], ['allow', '全勤獎金', 'earn'], ['ot', '加班費', 'earn'], ['bonus', '獎金', 'earn'], ['otherEarn', '其他加項', 'earn'],
+  const PAY_COLS = [['base', '本薪', 'earn'], ['allow', '全勤獎金', 'earn'], ['ot', '加班費', 'earn'], ['sale', '銷售獎金', 'earn'], ['bonus', '獎金', 'earn'], ['otherEarn', '其他加項', 'earn'],
     ['leave', '請假扣薪', 'deduct'], ['late', '遲到扣薪', 'deduct'], ['labor', '勞保', 'deduct'], ['health', '健保', 'deduct'], ['pension', '勞退自提', 'deduct'], ['otherDeduct', '其他扣項', 'deduct']];
   /** 薪資。回傳明細行 [{name, amount, kind:'earn'|'deduct', note, cat}] 與應發、應扣、實發。
+   *  sale：門市銷售獎金 { n 台數, rate 每台金額, note }
    *  overrides：計算表上手動填的金額 { 欄位代號: 金額 }，會取代自動算的那一欄；cols＝各欄金額、auto＝自動算的各欄金額 */
-  function computePay(p, month, att, reqs, S, adjustments, overrides) {
+  function computePay(p, month, att, reqs, S, adjustments, overrides, sale) {
     const hourly = p.payType === '時薪', salary = Number(p.salary) || 0;
     const rate = hourly ? salary : salary / 240; // 月薪換算時薪＝月薪 ÷ 30 ÷ 8
     const lines = [], add = (name, amount, kind, note, cat) => { amount = money(amount); if (amount) lines.push({ name, amount, kind, note: note || '', cat }); };
@@ -210,6 +211,7 @@ const HRC = (() => {
     add('健保自付', Number(p.healthIns) || 0, 'deduct', '', 'health');
     const pensionBase = hourly ? lines.filter(l => l.kind === 'earn').reduce((t, l) => t + l.amount, 0) : salary;
     if (Number(p.pensionPct)) add(`勞退自提 ${p.pensionPct}%`, pensionBase * Number(p.pensionPct) / 100, 'deduct', '', 'pension');
+    if (sale && sale.n) add('銷售獎金', sale.n * sale.rate, 'earn', `${sale.note || sale.n + ' 台'} × ${sale.rate}`, 'sale');
     (adjustments || []).forEach(a => { const v = Number(a.amount) || 0; if (v) add(a.name || (v > 0 ? '其他加項' : '其他扣項'), Math.abs(v), v > 0 ? 'earn' : 'deduct', a.note, v > 0 ? 'otherEarn' : 'otherDeduct'); });
     const sumBy = () => { const o = {}; lines.forEach(l => { o[l.cat] = (o[l.cat] || 0) + l.amount; }); return o; };
     const auto = sumBy(), ov = {};
