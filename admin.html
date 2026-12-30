@@ -54,6 +54,8 @@
   .table .pt-name { color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.4; margin-top: 3px; overflow-wrap: anywhere; } /* 零件名稱 */
   .num { font-variant-numeric: tabular-nums; }
   .pd-line { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid #f0f0f2; }
+  .ask-wrap ~ .lightbox { z-index: 320; } /* 從表單點開的照片要在表單上面 */
+  #bfPh .ph-grid { grid-template-columns: repeat(auto-fill, minmax(95px, 1fr)); } #bfPh .ph-add { min-height: 0; font-size: 14px; } #bfPh .ph img { height: auto; }
   #pdPhotos .ph-grid { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); }
   #pdPhotos .ph-add { min-height: 0; font-size: 14px; } #pdPhotos .ph img { height: auto; }
   @media (max-width: 760px) { .pd-line { grid-template-columns: auto auto 1fr; align-items: end; padding: 12px 0; } .pd-line > div:first-child { grid-column: 1 / -1; } .pd-line > button { justify-self: end; margin-bottom: 8px; } }
@@ -671,7 +673,7 @@
 <script src="weborder.js?v=20261225a"></script>
 <script src="parts.js?v=20261229f"></script>
 <script src="pos.js?v=20261230a"></script>
-<script src="book.js?v=20261230b"></script>
+<script src="book.js?v=20261230c"></script>
 <script>
 const app = $('#app');
 let orders = [];

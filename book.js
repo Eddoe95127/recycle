@@ -56,8 +56,8 @@ function bookMonthPage() {
     <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">固定支出 ${fixed.length ? `<span class="small muted" style="font-weight:400">${left ? `還有 ${left} 筆沒記` : '這個月都記好了'}</span>` : ''}</h3><a class="btn btn-ghost btn-sm" href="#book/settings">設定</a></div>
       ${fixed.length ? fixed.map(({ f, done, skip }) => `<div class="bk-row"><div>${bkTag(f.wh)} <b>${esc(f.name)}</b><div class="sub">${esc(f.cat)}・${f.every === 2 ? '每 2 個月' : '每月'} ${f.day} 號${f.amt ? '・$' + pm(f.amt) : '・金額不固定'}</div></div>${done.length ? `<span class="ok">✓ 已記 $${pm(bkSum(done))}</span>` : skip ? '<span class="small muted">上個月已記</span>' : ''}${done.length ? '' : `<button class="btn ${skip ? 'btn-ghost' : 'btn-dark'} btn-sm" data-bf="${esc(f.key)}">記帳</button>`}</div>`).join('') : '<p class="small muted" style="margin:8px 0 0">房租、網路這類每個月都要付的，先到「設定」建好，之後每個月按一下就能記帳，也看得出哪一筆還沒付。</p>'}</div>
     ${cats.length ? `<div class="card"><h3 style="margin:0 0 8px">各項目</h3>${cats.map(([c, v]) => `<div class="bk-bar"><span>${esc(c)}</span><i style="width:${Math.round(v / max * 100)}%"></i><b class="num">$${pm(v)}</b></div>`).join('')}</div>` : ''}
-    <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 4px 8px"><h3 style="margin:0">明細 <span class="small muted" style="font-weight:400">點一筆可以修改或刪除</span></h3>${list.length ? '<button class="btn btn-ghost btn-sm" id="bkCsv">⬇ CSV</button>' : ''}</div>
-    ${list.length ? `<table class="table bk-list"><thead><tr><th>日期</th><th>項目</th><th class="hide-m">付款方式</th><th class="hide-m">登記</th><th class="num">金額</th></tr></thead><tbody>${list.map(x => `<tr data-bk="${esc(x.id)}"><td class="num" style="text-align:left">${+x.date.slice(5, 7)}/${+x.date.slice(8)}</td><td>${bkTag(x.wh)} <b>${esc(x.cat)}</b>${x.note ? `<div class="sub">${esc(x.note)}</div>` : ''}</td><td class="hide-m">${esc(x.pay || '—')}</td><td class="hide-m small">${esc(x.by)}</td><td class="num"><b>$${pm(x.amt)}</b></td></tr>`).join('')}</tbody></table>` : '<div class="card empty">這個月還沒有記帳</div>'}`;
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 4px 8px"><h3 style="margin:0">明細 <span class="small muted" style="font-weight:400">點一筆可以看照片、修改或刪除</span></h3>${list.length ? '<button class="btn btn-ghost btn-sm" id="bkCsv">⬇ CSV</button>' : ''}</div>
+    ${list.length ? `<table class="table bk-list"><thead><tr><th>日期</th><th>項目</th><th class="hide-m">付款方式</th><th class="hide-m">登記</th><th class="num">金額</th></tr></thead><tbody>${list.map(x => `<tr data-bk="${esc(x.id)}"><td class="num" style="text-align:left">${+x.date.slice(5, 7)}/${+x.date.slice(8)}</td><td>${bkTag(x.wh)} <b>${esc(x.cat)}</b>${(x.photos || []).length ? ` <span class="sub" title="單據照片">📷 ${x.photos.length}</span>` : ''}${x.note ? `<div class="sub">${esc(x.note)}</div>` : ''}</td><td class="hide-m">${esc(x.pay || '—')}</td><td class="hide-m small">${esc(x.by)}</td><td class="num"><b>$${pm(x.amt)}</b></td></tr>`).join('')}</tbody></table>` : '<div class="card empty">這個月還沒有記帳</div>'}`;
   bkWhBind();
   const go = v => { bookM = v; bookRedraw(); };
   $('#bkPrev').onclick = () => go(bkAdd(m, -1)); $('#bkNext').onclick = () => go(bkAdd(m, 1)); if ($('#bkNow')) $('#bkNow').onclick = () => go(localDay().slice(0, 7));
@@ -75,21 +75,33 @@ function bookForm({ item, fix }) {
   const lastFix = fix ? bookD.items.filter(x => x.fix === fix.key).sort((a, b) => a.date < b.date ? 1 : -1)[0] : null;
   const v = item ? { ...item } : { wh: fix ? fix.wh || '' : bookW, date: fix ? `${m}-${String(Math.min(fix.day, lastDay)).padStart(2, '0')}` : today.slice(0, 7) === m ? today : m + '-01', cat: fix ? fix.cat : '', amt: fix && fix.amt ? fix.amt : '', pay: fix ? fix.pay : '', note: fix && fix.name !== fix.cat ? fix.name : '' };
   const cats = v.cat && !set.cats.includes(v.cat) ? [...set.cats, v.cat] : set.cats;
-  let busy = false;
+  v.photos = [...(v.photos || [])]; // 已存的是檔案代號，剛拍的是整張圖
+  let busy = false, reading = 0;
   const chips = (l, a, cur) => l.map(c => `<button type="button" class="btn btn-sm ${c === cur ? 'btn-dark' : 'btn-ghost'}" data-${a}="${esc(c)}">${esc(c)}</button>`).join('');
   w.className = 'ask-wrap';
   w.innerHTML = `<div class="ask-box pos-box" role="dialog" aria-modal="true" aria-label="記帳"><p style="font-weight:700;margin:0 0 12px">${item ? '修改這筆帳' : fix ? '記帳：' + esc(fix.name) : '記一筆'}</p>
+    ${v.photos.length ? '<div class="field" id="bfPh"></div>' : ''}
     <div class="field"><span>總部／永和店</span><div style="display:flex;flex-wrap:wrap;gap:8px">${chips(set.whs, 'w', v.wh)}</div></div>
     <div class="field"><span>項目</span><div style="display:flex;flex-wrap:wrap;gap:8px">${chips(cats, 'c', v.cat)}</div></div>
     <div class="grid2"><label class="field"><span>金額（NT$）</span><input class="input num" id="bfA" inputmode="numeric" autocomplete="off" value="${v.amt ? esc(v.amt) : ''}">${lastFix && !fix.amt ? `<small class="muted">上次 $${pm(lastFix.amt)}（${+lastFix.date.slice(5, 7)}/${+lastFix.date.slice(8)}）</small>` : ''}</label>
     <label class="field"><span>付款日期</span><input class="input" type="date" id="bfD" value="${esc(v.date)}"></label></div>
     <div class="field"><span>付款方式（選填）</span><div style="display:flex;flex-wrap:wrap;gap:8px">${chips(set.pays, 'p', v.pay)}</div></div>
     <label class="field"><span id="bfL">說明（選填）</span><input class="input" id="bfN" maxlength="100" value="${esc(v.note)}" placeholder="例：11–12 月電費"></label>
+    ${v.photos.length ? '' : '<div class="field" id="bfPh"></div>'}
     <p class="err" id="bfE" style="margin:0 0 10px"></p><div class="ask-btns">${item ? '<button type="button" class="btn btn-ghost" id="bfX" style="color:#e5484d">刪除</button>' : ''}<button type="button" class="btn btn-ghost" id="bfNo">取消</button><button type="button" class="btn btn-dark" id="bfOk">${item ? '儲存' : '記帳'}</button></div></div>`;
   document.body.appendChild(w);
   const err = t => { $('#bfE', w).textContent = t; }, label = () => { $('#bfL', w).textContent = v.cat === '其他' ? '說明（必填）' : '說明（選填）'; };
   const pick = (a, k, off) => $$(`[data-${a}]`, w).forEach(b => b.onclick = () => { const t = b.dataset[a]; v[k] = off && v[k] === t ? '' : t; $$(`[data-${a}]`, w).forEach(x => { x.className = 'btn btn-sm ' + (x.dataset[a] === v[k] ? 'btn-dark' : 'btn-ghost'); }); label(); err(''); });
   pick('w', 'wh'); pick('c', 'cat'); pick('p', 'pay', true); label();
+  const drawPh = () => {
+    const box = $('#bfPh', w), n = v.photos.length;
+    box.innerHTML = `<span>照片${n ? `（${n} 張，點一下放大）` : '（選填，收據、帳單拍起來留底）'}</span><div class="ph-grid">${v.photos.map((p, i) => `<div class="ph"><img ${/^data:/.test(p) ? `src="${p}" data-see` : `data-photo="${esc(p)}"`} alt="單據照片 ${i + 1}"><button type="button" class="ph-del" data-rm="${i}" aria-label="刪除照片">✕</button></div>`).join('')}${reading ? '<div class="ph-add">處理中…</div>' : pPhotoAdd(n)}</div>`;
+    loadPhotos(box);
+    $$('[data-see]', box).forEach(i => i.onclick = () => lightbox(i.src, '單據照片'));
+    $$('[data-rm]', box).forEach(b => b.onclick = () => { if (busy) return; v.photos.splice(+b.dataset.rm, 1); drawPh(); });
+    $$('[data-pdph]', box).forEach(inp => inp.onchange = async () => { reading++; const job = pReadPhotos(inp, n); drawPh(); try { v.photos.push(...await job); } finally { reading--; err(''); drawPh(); } });
+  };
+  drawPh();
   if (fix && !fix.amt) $('#bfA', w).focus();
   $('#bfNo', w).onclick = () => { if (!busy) w.remove(); };
   const run = async (btn, fn) => {
@@ -99,15 +111,18 @@ function bookForm({ item, fix }) {
   };
   $('#bfOk', w).onclick = e => {
     const amt = numv($('#bfA', w).value), date = $('#bfD', w).value, note = $('#bfN', w).value.trim();
+    if (reading) return err('照片還在處理，請稍等一下');
     if (!v.wh) return err('請選擇總部或永和店');
     if (!v.cat) return err('請選擇項目');
     if (!(amt > 0)) return err('請填寫金額');
     if (!date) return err('請選擇日期');
     if (v.cat === '其他' && !note) return err('選「其他」請填寫說明');
     run(e.currentTarget, async () => {
-      const r = await api('bookSave', { id: item ? item.id : '', key, item: { wh: v.wh, date, cat: v.cat, amt, pay: v.pay, note, fix: fix ? fix.key : '' } });
+      const pics = v.photos.filter(p => /^data:/.test(p)), old = item ? item.photos || [] : [];
+      const r = await api('bookSave', { id: item ? item.id : '', key, photoAdd: await stagedList(pics), photoDel: old.filter(p => !v.photos.includes(p)), item: { wh: v.wh, date, cat: v.cat, amt, pay: v.pay, note, fix: fix ? fix.key : '' } });
       bookD.items = bookD.items.filter(x => x.id !== r.item.id).concat(r.item);
-      const mm = r.item.date.slice(0, 7); toast(mm === m ? '已記帳' : `已記在 ${bkText(mm)}`);
+      const got = r.item.photos || []; if (pics.length && got.length >= pics.length) got.slice(-pics.length).forEach((id, i) => { photoCache[id] = pics[i]; }); // 剛拍的不用再下載
+      const mm = r.item.date.slice(0, 7); toast(mm === m ? item ? '已儲存' : '已記帳' : `已記在 ${bkText(mm)}`);
       if (mm.slice(0, 4) !== m.slice(0, 4)) bookD = null; // 日期在別年：重新讀
     });
   };
@@ -177,7 +192,8 @@ function mockBookApi(action, d, need) {
   if (action === 'bookData') return { ok: true, year: +d.year, items: copy(M.items.filter(x => x.date >= (d.year - 1) + '-12-01' && x.date <= d.year + '-12-31')), settings: copy(M.settings) };
   if (action === 'bookSave') {
     let o = M.items.find(x => x.id === d.id);
-    if (o) Object.assign(o, { ...d.item, fix: o.fix }); else { o = { id: 'BK' + String(++M.seq).padStart(3, '0'), ...d.item, by: s.name, at: localDay() }; M.items.push(o); }
+    const pics = l => (l || []).map(u => { if (/^stg:/.test(u)) return u.slice(4); const k = 'bk' + Date.now() + Math.random().toString(36).slice(2, 6); mockPhotos[k] = u; return k; });
+    if (o) Object.assign(o, { ...d.item, fix: o.fix, photos: (o.photos || []).filter(p => !d.photoDel.includes(p)).concat(pics(d.photoAdd)) }); else { o = { id: 'BK' + String(++M.seq).padStart(3, '0'), ...d.item, photos: pics(d.photoAdd), by: s.name, at: localDay() }; M.items.push(o); }
     return { ok: true, item: copy(o) };
   }
   if (action === 'bookDelete') { M.items = M.items.filter(x => x.id !== d.id); return { ok: true, id: d.id }; }
