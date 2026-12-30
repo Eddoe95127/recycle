@@ -73,8 +73,8 @@ function posFind(v) {
 }
 function posSearch(q) {
   q = String(q || '').trim(); if (!q) return [];
-  const parts = posD.parts.filter(p => qHit([p.id, p.name, p.barcode, p.category].join(' '), q)).slice(0, 12).map(p => ({ kind: 'part', p }));
-  const devs = posD.devs.filter(d => qHit([d.sku, d.model, d.capacity, d.color, d.serial].join(' '), q)).slice(0, 8).map(d => ({ kind: 'dev', d }));
+  const parts = posD.parts.filter(p => qHit([p.id, p.name, p.barcode, p.category].join(' '), q)).map(p => ({ kind: 'part', p }));
+  const devs = posD.devs.filter(d => qHit([d.sku, d.model, d.capacity, d.color, d.serial].join(' '), q)).map(d => ({ kind: 'dev', d }));
   return parts.concat(devs);
 }
 function posAdd(hit) {
@@ -124,12 +124,15 @@ function posCashierPage() {
     catch (x) { if (x.auth) return start(); $('#posOpenErr').textContent = x.message; btn.disabled = false; }
   };
   const q = $('#posQ');
+  let tab = 'part'; // 零件和二手機都有符合時，用上面兩顆按鈕切換
   const showHits = () => {
-    const hits = posSearch(q.value);
-    $('#posHits').innerHTML = hits.length ? `<div class="pos-hits">${hits.map((h, i) => h.kind === 'part'
+    const all = posSearch(q.value), nP = all.filter(h => h.kind === 'part').length, nD = all.length - nP, both = nP && nD;
+    const hits = both ? all.filter(h => h.kind === tab) : all;
+    $('#posHits').innerHTML = hits.length ? `<div class="pk-n">${both ? `<button type="button" data-ht="part" class="${tab === 'part' ? 'on' : ''}">零件 ${nP}</button><button type="button" data-ht="dev" class="${tab === 'dev' ? 'on' : ''}">二手機 ${nD}</button>` : `符合 ${hits.length} 項`}${hits.length > 6 ? (both ? '' : '・') + '往下滑看更多' : ''}</div><div class="pos-hits">${hits.map((h, i) => h.kind === 'part'
       ? `<button type="button" data-h="${i}"><span><b>${esc(h.p.name)}</b><small class="num">${esc(h.p.id)}・${esc(posWh)} 庫存 ${h.p.qty}</small></span><b class="num">$${pm(h.p.price)}</b></button>`
       : `<button type="button" data-h="${i}"><span><b>📱 ${esc(posDevLabel(h.d))}</b><small class="num">${esc(h.d.sku)}${h.d.serial ? '・' + esc(h.d.serial) : ''}${h.d.wh ? '・' + esc(h.d.wh) : ''}</small></span><b class="num">$${pm(h.d.cash)}</b></button>`).join('')}</div>`
       : q.value.trim() ? '<p class="small muted" style="margin:8px 4px">找不到，可以用「＋ 手動品項」</p>' : '';
+    $$('[data-ht]').forEach(b => b.onclick = () => { tab = b.dataset.ht; showHits(); });
     $$('[data-h]').forEach(b => b.onclick = () => { posAdd(hits[+b.dataset.h]); q.value = ''; $('#posHits').innerHTML = ''; posDrawCart(); q.focus(); });
   };
   q.oninput = showHits;

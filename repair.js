@@ -598,14 +598,12 @@ function repairDrawer(o) {
       ${rest.map(j => { const p = ed.parts[j]; return p.pid ? `<div class="rp-item rp-part rp-stock no-cost"><div class="rp-pk"><b>📦 ${esc(p.name)}</b><div class="small muted"><span class="num">${esc(p.pid)}</span>${pData ? `・${esc(pData.repairWh)} 現有 ${pQty(p.pid, pData.repairWh)}` : ''}・扣庫存</div></div>
             ${qtyBox(j)}
             <button type="button" class="ph-del static" data-pdel="${j}" aria-label="刪除">✕</button></div>`
-          : `<div class="rp-item rp-part no-cost"><input class="input" data-pname="${j}" list="rpPartList" value="${esc(p.name)}" placeholder="${pData ? '從零件庫存挑選（扣庫存），或直接輸入名稱' : '選擇或輸入零件名稱'}">
+          : `<div class="rp-item rp-part no-cost"><input class="input" data-pname="${j}" value="${esc(p.name)}" placeholder="${pData ? '從零件庫存挑選（扣庫存），或直接輸入名稱' : '選擇或輸入零件名稱'}">
             <button type="button" class="ph-del static" data-pdel="${j}" aria-label="刪除">✕</button></div>`; }).join('')}
       ${need.length ? `<div class="rp-sug ${left.length ? '' : 'on'}"><label><input type="checkbox" data-pnone ${left.length ? '' : 'checked'}><span><b>${ed.parts.some(p => p.pid) ? '其他項目沒有使用零件' : '沒有使用零件'}</b><small class="muted">${esc(need.join('、'))}・不扣庫存（例：手工清潔）</small></span></label></div>` : ''}
       ${left.length ? `<p class="small" style="margin:0 0 6px;color:#8a5300">還沒登記零件：${esc(left.join('、'))}。請勾選零件，或勾「沒有使用零件」。</p>` : ''}
       <button type="button" class="link" data-padd>＋ 新增其他零件</button>
       ${pData && rest.length ? `<p class="small muted" style="margin:4px 0 0">從清單選「編號　品名」的零件會扣 ${esc(pData.repairWh)} 庫存；直接打字的不扣庫存。</p>` : ''}`;
-    const pl = $('[data-plist]', d), key = (pData ? 1 : 0) + '|' + ed.items.map(x => x.name).join('|');
-    if (pl._k !== key) { pl._k = key; pl.innerHTML = `<datalist id="rpPartList">${[...(pData ? pData.parts.filter(p => !p.disabled).map(pLabel) : []), ...REPAIR_PARTS, ...ed.items.map(x => x.name).filter(Boolean)].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`; }
     $$('[data-psug]', box).forEach(el => el.onchange = () => {
       const j = have(el.dataset.psug), m = pPart(el.dataset.psug);
       if (el.checked && j < 0) ed.parts.push({ pid: m.id, name: m.name, qty: 1, uc: m.cost, cost: m.cost ?? '' }); else if (!el.checked && j >= 0) ed.parts.splice(j, 1);
@@ -621,6 +619,7 @@ function repairDrawer(o) {
       else ed.parts[+el.dataset.pname] = { pid: m.id, name: m.name, qty: 1, uc: m.cost, cost: m.cost ?? '' };
       drawParts();
     });
+    $$('[data-pname]', box).forEach(el => pCombo(el, () => [...(pData ? pComboParts() : []), ...[...new Set([...REPAIR_PARTS, ...ed.items.map(x => x.name).filter(Boolean)])].map(n => ({ v: n, b: n, s: pData ? '不扣庫存' : '' }))], () => el.oninput()));
     $$('[data-pqty]', box).forEach(el => el.oninput = () => { const p = ed.parts[+el.dataset.pqty]; p.qty = Math.max(1, numv(el.value) || 1); if (p.uc != null) { p.cost = Math.round(p.uc * p.qty); } });
     $$('[data-pdel]', box).forEach(b => b.onclick = () => { ed.parts.splice(+b.dataset.pdel, 1); drawParts(); });
     $('[data-padd]', box).onclick = () => { ed.parts.push({ name: '', cost: '' }); drawParts(); $$('[data-pname]', box).pop()?.focus({ preventScroll: true }); };

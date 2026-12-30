@@ -26,7 +26,23 @@ function pResolve(v) {
   const code = s.split(/[\s　]/)[0].toUpperCase();
   return pData.parts.find(p => p.id === code) || pData.parts.find(p => p.barcode && p.barcode === s) || pData.parts.find(p => pLabel(p) === s) || null;
 }
-const pPickList = (id, all) => `<datalist id="${id}">${pData.parts.filter(p => all || !p.disabled).map(p => `<option value="${esc(pLabel(p))}">`).join('')}</datalist>`;
+const pComboParts = all => pData.parts.filter(p => all || !p.disabled).map(p => ({ v: pLabel(p), b: p.name, s: p.id, k: [p.id, p.name, p.barcode, p.category].join(' ') }));
+/** 打關鍵字，下面列出全部符合的項目，可以一直往下滑（瀏覽器內建的選單在手機上只看得到一小段）。items()＝[{v 選到後填入的值, b 名稱, s 小字, k 搜尋用的字}] */
+function pCombo(el, items, pick) {
+  const row = el.closest('label.field') || el.parentNode; let box = null;
+  const close = () => { if (box) box.remove(); box = null; };
+  el.autocomplete = 'off';
+  el.addEventListener('input', () => {
+    if (!el.isConnected || !el.value.trim()) return close();
+    const L = items().filter(x => qHit(x.k || x.v, el.value));
+    if (!L.length) return close();
+    if (!box) { box = document.createElement('div'); box.className = 'pk-list'; row.after(box); }
+    box.innerHTML = `<div class="pk-n">符合 ${L.length} 項${L.length > 6 ? '・往下滑看更多' : ''}</div><div class="pos-hits">${L.map((x, i) => `<button type="button" data-i="${i}"><span><b>${esc(x.b)}</b>${x.s ? `<small class="num">${esc(x.s)}</small>` : ''}</span></button>`).join('')}</div>`;
+    box.onmousedown = e => { if (e.target.closest('button')) e.preventDefault(); }; // 輸入框不要先失焦
+    box.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const x = L[+b.dataset.i]; close(); el.value = x.v; pick(x); };
+  });
+  el.addEventListener('blur', e => { const t = e.relatedTarget; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) close(); }); // 換到別的欄位才收起來，滑清單時不收
+}
 /** 低於安全存量：每個倉庫 現有＋在途 < 安全存量 */
 function pLowRows() {
   const out = [];
@@ -450,8 +466,8 @@ function pDocForm(type, pre = {}) {
       ${ord ? `<label class="field"><span>預計到貨日（選填）</span><input class="input" type="date" id="pdDue" value="${esc(st.due)}"></label>` : ''}
       <label class="field"><span>備註</span><input class="input" id="pdNote" value="${esc(st.note)}"></label></div>
       <div class="card"><h3>${ord ? '訂購商品' : '品項'}</h3>
-        <div style="display:flex;gap:8px"><input class="input" id="pdAdd" list="pdlist" placeholder="${ord ? '選零件，或直接輸入商品名稱' : '輸入編號／品名，或掃描條碼後按 Enter'}" style="flex:1"><button type="button" class="btn btn-ghost btn-sm" id="pdAddBtn">加入</button></div>
-        ${pPickList('pdlist')}${ord ? '<p class="small muted" style="margin:6px 0 0">清單沒有的商品直接打名稱按「加入」，例：iPhone 17 藍色 256G。</p>' : ''}
+        <div style="display:flex;gap:8px"><input class="input" id="pdAdd" placeholder="${ord ? '選零件，或直接輸入商品名稱' : '輸入編號／品名，或掃描條碼後按 Enter'}" style="flex:1"><button type="button" class="btn btn-ghost btn-sm" id="pdAddBtn">加入</button></div>
+        ${ord ? '<p class="small muted" style="margin:6px 0 0">清單沒有的商品直接打名稱按「加入」，例：iPhone 17 藍色 256G。</p>' : ''}
         ${type === '盤點' ? `<div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap"><span class="small muted">一次載入：</span><select class="input" id="pdCat" style="max-width:200px"><option value="">全部零件</option>${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select><button type="button" class="btn btn-ghost btn-sm" id="pdLoad">載入</button></div>
           <p class="small muted" style="margin:6px 0 0">實盤留空的品項不會存；存檔時以當下帳面數計算差異。</p>` : ''}
         <div id="pdLines" style="margin-top:8px">${st.items.length ? st.items.map(lineHTML).join('') : '<p class="small muted">還沒有品項</p>'}</div>
@@ -503,6 +519,7 @@ function pDocForm(type, pre = {}) {
     $('#pdAdd', d).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
     $('#pdAdd', d).onchange = () => { if ($('#pdAdd', d) && pResolve($('#pdAdd', d).value)) add(); };
     $('#pdAddBtn', d).onclick = add;
+    pCombo($('#pdAdd', d), pComboParts, add);
     if ($('#pdLoad', d)) $('#pdLoad', d).onclick = () => {
       keep(); const c = $('#pdCat', d).value;
       pData.parts.filter(p => !p.disabled && (!c || p.category === c) && !st.items.some(it => it.pid === p.id)).forEach(p => st.items.push({ pid: p.id, counted: '' }));
@@ -647,7 +664,7 @@ function labelDialog(items = [], title = '列印條碼標籤') {
     const cfg = lbCfg(), [cw, ch] = cfg.size.split('x').map(Number), ps = list.map(lbItem), none = ps.filter(p => !p.barcode).length, noPrice = cfg.price ? ps.filter(p => !p.price).length : 0;
     const thin = ps.filter(p => { const b = p.barcode && lbBars(p.barcode, cw); return p.barcode && (!b || b.thin); }).length, z = Math.min(1.7, 300 / (cw * 96 / 25.4));
     w.innerHTML = `<div class="ask-box pos-box" role="dialog" aria-modal="true"><b style="font-size:18px">🏷 ${esc(title)}</b>
-      <div style="display:${devs ? 'none' : 'flex'};gap:8px;margin:12px 0"><input class="input" id="lbAdd" list="lblist" placeholder="輸入編號／品名，或掃描條碼" style="flex:1;min-width:0"><button type="button" class="btn btn-ghost btn-sm" id="lbAddB">加入</button>${devs ? '' : pPickList('lblist')}</div>
+      <div style="display:${devs ? 'none' : 'flex'};gap:8px;margin:12px 0"><input class="input" id="lbAdd" placeholder="輸入編號／品名，或掃描條碼" style="flex:1;min-width:0"><button type="button" class="btn btn-ghost btn-sm" id="lbAddB">加入</button></div>
       <div style="max-height:32vh;overflow:auto${devs ? ';margin-top:12px' : ''}">${list.map((x, i) => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #ececf0"><div style="flex:1;min-width:0"><b>${esc(ps[i].name)}</b><div class="small muted num">${esc(devs ? ps[i].id : ps[i].barcode || '還沒有條碼')}${cfg.price ? '・' + (ps[i].price ? '$' + money(ps[i].price) : devs ? '沒有建議售價' : '沒有售價') : ''}</div></div>
         <input class="input num" data-lq="${i}" inputmode="numeric" aria-label="張數" value="${esc(x.qty)}" style="width:72px;text-align:center"><span class="small">張</span><button type="button" class="ph-del static" data-lx="${i}" aria-label="移除">✕</button></div>`).join('') || '<p class="small muted" style="margin:12px 0">先加入要印條碼的零件</p>'}</div>
       <div style="display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;margin:12px 0">
@@ -667,6 +684,7 @@ function labelDialog(items = [], title = '列印條碼標籤') {
     $('#lbAdd', w).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
     $('#lbAdd', w).onchange = () => { if ($('#lbAdd', w) && pResolve($('#lbAdd', w).value)) add(); };
     $('#lbAddB', w).onclick = add;
+    if (!devs) pCombo($('#lbAdd', w), pComboParts, add);
     $$('[data-lq]', w).forEach(el => el.oninput = () => { list[+el.dataset.lq].qty = el.value; $('#lbN', w).textContent = count(); });
     $$('[data-lx]', w).forEach(b => b.onclick = () => { list.splice(+b.dataset.lx, 1); draw(); });
     $$('input[name=lbP]', w).forEach(x => x.onchange = () => { lbSet({ price: x.value === '1' }); draw(); $('input[name=lbP]:checked', w).focus({ preventScroll: true }); });
@@ -1152,7 +1170,7 @@ async function partsMovesPage(refresh) {
   const q = pMoveQ;
   app.innerHTML = `${pagesNav('parts/moves')}
     <div class="card" style="margin-top:18px"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;align-items:end">
-      <label class="field" style="margin:0"><span>零件</span><input class="input" id="pmPid" list="pmlist" value="${esc(q.pid ? pLabel(pPart(q.pid) || { id: q.pid, name: '' }) : '')}" placeholder="全部"></label>${pPickList('pmlist', true)}
+      <label class="field" style="margin:0"><span>零件</span><input class="input" id="pmPid" value="${esc(q.pid ? pLabel(pPart(q.pid) || { id: q.pid, name: '' }) : '')}" placeholder="全部"></label>
       <label class="field" style="margin:0"><span>倉庫</span><select class="input" id="pmWh"><option value="">全部</option>${pWhs().map(w => `<option ${w === q.wh ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select></label>
       <label class="field" style="margin:0"><span>類別</span><select class="input" id="pmKind"><option value="">全部</option>${PMOVE_KINDS.map(k => `<option ${k === q.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
       <label class="field" style="margin:0"><span>從</span><input class="input" type="date" id="pmFrom" value="${esc(q.from)}"></label>
@@ -1176,7 +1194,7 @@ async function partsMovesPage(refresh) {
       ${pMoves.length >= 3000 ? '<p class="small muted" style="margin:8px 4px">只顯示最近 3000 筆，請縮小條件</p>' : ''}`;
     $$('#pmtbl tbody tr').forEach(tr => tr.onclick = () => { const r = tr.dataset.ref; if (pData.docs.some(o => o.id === r)) pDocDrawer(r); else if (/^RP/.test(r)) { const o = typeof repairs !== 'undefined' && repairs.find(x => x.id === r); if (o) repairDrawer(o); else toast('維修單 ' + r + '：請到「維修單／保固查詢」搜尋'); } });
   };
-  $('#pmGo').onclick = run;
+  $('#pmGo').onclick = run; pCombo($('#pmPid'), () => pComboParts(true), run);
   $('#pmCsv').onclick = () => { if (!pMoves) return; csvDownload(`零件異動_${localDay()}.csv`, ['時間', '產品編號', '品名', '倉庫', '類別', '數量', ...(pCost() ? ['單位成本'] : []), '單號', '人員', '備註'], pMoves.map(m => [m.at, m.pid, m.name, m.wh, m.kind, m.qty, ...(pCost() ? [m.cost] : []), m.ref, m.by, m.note])); };
   if (pMoves && !refresh) draw(); else run();
 }

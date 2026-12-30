@@ -487,6 +487,8 @@
   @media (max-width: 900px) { .pos-wrap { grid-template-columns: 1fr; } }
   .pos-search { display: flex; gap: 8px; } .pos-search .input { flex: 1; font-size: 17px; padding: 14px 16px; }
   .pos-hits { background: #fff; border-radius: 14px; border: 1px solid var(--line-2, #e5e5ea); margin-top: 8px; overflow: hidden; }
+  .pk-list .pos-hits, #posHits .pos-hits { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; margin-top: 4px; } .pk-list { margin: 8px 0; grid-column: 1 / -1; }
+  .pk-n { font-size: 13px; color: var(--muted); margin: 8px 4px 0; } .pk-n button { border: 1px solid var(--line-2, #e5e5ea); background: #fff; border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 700; margin-right: 6px; cursor: pointer; } .pk-n button.on { background: #1d1d1f; color: #fff; }
   .pos-hits button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border: 0; border-bottom: 1px solid #f0f0f2; background: #fff; text-align: left; font: inherit; cursor: pointer; }
   .pos-hits button:active { background: #f2f2f4; } .pos-hits small { display: block; color: #86868b; font-size: 12px; margin-top: 2px; }
   .pos-quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 14px; }
@@ -671,10 +673,10 @@
 <script src="pricing.js?v=20261229e"></script>
 <script src="hr-calc.js?v=20261231a"></script>
 <script src="hr.js?v=20261231a"></script>
-<script src="repair.js?v=20261229d"></script>
+<script src="repair.js?v=20261231a"></script>
 <script src="weborder.js?v=20261225a"></script>
-<script src="parts.js?v=20261229f"></script>
-<script src="pos.js?v=20261231a"></script>
+<script src="parts.js?v=20261231a"></script>
+<script src="pos.js?v=20261231b"></script>
 <script src="book.js?v=20261230c"></script>
 <script>
 const app = $('#app');
