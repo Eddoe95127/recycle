@@ -459,6 +459,9 @@
   .pos-paypick { margin: 14px 0 4px; } .pos-paypick > span { display: block; font-size: 13px; color: #6e6e73; margin-bottom: 6px; }
   .pos-pays { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin: 10px 0 12px; }
   .pos-pays > div { background: #fff; border: 1px solid var(--line-2, #e5e5ea); border-radius: 12px; padding: 9px 12px; min-width: 0; } .pos-pays span { display: block; font-size: 12.5px; color: #6e6e73; } .pos-pays b { font-size: 18px; }
+  .sh-cnt tbody tr, .sh-cost tbody tr { cursor: default; } .sh-cnt .input { width: 130px; text-align: right; } .sh-cnt .sh-p td { color: #6e6e73; } /* 日結清點表；sh-p＝現金明細 */
+  @media (min-width: 761px) { .sh-cnt td { vertical-align: middle; } .sh-cnt th.num, .sh-cnt td.num, .sh-cost td.num { text-align: right; } .sh-cnt .input { margin-left: auto; } .sh-cnt td:last-child { min-width: 80px; font-weight: 600; } .sh-cnt .sh-p td { padding-top: 9px; padding-bottom: 9px; } }
+  @media (max-width: 760px) { .sh-cnt td[data-l] { align-items: center; } .sh-cnt .sh-p { display: flex; justify-content: space-between; padding: 9px 14px; } .sh-cnt .sh-p .x { display: none; } .sh-cost tr { display: flex; align-items: center; gap: 10px; } .sh-cost td { flex: none; width: auto !important; } .sh-cost td:first-child { flex: 1; min-width: 0; } }
   .pos-pays .all { background: #1d1d1f; border-color: #1d1d1f; color: #fff; } .pos-pays .all span { color: #d2d2d7; } .pos-pays .zero b { color: #aeaeb2; font-weight: 500; }
   .pos-shift.on { border-color: #34c75966; background: #f3fcf5; }
   .pos-open { border: 2px solid #ff9500; }
@@ -653,7 +656,7 @@
 <script src="repair.js?v=20261229d"></script>
 <script src="weborder.js?v=20261225a"></script>
 <script src="parts.js?v=20261229f"></script>
-<script src="pos.js?v=20261228c"></script>
+<script src="pos.js?v=20261230a"></script>
 <script>
 const app = $('#app');
 let orders = [];

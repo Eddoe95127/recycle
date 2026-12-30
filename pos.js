@@ -96,7 +96,7 @@ function posQuickList() {
   }).filter(Boolean);
 }
 /** 各付款方式收了多少（退貨已扣掉）：總額、現金、刷卡、LINE Pay… 沒收的方式顯示 0 */
-const posPaysBar = (total, by) => `<div class="pos-pays">${[['總額', total], ...[...new Set([...((posD && posD.settings.pays) || []), ...Object.keys(by)])].map(m => [m, by[m] || 0])].map(([m, v], i) => `<div class="${i ? v ? '' : 'zero' : 'all'}"><span>${esc(m)}</span><b class="num">$${pm(v)}</b></div>`).join('')}</div>`;
+const posPaysBar = (total, by, hideZero) => `<div class="pos-pays">${[['總額', total], ...[...new Set([...((posD && posD.settings.pays) || []), ...Object.keys(by)])].map(m => [m, by[m] || 0]).filter(x => !hideZero || x[1])].map(([m, v], i) => `<div class="${i ? v ? '' : 'zero' : 'all'}"><span>${esc(m)}</span><b class="num">$${pm(v)}</b></div>`).join('')}</div>`;
 function posCashierPage() {
   const sh = posD.shift, set = posD.settings;
   const shiftBar = sh ? `<div class="pos-shift on"><span>🟢 營業中 <b class="num">${esc(sh.id)}</b>・${esc(sh.openBy)} ${esc(sh.openAt.slice(11))} 開班・本班 ${sh.sum.count} 筆${sh.sum.cost ? `・雜支 <b class="num">$${pm(sh.sum.cost)}</b>` : ''}</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-sm" id="posCost" ${P('use_pos') ? '' : 'disabled'}>＋ 當日雜支</button><a class="btn btn-ghost btn-sm" href="#pos/shift">日結／交班</a></span></div>`
@@ -387,6 +387,12 @@ function posCostForm(done) {
   };
 }
 /* ---------- 開班／日結／交班紀錄 ---------- */
+/** 現金拆開列：開班零用金、現金收款、雜支。加起來和系統金額不一樣就不拆（避免誤導） */
+function posCashParts(sh) {
+  const f = numv(sh.float), c = (sh.sum.pays || {})['現金'] || 0, x = sh.sum.cost || 0, t = (sh.sum.expected || {})['現金'] || 0;
+  return f + c - x === t ? [['開班零用金', f], [c < 0 ? '現金退款' : '現金收款', c], ...(x ? [['當日雜支', -x]] : [])] : [];
+}
+const posAmt = v => (v < 0 ? '－$' : '$') + pm(Math.abs(v));
 async function posShiftPage(refresh) {
   const sh = posD.shift, set = posD.settings;
   app.innerHTML = `${posTabs('pos/shift')}
@@ -406,12 +412,12 @@ async function posShiftPage(refresh) {
     const methods = [...new Set([...set.pays, ...Object.keys(sh.sum.expected)])].filter(m => m === '現金' || sh.sum.expected[m]);
     const costs = sh.costs || [];
     $('#shCur').innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">當日雜支 <span class="num" id="shCostSum">NT$ ${pm(sh.sum.cost || 0)}</span></h3><button class="btn btn-ghost btn-sm" id="shCost" ${P('use_pos') ? '' : 'disabled'}>＋ 登記雜支</button></div>
-      ${costs.length ? `<table class="table" style="margin-top:8px"><tbody>${costs.map(c => `<tr><td><b>${esc(c.cat)}</b><div class="sub">${esc([c.note, c.at.slice(5) + ' ' + c.by].filter(Boolean).join('・'))}</div></td><td class="num">$${pm(c.amt)}</td><td style="width:1%"><button type="button" class="ph-del static" data-cd="${esc(c.key)}" aria-label="刪除這筆雜支" ${P('use_pos') ? '' : 'disabled'}>✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted" style="margin:8px 0 0">這一班還沒有雜支。從收銀機拿現金買東西、付運費，都記在這裡。</p>'}</div>
+      ${costs.length ? `<table class="table sh-cost" style="margin-top:8px"><tbody>${costs.map(c => `<tr><td><b>${esc(c.cat)}</b><div class="sub">${esc([c.note, c.at.slice(5) + ' ' + c.by].filter(Boolean).join('・'))}</div></td><td class="num">$${pm(c.amt)}</td><td style="width:1%"><button type="button" class="ph-del static" data-cd="${esc(c.key)}" aria-label="刪除這筆雜支" ${P('use_pos') ? '' : 'disabled'}>✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted" style="margin:8px 0 0">這一班還沒有雜支。從收銀機拿現金買東西、付運費，都記在這裡。</p>'}</div>
     <div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><h3 style="margin:0">🟢 營業中 <span class="num">${esc(sh.id)}</span></h3><span class="small muted">${esc(sh.openBy)} ${esc(sh.openAt)} 開班・零用金 $${pm(sh.float)}</span></div>
-      <p class="small muted" style="margin:6px 0 12px">本班 ${sh.sum.count} 筆銷售，各付款方式收款如下：</p>${posPaysBar(sh.sum.net, sh.sum.pays || {})}
+      <p class="small muted" style="margin:6px 0 12px">本班 ${sh.sum.count} 筆銷售，各付款方式收款如下（不含開班零用金）：</p>${posPaysBar(sh.sum.net, sh.sum.pays || {}, true)}
       <p class="small muted" style="margin:14px 0 12px">請清點各付款方式（現金請連零用金一起點），系統會比對差額。</p>
-      <table class="table"><thead><tr><th>付款方式</th><th class="num">系統金額</th><th class="num">清點金額</th><th class="num">差額</th></tr></thead><tbody>
-      ${methods.map(m => `<tr><td>${esc(m)}${m === '現金' ? `<div class="sub">含零用金${sh.sum.cost ? '，已扣雜支 $' + pm(sh.sum.cost) : ''}</div>` : ''}</td><td class="num">$${pm(sh.sum.expected[m] || 0)}</td><td class="num"><input class="input num" data-cnt="${esc(m)}" inputmode="numeric" style="width:120px;margin-left:auto"></td><td class="num" data-dif="${esc(m)}">—</td></tr>`).join('')}</tbody></table>
+      <table class="table sh-cnt"><thead><tr><th>付款方式</th><th class="num">系統金額</th><th class="num">清點金額</th><th class="num">差額</th></tr></thead><tbody>
+      ${methods.map(m => `${m === '現金' ? posCashParts(sh).map(([n, v]) => `<tr class="sh-p"><td>${n}</td><td class="num">${posAmt(v)}</td><td class="x"></td><td class="x"></td></tr>`).join('') : ''}<tr><td><b>${m === '現金' ? '現金合計' : esc(m)}</b>${m === '現金' ? '<div class="sub">收銀機裡應該有的現金</div>' : ''}</td><td class="num" data-l="系統金額">$${pm(sh.sum.expected[m] || 0)}</td><td class="num" data-l="清點金額"><input class="input num" data-cnt="${esc(m)}" inputmode="numeric" aria-label="${esc(m)}清點金額"></td><td class="num" data-l="差額" data-dif="${esc(m)}">—</td></tr>`).join('')}</tbody></table>
       <label class="field" style="margin-top:10px"><span>交班備註（選填）</span><input class="input" id="shNote" placeholder="例：交給晚班 Eddie、零用金留 5000"></label>
       <button class="btn btn-dark btn-block" id="shClose" ${P('use_pos') ? '' : 'disabled'}>日結／交班</button><p class="err" id="shErr"></p></div>`;
     $$('[data-cnt]').forEach(i => i.oninput = () => { const m = i.dataset.cnt, td = $(`[data-dif="${m}"]`); if (i.value === '') { td.textContent = '—'; td.style.color = ''; return; } const dv = numv(i.value) - (sh.sum.expected[m] || 0); td.textContent = (dv > 0 ? '+' : '') + pm(dv); td.style.color = dv ? '#e5484d' : '#1a7f37'; });
@@ -451,8 +457,8 @@ function posPrintShift(x) {
   const td = 'border:1px solid #999;padding:4px 6px';
   posSlip(`日結 ${x.id}`, `
     <div style="text-align:center;font-size:15px;font-weight:800">日結表</div><div style="text-align:center">${esc(x.wh)}・${esc(x.id)}</div>
-    <p>開班：${esc(x.openAt)} ${esc(x.openBy)}<br>日結：${esc(x.closeAt)} ${esc(x.closeBy)}<br>零用金：${pm(x.float)}<br>銷售 ${x.sum.count} 筆</p>
-    <p style="margin-bottom:4px"><b>收款總額 NT$ ${pm(x.sum.net)}</b></p><table style="margin-bottom:10px">${Object.keys(x.sum.pays || {}).map(m => `<tr><td style="${td}">${esc(m)}</td><td style="${td};text-align:right">${pm(x.sum.pays[m])}</td></tr>`).join('')}</table><p style="margin-bottom:4px"><b>清點</b>（現金含零用金）</p>
+    <p>開班：${esc(x.openAt)} ${esc(x.openBy)}<br>日結：${esc(x.closeAt)} ${esc(x.closeBy)}<br>開班零用金：${pm(x.float)}<br>銷售 ${x.sum.count} 筆</p>
+    <p style="margin-bottom:4px"><b>收款總額 NT$ ${pm(x.sum.net)}</b></p><table style="margin-bottom:10px">${Object.keys(x.sum.pays || {}).map(m => `<tr><td style="${td}">${esc(m)}</td><td style="${td};text-align:right">${pm(x.sum.pays[m])}</td></tr>`).join('')}</table>${(l => l.length ? `<p style="margin-bottom:4px"><b>現金明細</b></p><table style="margin-bottom:10px">${[...l, ['現金合計', x.sum.expected['現金'] || 0]].map(([n, v], i) => `<tr><td style="${td}">${i === l.length ? `<b>${n}</b>` : n}</td><td style="${td};text-align:right">${i === l.length ? `<b>${pm(v)}</b>` : pm(v)}</td></tr>`).join('')}</table>` : '')(posCashParts(x))}<p style="margin-bottom:4px"><b>清點</b>（現金含開班零用金）</p>
     <table><tr><th style="${td}">方式</th><th style="${td}">系統</th><th style="${td}">清點</th><th style="${td}">差額</th></tr>${ms.map(m => `<tr><td style="${td}">${esc(m)}</td><td style="${td};text-align:right">${pm((x.sum.expected || {})[m] || 0)}</td><td style="${td};text-align:right">${pm((x.counted || {})[m] || 0)}</td><td style="${td};text-align:right">${pm((x.diff || {})[m] || 0)}</td></tr>`).join('')}</table>
     ${(x.costs || []).length ? `<p style="margin-bottom:4px"><b>當日雜支 NT$ ${pm(x.sum.cost)}</b>（系統現金已扣除）</p><table>${x.costs.map(c => `<tr><td style="${td}">${esc(c.cat)}${c.note ? '：' + esc(c.note) : ''}</td><td style="${td};text-align:right;white-space:nowrap">${pm(c.amt)}</td></tr>`).join('')}</table>` : ''}
     ${x.note ? `<p>備註：${esc(x.note)}</p>` : ''}<div style="margin-top:30px;border-bottom:1px solid #000;height:30px"></div><div>日結人員簽名</div>`);
