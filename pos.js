@@ -13,7 +13,7 @@ const posCost = () => !!posD && posD.canCost && !SHOP;
 const posProfit = () => posCost() && P('view_profit');
 const posCart = (() => { try { return JSON.parse(sessionStorage.getItem('posCart') || 'null'); } catch (e) { return null; } })() || { items: [], discount: '', phone: '', member: '', taxId: '', carrier: '', note: '' };
 const posCartSave = () => { try { sessionStorage.setItem('posCart', JSON.stringify(posCart)); } catch (e) {} };
-const posCartClear = () => { Object.assign(posCart, { items: [], discount: '', phone: '', member: '', taxId: '', carrier: '', note: '', pm: '' }); posCartSave(); };
+const posCartClear = () => { Object.assign(posCart, { items: [], discount: '', phone: '', member: '', taxId: '', carrier: '', note: '', pm: '', phRep: '' }); posCartSave(); };
 const posLineNet = it => Math.max(0, numv(it.qty) * numv(it.price) - numv(it.disc));
 const posGross = () => posCart.items.reduce((t, it) => t + posLineNet(it), 0);
 const posTotal = () => Math.max(0, posGross() - Math.min(numv(posCart.discount), posGross()));
@@ -161,6 +161,8 @@ async function posRepairAdd(r) {
   }
   r.lines.forEach((l, ri) => posCart.items.push({ kind: 'rep', rid: r.id, ri, dev: r.dev, name: l.name, qty: 1, price: l.price, disc: '', ...(r.pre ? { pre: 1, pm: r.payment } : {}) }));
   if (r.pre) posCart.pm = ''; // 已收款的維修單照它的付款方式
+  const tel = String(r.phone || '').replace(/\D/g, '');
+  if (!String(posCart.phone).trim() && tel.length >= 8) Object.assign(posCart, { phone: tel, member: String(r.customer || '').trim().slice(0, 30), phRep: r.id }); // 會員欄還沒填：帶維修單的客人
   posCartSave(); posDrawCart(); toast(`已帶入 ${r.customer} 的維修單`);
 }
 async function posRepairPull(id) {
@@ -247,13 +249,13 @@ function posDrawCart() {
   if ($('#posClr')) $('#posClr').onclick = async () => { if (await ask('清空購物車？', '清空')) { posCartClear(); posDrawCart(); } };
   $$('[data-dec]', el).forEach(b => b.onclick = () => { const it = c.items[+b.dataset.dec]; it.qty = Math.max(1, numv(it.qty) - 1); redraw(); });
   $$('[data-inc]', el).forEach(b => b.onclick = () => { const it = c.items[+b.dataset.inc]; it.qty = numv(it.qty) + 1; redraw(); });
-  $$('[data-rm]', el).forEach(b => b.onclick = () => { const it = c.items[+b.dataset.rm]; if (it.kind === 'rep') { const n = c.items.filter(x => x.rid === it.rid).length; c.items = c.items.filter(x => x.rid !== it.rid); if (n > 1) toast('維修單整張移除了'); } else c.items.splice(+b.dataset.rm, 1); redraw(); });
+  $$('[data-rm]', el).forEach(b => b.onclick = () => { const it = c.items[+b.dataset.rm]; if (it.kind === 'rep') { const n = c.items.filter(x => x.rid === it.rid).length; c.items = c.items.filter(x => x.rid !== it.rid); if (c.phRep === it.rid) { c.phRep = ''; c.member = ''; $('#posPh').value = ''; $('#posMem').value = ''; } if (n > 1) toast('維修單整張移除了'); } else c.items.splice(+b.dataset.rm, 1); redraw(); });
   $$('[data-qty]', el).forEach(i => i.onchange = () => { c.items[+i.dataset.qty].qty = Math.max(1, Math.round(numv(i.value)) || 1); redraw(); });
   $$('[data-price]', el).forEach(i => i.onchange = () => { c.items[+i.dataset.price].price = i.value === '' ? '' : numv(i.value); redraw(); });
   $$('[data-disc]', el).forEach(i => i.onchange = () => { c.items[+i.dataset.disc].disc = i.value === '' ? '' : numv(i.value); redraw(); });
   $$('[data-cpm]', el).forEach(b => b.onclick = () => { c.pm = b.dataset.cpm; redraw(); });
   ['#posDisc'].forEach(k => { $(k).onchange = redraw; });
-  $('#posPh').onchange = redraw;
+  $('#posPh').onchange = () => { c.phRep = ''; redraw(); }; // 自己改過電話：移除維修單時不清掉
   ['#posMem', '#posTax', '#posCar', '#posNote'].forEach(k => { $(k).oninput = keep; });
   $('#posPay').onclick = () => { keep(); posPayDialog(); };
 }
