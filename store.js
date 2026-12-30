@@ -1658,6 +1658,8 @@ let stLimit = LIST_STEP;
 /** 明細排序：最新的在最上面。已售出看銷售日期，其他（在庫、整理中）看入庫時間 */
 const stTimeOf = r => r.status === '已售出' ? [String(r.saleDate || '').slice(0, 10), String(r.updatedAt || '')] : [String(r.inAt || '').slice(0, 10), String(r.inAt || '')];
 const stByTime = (a, b) => { const x = stTimeOf(a), y = stTimeOf(b); return y[0].localeCompare(x[0]) || y[1].localeCompare(x[1]) || String(b.sku).localeCompare(String(a.sku)); };
+/** 手機／平板的明細沒有 IMEI／序號欄：顯示在型號下面（15 碼數字是 IMEI，其他是序號） */
+const snLine = v => v ? `<div class="st-sn"><span class="sub">${/^\d{15}$/.test(v) ? 'IMEI' : '序號'}</span> <b class="num">${esc(v)}</b></div>` : '<div class="st-sn sub">IMEI／序號未填</div>';
 function drawStock() {
   if (stView === 'model') return drawModelSummary();
   if (stView === 'price') return drawSalePrices();
@@ -1669,7 +1671,7 @@ function drawStock() {
   const saleP = r => r.salePrice != null && r.salePrice !== '' ? Number(r.salePrice) : null;
   const pool = stockVisible(false, true).map(r => famOf(r.model, r.category));
   $('#stTbl').innerHTML = famBar(f => f ? pool.filter(x => x === f).length : pool.length) + (list.length ? `<table class="table ${sold ? 'st-sold' : ''}"><thead><tr>${bat ? `<th class="st-ck"><input type="checkbox" id="stAll" ${allOn ? 'checked' : ''} aria-label="全選"></th>` : ''}<th>商品</th><th class="c">電池健康度</th><th class="hide-m hide-t">IMEI／序號</th><th class="hide-m hide-t">狀況／備註</th><th class="c">原盒</th>${stockCost() ? '<th class="hide-m">成本</th>' : ''}<th class="c${sold ? ' hide-t' : ''}">保固</th><th${sgT}>建議售價</th>${sold ? '<th>銷售價格</th>' : ''}${prof ? '<th>銷售毛利</th>' : ''}<th>狀態</th></tr></thead><tbody>
-    ${list.slice(0, stLimit).map(r => `<tr data-sku="${esc(r.sku)}" class="${stSel.has(r.sku) ? 'sel' : ''}">${bat ? `<td class="st-ck"><input type="checkbox" data-ck="${esc(r.sku)}" ${stSel.has(r.sku) ? 'checked' : ''} aria-label="勾選"></td>` : ''}<td class="st-prod"><b>${esc(r.model)}</b>${r.capacity ? ` <b>${esc(r.capacity)}</b>` : ''}${r.color ? ' ' + colorTag(r.color) : ''}<div class="sub" style="white-space:nowrap">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}</div></td>
+    ${list.slice(0, stLimit).map(r => `<tr data-sku="${esc(r.sku)}" class="${stSel.has(r.sku) ? 'sel' : ''}">${bat ? `<td class="st-ck"><input type="checkbox" data-ck="${esc(r.sku)}" ${stSel.has(r.sku) ? 'checked' : ''} aria-label="勾選"></td>` : ''}<td class="st-prod"><b>${esc(r.model)}</b>${r.capacity ? ` <b>${esc(r.capacity)}</b>` : ''}${r.color ? ' ' + colorTag(r.color) : ''}${snLine(r.serial)}<div class="sub" style="white-space:nowrap">${esc(r.sku)}・入庫 ${esc(r.inAt.slice(0, 10))}</div></td>
       <td class="c num"><span class="m-lbl sub">電池健康度 </span>${r.battery ? `<b>${esc(r.battery)}%</b>` : '<span class="sub">—</span>'}${r.cycles ? `<div class="sub">循環 ${esc(r.cycles)} 次</div>` : ''}</td>
       <td class="num sub hide-m hide-t">${esc(r.serial || '—')}</td>
       <td class="hide-m hide-t ${r.notes ? '' : 'sub'}" style="max-width:220px;white-space:normal">${r.notes ? `<b style="color:#1d1d1f">${esc(r.notes)}</b>` : '—'}</td>
