@@ -464,12 +464,15 @@
   @media (max-width: 760px) { .sh-cnt td[data-l] { align-items: center; } .sh-cnt .sh-p { display: flex; justify-content: space-between; padding: 9px 14px; } .sh-cnt .sh-p .x { display: none; } .sh-cost tr { display: flex; align-items: center; gap: 10px; } .sh-cost td { flex: none; width: auto !important; } .sh-cost td:first-child { flex: 1; min-width: 0; } }
   /* 內部記帳 */
   .bk-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 18px 0 12px; } .bk-top b { font-size: 20px; min-width: 128px; text-align: center; } .bk-top .sp { flex: 1; }
-  .bk-stats { grid-template-columns: repeat(3, 1fr); margin: 0 0 14px; } .bk-stats .stat:hover { transform: none; }
+  .bk-stats { grid-template-columns: 1fr 1fr; margin: 0 0 14px; } .bk-stats .stat:hover { transform: none; }
   .bk-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid #f0f0f2; } .bk-row:first-of-type { border-top: 0; } .bk-row > div:first-child { flex: 1; min-width: 0; } .bk-row .sub { color: var(--muted); font-size: 12.5px; } .bk-row .ok { color: #1a7f37; font-weight: 600; white-space: nowrap; }
   .bk-bar { display: grid; grid-template-columns: 84px 1fr 84px; gap: 10px; align-items: center; padding: 5px 0; font-size: 14px; } .bk-bar b { text-align: right; } .bk-bar i { display: block; height: 10px; border-radius: 5px; background: #0a84ff; min-width: 3px; }
   .bk-list td.num, .bk-list th.num, .bk-year td, .bk-year th { text-align: right; } .bk-year td:first-child, .bk-year th:first-child { text-align: left; position: sticky; left: 0; background: inherit; } .bk-year tr { background: #fff; } .bk-year th, .bk-year td { padding: 10px 9px; white-space: nowrap; } .bk-year tfoot td { font-weight: 700; border-top: 1px solid var(--line-2); } .bk-scroll { overflow-x: auto; border-radius: 16px; box-shadow: var(--shadow); } .bk-scroll .table { box-shadow: none; border-radius: 0; } .bk-year .z { color: #c7c7cc; }
-  .bk-fix { display: grid; grid-template-columns: 1.4fr 1fr 1fr .8fr 1fr 1fr auto; gap: 8px; align-items: end; padding: 12px 0; border-top: 1px solid #f0f0f2; } .bk-fix .field { margin: 0; min-width: 0; } .bk-fix .input { width: 100%; }
-  @media (max-width: 760px) { .bk-stats { grid-template-columns: 1fr 1fr; } .bk-stats .stat:first-child { grid-column: 1 / -1; } .bk-stats .stat .n { font-size: 24px; }
+  .bk-whs { display: flex; gap: 8px; margin: 0 0 12px; } .bk-whs .chip-btn { padding: 8px 16px; font-size: 14px; } .bk-wh { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 6px; padding: 1px 7px; background: #f0f0f2; color: #6e6e73; white-space: nowrap; } .bk-wh.a { background: #e5f0ff; color: #0a5dc2; } .bk-wh.b { background: #e4f6e9; color: #1a7f3c; } .bk-split { margin-top: 6px; font-size: 13px; color: var(--muted); } .bk-split span { white-space: nowrap; margin-right: 12px; } .bk-split b { color: var(--ink); }
+  .bk-year tfoot .sp td { font-weight: 400; border-top: 0; }
+  .bk-fix { display: grid; grid-template-columns: 1.3fr 1fr 1fr .9fr .6fr 1fr 1fr auto; gap: 8px; align-items: end; padding: 12px 0; border-top: 1px solid #f0f0f2; } .bk-fix .field { margin: 0; min-width: 0; } .bk-fix .input { width: 100%; }
+  @media (min-width: 761px) and (max-width: 1100px) { .bk-fix { grid-template-columns: repeat(4, 1fr); } }
+  @media (max-width: 760px) { .bk-stats { grid-template-columns: 1fr 1fr; } .bk-stats .stat .n { font-size: 24px; }
     .bk-fix { grid-template-columns: 1fr 1fr; } .bk-fix .field:first-child { grid-column: 1 / -1; }
     .bk-list tr { display: flex; align-items: center; gap: 10px; } .bk-list td:first-child { flex: none; width: 48px; color: var(--muted); } .bk-list td:nth-child(2) { flex: 1; min-width: 0; }
     .table.bk-year { display: table; } .table.bk-year thead { display: table-header-group; } .table.bk-year tbody { display: table-row-group; } .table.bk-year tfoot { display: table-footer-group; } .table.bk-year tr { display: table-row; } .table.bk-year td { display: table-cell; padding: 10px 9px; border-bottom: 1px solid #f0f0f2; } }
@@ -668,7 +671,7 @@
 <script src="weborder.js?v=20261225a"></script>
 <script src="parts.js?v=20261229f"></script>
 <script src="pos.js?v=20261230a"></script>
-<script src="book.js?v=20261230a"></script>
+<script src="book.js?v=20261230b"></script>
 <script>
 const app = $('#app');
 let orders = [];
