@@ -462,6 +462,17 @@
   .sh-cnt tbody tr, .sh-cost tbody tr { cursor: default; } .sh-cnt .input { width: 130px; text-align: right; } .sh-cnt .sh-p td { color: #6e6e73; } /* 日結清點表；sh-p＝現金明細 */
   @media (min-width: 761px) { .sh-cnt td { vertical-align: middle; } .sh-cnt th.num, .sh-cnt td.num, .sh-cost td.num { text-align: right; } .sh-cnt .input { margin-left: auto; } .sh-cnt td:last-child { min-width: 80px; font-weight: 600; } .sh-cnt .sh-p td { padding-top: 9px; padding-bottom: 9px; } }
   @media (max-width: 760px) { .sh-cnt td[data-l] { align-items: center; } .sh-cnt .sh-p { display: flex; justify-content: space-between; padding: 9px 14px; } .sh-cnt .sh-p .x { display: none; } .sh-cost tr { display: flex; align-items: center; gap: 10px; } .sh-cost td { flex: none; width: auto !important; } .sh-cost td:first-child { flex: 1; min-width: 0; } }
+  /* 內部記帳 */
+  .bk-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 18px 0 12px; } .bk-top b { font-size: 20px; min-width: 128px; text-align: center; } .bk-top .sp { flex: 1; }
+  .bk-stats { grid-template-columns: repeat(3, 1fr); margin: 0 0 14px; } .bk-stats .stat:hover { transform: none; }
+  .bk-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid #f0f0f2; } .bk-row:first-of-type { border-top: 0; } .bk-row > div:first-child { flex: 1; min-width: 0; } .bk-row .sub { color: var(--muted); font-size: 12.5px; } .bk-row .ok { color: #1a7f37; font-weight: 600; white-space: nowrap; }
+  .bk-bar { display: grid; grid-template-columns: 84px 1fr 84px; gap: 10px; align-items: center; padding: 5px 0; font-size: 14px; } .bk-bar b { text-align: right; } .bk-bar i { display: block; height: 10px; border-radius: 5px; background: #0a84ff; min-width: 3px; }
+  .bk-list td.num, .bk-list th.num, .bk-year td, .bk-year th { text-align: right; } .bk-year td:first-child, .bk-year th:first-child { text-align: left; position: sticky; left: 0; background: inherit; } .bk-year tr { background: #fff; } .bk-year th, .bk-year td { padding: 10px 9px; white-space: nowrap; } .bk-year tfoot td { font-weight: 700; border-top: 1px solid var(--line-2); } .bk-scroll { overflow-x: auto; border-radius: 16px; box-shadow: var(--shadow); } .bk-scroll .table { box-shadow: none; border-radius: 0; } .bk-year .z { color: #c7c7cc; }
+  .bk-fix { display: grid; grid-template-columns: 1.4fr 1fr 1fr .8fr 1fr 1fr auto; gap: 8px; align-items: end; padding: 12px 0; border-top: 1px solid #f0f0f2; } .bk-fix .field { margin: 0; min-width: 0; } .bk-fix .input { width: 100%; }
+  @media (max-width: 760px) { .bk-stats { grid-template-columns: 1fr 1fr; } .bk-stats .stat:first-child { grid-column: 1 / -1; } .bk-stats .stat .n { font-size: 24px; }
+    .bk-fix { grid-template-columns: 1fr 1fr; } .bk-fix .field:first-child { grid-column: 1 / -1; }
+    .bk-list tr { display: flex; align-items: center; gap: 10px; } .bk-list td:first-child { flex: none; width: 48px; color: var(--muted); } .bk-list td:nth-child(2) { flex: 1; min-width: 0; }
+    .table.bk-year { display: table; } .table.bk-year thead { display: table-header-group; } .table.bk-year tbody { display: table-row-group; } .table.bk-year tfoot { display: table-footer-group; } .table.bk-year tr { display: table-row; } .table.bk-year td { display: table-cell; padding: 10px 9px; border-bottom: 1px solid #f0f0f2; } }
   .pos-pays .all { background: #1d1d1f; border-color: #1d1d1f; color: #fff; } .pos-pays .all span { color: #d2d2d7; } .pos-pays .zero b { color: #aeaeb2; font-weight: 500; }
   .pos-shift.on { border-color: #34c75966; background: #f3fcf5; }
   .pos-open { border: 2px solid #ff9500; }
@@ -647,8 +658,8 @@
 <script>window.AUTH_NS = 'admin_';</script>
 <script src="device-ocr.js?v=20261122b" defer></script>
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20261229i"></script>
-<script src="store.js?v=20261230a"></script>
+<script src="shared.js?v=20261230b"></script>
+<script src="store.js?v=20261230b"></script>
 <script src="repair-prices.js?v=20261129a"></script>
 <script src="pricing.js?v=20261229e"></script>
 <script src="hr-calc.js?v=20261204e"></script>
@@ -657,6 +668,7 @@
 <script src="weborder.js?v=20261225a"></script>
 <script src="parts.js?v=20261229f"></script>
 <script src="pos.js?v=20261230a"></script>
+<script src="book.js?v=20261230a"></script>
 <script>
 const app = $('#app');
 let orders = [];
@@ -890,6 +902,7 @@ function route() {
   if (isWebRoute(page)) return webPage();
   if (isPartsRoute(page)) return partsRoute(page);
   if (isPosRoute(page)) return posRoute(page);
+  if (isBookRoute(page)) return bookRoute(page);
   if (isStoreRoute(page)) return storeRoute(page);
   $('#refresh').onclick = () => load(true);
   load();
@@ -935,6 +948,7 @@ function pagesNav(cur) {
     ['pos', '🧾 POS', [canPosView() && ['pos', '收銀'], canPosView() && ['pos/sales', '銷售查詢'], canPosView() && ['pos/shift', '開班／日結'], canRestockView() && ['pos/restock', '補貨單'], canPosView() && ['pos/members', '會員'], P('manage_pos') && ['pos/report', '銷售分析'], P('manage_pos') && ['pos/settings', '收銀設定']]],
     ['web', '🛍 官網訂單', [P('web_order') && ['web', '官網訂單']]],
     ['data', '📊 報表', [P('view_cost') && ['report', '報表']]],
+    ['book', '📒 內部記帳', [P('book') && ['book', '每月記帳'], P('book') && ['book/year', '年度總表'], P('book') && ['book/settings', '固定支出與項目']]],
     ['hr', '👥 人資', [['hr/clock', '打卡'], ['hr/me', '我的出勤'], P('hr_manage') && ['hr/approve', '審核'], P('hr_manage') && ['hr/attendance', '出勤總表'], P('hr_roster') && ['hr/roster', '班表'],
       P('hr_staff') && ['hr/staff', '員工資料'], P('manage_users') && ['users', '帳號與權限'], P('payroll') && ['hr/payroll', '薪資'], P('hr_settings') && ['hr/settings', '打卡設定']]],
     ['sys', '⚙️ 系統設定', [canAudit() && ['audit', '操作紀錄'], canViewAs() && ['viewas', '👁 檢閱視角'], ['account', '我的帳號']]],

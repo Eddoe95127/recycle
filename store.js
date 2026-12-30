@@ -517,7 +517,7 @@ async function auditPage(refresh) {
   }
   app.innerHTML = `${pagesNav('audit')}
     <div class="toolbar" style="align-items:center"><input class="input" id="auQ" placeholder="搜尋 單號／經手人／內容" value="${esc(auQuery)}">
-      <select class="input" id="auK" style="max-width:140px">${opts(['收購單', '維修單', '庫存', '宅配訂單', '員工帳號', '估價表'], auKind, '全部類別')}</select></div>
+      <select class="input" id="auK" style="max-width:140px">${opts(['收購單', '維修單', '庫存', '宅配訂單', '員工帳號', '估價表', ...(P('book') ? ['內部記帳'] : [])], auKind, '全部類別')}</select></div>
     <p class="small muted" style="margin:0 0 10px">後台每一次操作（建立、修改、刪除、匯款、進度、取件、列印、登入…）都會記錄時間與經手人，也存在試算表「操作紀錄」分頁。紀錄無法從後台修改或刪除。</p>
     <div id="auTbl"></div>`;
   $('#auQ').oninput = e => { auQuery = e.target.value; drawAudit(); };
