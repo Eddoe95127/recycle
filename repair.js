@@ -460,7 +460,7 @@ const rpPartCache = new Map();
 function rpPartKey(name) {
   if (rpPartCache.has(name)) return rpPartCache.get(name);
   let r = null; const n = String(name).trim(), U = n.toUpperCase();
-  const cut = n.search(/-?(?:原裝規格|後壓|副廠|國產|單觸控|觸控|液晶|螢幕|電池|單電池|後鏡頭|前鏡頭|尾插|聽筒|喇叭|震動器|開機|音量|HOME|防水膠條|後玻璃|後殼|機殼|背蓋|鐵片背蓋)/i);
+  const cut = n.search(/-?(?:原廠螢幕|原裝規格|後壓|副廠|國產|單觸控|觸控|液晶|螢幕|電池|單電池|後鏡頭|前鏡頭|尾插|聽筒|喇叭|震動器|開機|音量|HOME|防水膠條|後玻璃|後殼|機殼|背蓋|鐵片背蓋)/i);
   if (/^IMAC|MACBOOK|_A?\d{4}|^MB-|(?:^|[ -])A\d{4}/.test(U)) { const a = (U.match(/(?:^|[^0-9])A?(\d{4})(?!\d)/g) || []).map(x => 'A' + x.replace(/\D/g, '')).filter(x => !/^A20[012]\d$/.test(x)); if (a.length && !/^MB-/.test(U)) r = { t: 'mac', codes: a, rest: n }; }
   else if (cut > 0 && /^(IPAD|MINI\d)/.test(U)) {
     const h = n.slice(0, cut), mini = /mini/i.test(h) ? 'MINI' : '';
@@ -486,7 +486,7 @@ function rpKinds(name) {
   if (/螢幕|液晶|觸控(?!板)|單玻璃/.test(n) && !/保護/.test(n)) {
     if (/副廠|國產/.test(n)) k.push([/^(副廠|國產)螢幕/, 0], seal);
     else if (/後壓/.test(n)) k.push([/^後壓螢幕/, 0], seal);
-    else if (/原廠零件/.test(n)) k.push([/^(螢幕|原裝規格螢幕)/, 0], seal);
+    else if (/原廠零件|(^|[^非])原廠螢幕/.test(n)) k.push([/^原廠螢幕/, 0], seal);
     else k.push([/^(螢幕|原裝規格螢幕|後壓螢幕|螢幕總成|觸控|單觸控|液晶螢幕)|上蓋總成|MAC.*螢幕總成/i, 0], seal);
   }
   if (/電池/.test(n)) k.push([/^電池(?!專用)/, 0], [/^電池專用膠帶/, 0, 1], seal);
