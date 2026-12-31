@@ -1563,14 +1563,22 @@ function modelOptions() {
   stockCache.filter(r => (!stSource || r.source === stSource) && (!stFam || famOf(r.model, r.category) === stFam)).forEach(r => { const k = r.model || '（未填型號）'; m[k] = m[k] || { n: 0, a: 0, c: r.category || '' }; m[k].n++; if (r.status !== '已售出') m[k].a++; });
   return Object.keys(m).sort((a, b) => byModel(m[a].c, a, m[b].c, b)).map(k => `<option value="${esc(k)}" ${stModel === k ? 'selected' : ''}>${esc(k)}（在庫 ${m[k].a}／共 ${m[k].n}）</option>`).join('');
 }
+const stSearchOf = r => ({ name: r.model, more: [r.capacity, r.color, r.category, r.warehouse].join(' '), code: [r.sku, devCode(r.sku), r.ref, r.serial].join(' '), notes: r.notes });
+/** 目前的篩選下找不到，但別的狀態／分類／倉庫有：告訴店員有幾台，按一下就顯示 */
+function stElsewhere() {
+  if (!stQuery.trim()) return '';
+  const l = devSearch(stockCache, stQuery, stSearchOf); if (!l.length) return '';
+  const sold = l.filter(r => r.status === '已售出').length;
+  return `<div style="margin-top:10px"><button class="btn btn-ghost btn-sm" id="stAllHit">全部庫存有 ${l.length} 台符合${sold ? `（已售出 ${sold} 台）` : ''}，按這裡顯示</button></div>`;
+}
 function stockVisible(ignoreStatus, anyFam) { // anyFam：不管分類和型號（算各分類台數用）
-  const q = stQuery.trim().toLowerCase();
+  const hits = stQuery.trim() ? new Set(devSearch(stockCache, stQuery, stSearchOf)) : null;
   return stockCache.filter(r => (ignoreStatus || stStatus === 'all' || (stStatus === 'active' ? r.status !== '已售出' : r.status === stStatus))
     && (!stSource || r.source === stSource)
     && (!stWh || (stWh === 'none' ? !r.warehouse : r.warehouse === stWh))
     && (ignoreStatus || anyFam || !stFam || famOf(r.model, r.category) === stFam)
     && (ignoreStatus || anyFam || !stModel || (r.model || '（未填型號）') === stModel)
-    && (!q || qHit([r.sku, devCode(r.sku), r.ref, r.model, r.serial, r.capacity, r.color, r.category, r.notes].join(' '), q)));
+    && (!hits || hits.has(r)));
 }
 /** 依型號總清單 */
 /* 明細、總清單共用的分類：依型號名稱判斷，看不出來再看類別；其他品牌、AirPods、配件都算「其他」 */
@@ -1639,7 +1647,7 @@ async function drawSalePrices() {
   const cardP = r => Number(r.card) || (Number(r.cash) ? Math.ceil(Number(r.cash) * (1 + fee / 100) / 10) * 10 : 0);
   const inStock = {}; stockCache.filter(r => r.status !== '已售出').forEach(r => { const k = (r.model || '') + '｜' + (r.capacity || ''); inStock[k] = (inStock[k] || 0) + 1; });
   const q = stQuery.trim().toLowerCase();
-  const rows = (stSaleTbl.rows || []).filter(r => Number(r.cash) && (!q || qHit([r.model, r.capacity, r.category].join(' '), q)))
+  const rows = (stSaleTbl.rows || []).filter(r => Number(r.cash) && (!q || devHit({ name: r.model, more: r.capacity + ' ' + r.category }, q)))
     .sort((a, b) => byModel(a.category, a.model, b.category, b.model) || capRank(a.capacity) - capRank(b.capacity) || byName(String(a.capacity), String(b.capacity)));
   const models = [...new Set(rows.map(r => r.model))];
   box.innerHTML = rows.length ? `<table class="st-sum st-price"><thead><tr><th>型號</th><th>容量</th><th class="r">現金價</th><th class="r">刷卡價</th><th class="c">在庫</th></tr></thead><tbody>
@@ -1682,8 +1690,9 @@ function drawStock() {
       ${sold ? `<td class="num ${r.status === '已售出' ? '' : 'hide-m'}" style="white-space:nowrap">${r.status === '已售出' && saleP(r) != null ? `<span class="m-lbl sub">銷售價格 </span><b>${nt(saleP(r))}</b>` : '<span class="sub">—</span>'}</td>` : ''}
       ${prof ? `<td class="num ${r.status === '已售出' ? '' : 'hide-m'}" style="white-space:nowrap">${r.status === '已售出' && saleP(r) != null ? (p => `<span class="m-lbl sub">銷售毛利 </span><b style="color:${p < 0 ? 'var(--red, #e5484d)' : '#2f7a46'}">${nt(p)}</b>`)(saleP(r) - costOf(r)) : '<span class="sub">—</span>'}</td>` : ''}
       <td>${stockBadge(r)}${r.status === '已售出' ? `<div class="sub">${esc(r.saleDate)} ${esc(chBy(r))}</div>` : ''}</td></tr>`).join('')}
-    </tbody></table>${moreBtnHTML(stLimit, list.length, 'stMore')}` : `<div class="card empty">${stFam ? stFam + ' 目前' : ''}沒有符合的庫存</div>`);
+    </tbody></table>${moreBtnHTML(stLimit, list.length, 'stMore')}` : `<div class="card empty">${stFam ? stFam + ' 目前' : ''}沒有符合的庫存${stElsewhere()}</div>`);
   bindFams();
+  if ($('#stAllHit')) $('#stAllHit').onclick = () => { stStatus = 'all'; stSource = stWh = stFam = stModel = ''; stLimit = LIST_STEP; stockPage(); };
   if ($('#stMore')) $('#stMore').onclick = () => { stLimit += LIST_STEP * 3; drawStock(); };
   $$('[data-sku]').forEach(tr => tr.onclick = e => { if (e.target.closest('.st-ck')) return; stockDrawer(stockCache.find(r => r.sku === tr.dataset.sku)); });
   $$('.st-ck').forEach(td => td.onclick = e => e.stopPropagation());

@@ -152,6 +152,78 @@ function partSearch(list, q, get, split) {
   if (!out.length && !split && rest.some(t => /[^\x00-\x7f]{2}/.test(t))) return partSearch(list, q, get, true); // 「尾插黑」沒空格也當成「尾插 黑」
   return out.filter(o => o.r === 0).concat(out.filter(o => o.r > 0)).map(o => o.x);
 }
+/* 手機、平板、電腦、手錶搜尋：把搜尋字拆成「型號、容量、網路、顏色」一項一項對，順序、空格、寫法不同都找得到。
+   「ipad6 128g」＝「iPad 6th 128GB」、「15pm 藍」＝「iPhone 15 Pro Max 藍色」、「mbp 13」＝「MacBook Pro 13吋」 */
+const DV_CN = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10, 十一: 11, 十二: 12 };
+function devLex(v) {
+  let s = String(v == null ? '' : v).normalize('NFKC').toLowerCase();
+  s = s.replace(/鈦金屬/g, '鈦').replace(/粉紅/g, '粉').replace(/色/g, '')
+    .replace(/wi-?\s?fi\s*\+\s*(行動網路|cellular|lte|[45]g)/g, ' lte ').replace(/wi-?\s?fi版?/g, ' wifi ').replace(/行動網路版?|cellular|插卡版?|lte版?/g, ' lte ').replace(/(^|[^\d.])[45]g(?![a-z0-9])版?/g, '$1 lte ')
+    .replace(/(\d*?)(16|32|64|128|256|512|8|18|24|36|48|96)\s*gb?(?![a-z0-9])/g, '$1 $2gb ').replace(/(\d*?)([1248])\s*tb?(?![a-z0-9])/g, '$1 $2tb ')
+    .replace(/第?\s*(十[一二]?|[一二三四五六七八九]|\d{1,2})\s*代/g, (m, n) => ` gen${DV_CN[n] || n} `).replace(/(\d)\s*(?:st|nd|rd|th)(?![a-z])/g, '$1 ')
+    .replace(/(\d)\s*(?:吋|寸|inch|")/g, '$1吋 ').replace(/\bmbp/g, ' macbook pro ').replace(/\bmba/g, ' macbook air ').replace(/\baw(?![a-z])/g, ' watch ').replace(/series/g, ' s ')
+    .replace(/(ipad|iphone|ip|air|mini|pro|\bi)\s*(\d{1,2})(128|256|512|64|32)(?!\d)/g, '$1 $2 $3 ')
+    .replace(/iphone|ipad|macbook|imac|watch|airpods?|studio|ultra|plus|mini|max|pro|air|neo|duo/g, ' $& ')
+    .replace(/(^|[^a-z0-9])(s|se)\s+(?=\d)/g, '$1$2').replace(/(\d(?:p|pm)|\bx|xs|xr)(?=\d{2,4}(?!\d))/g, '$1 ')
+    .replace(/([a-z0-9.])(?=[^\x00-\x7f])/g, (m, a, i, t) => t[i + 1] === '吋' ? m : a + ' ').replace(/([^\x00-\x7f])(?=[a-z0-9])/g, '$1 ');
+  return s.replace(/[^a-z0-9.+\u0080-\uffff]+/g, ' ').trim();
+}
+const DV_FAM = '(ipad|air|mini|pro|ultra|airpods?|watch)';
+const devPairs = s => { const o = []; s.replace(new RegExp(`${DV_FAM} (?:gen)?(\\d{1,2})(?![\\d.a-z吋])`, 'g'), (m, f, n) => { if (+n <= 15) o.push(f + '#' + n); return m; }); return o; }; // 「ipad 6」是一組，不會對到 iPad mini 6
+const dvRows = new Map();
+function devRow(name, more) {
+  const k = name + '\u0001' + more; let r = dvRows.get(k);
+  if (!r) {
+    const s = devLex(name + ' ' + more), tk = s.split(' ').filter(Boolean);
+    r = { tk, set: new Set(tk), pairs: devPairs(devLex(name)), cn: s.replace(/ /g, ''), ph: /iphone|^\s*ip?\s*\d/i.test(name) ? phModels(name) : [] };
+    if (dvRows.size > 20000) dvRows.clear();
+    dvRows.set(k, r);
+  }
+  return r;
+}
+let dvQ = ['', null];
+function devQuery(q) {
+  if (dvQ[0] === q) return dvQ[1];
+  let s = devLex(q), ph = null;
+  if (!/ipad|mac|watch|airpod|studio|ultra/.test(s)) {
+    s = phCanon(s).replace(/(\d)\s*max(?![a-z])/g, '$1pm');
+    const m = s.match(new RegExp(`(^|\\s)((?:iphone|ip|i)?\\s*)(${PH_M})(?=\\s|$)`)), pre = m ? m[2].trim() : '';
+    if (m && (pre || !/^\d+$/.test(m[3]) || (+m[3] >= 4 && +m[3] < 20))) {
+      ph = { m: m[3], soft: pre === 'i' || (!pre && /^(\d+|se\d?|x)$/.test(m[3])) ? pre + m[3] : '' }; // soft：也可能不是 iPhone（i5 處理器、16GB、手錶 SE2）
+      s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length);
+    }
+  }
+  const pairs = devPairs(s); pairs.forEach(p => { s = s.replace(new RegExp(`${p.split('#')[0]} (?:gen)?${p.split('#')[1]}(?![\\d.a-z吋])`), p.split('#')[0]); });
+  return (dvQ = [q, { ph, pairs, tk: s.split(' ').filter(Boolean) }])[1];
+}
+/** d＝{ name 型號, more 容量＋顏色＋類別＋倉庫, code 編號＋序號＋單號, notes } */
+function devHit(d, q) {
+  const raw = qNorm(q); if (!raw) return true;
+  const code = qNorm(d.code), notes = qNorm(d.notes);
+  if (raw.length >= 4 && (code.includes(raw) || (notes.includes(raw) && !/^[a-z]+$/.test(raw)))) return true; // 編號、IMEI、序號（末幾碼）
+  const Q = devQuery(String(q)), r = devRow(String(d.name || ''), String(d.more || ''));
+  const num = (n, i) => r.tk.some(t => t === n || t === n + '吋' || t === n + 'mm' || t === n + 'gb' || t === n + 'tb' || t === 'gen' + n || (i && n.length > 1 && /^\d+[gt]b$/.test(t) && t.startsWith(n)));
+  const word = (t, i) => {
+    if (/^\d+(\.\d+)?$/.test(t)) return num(t, i) || (t.length >= 4 && code.includes(t));
+    if (/^gen\d+$/.test(t)) return r.set.has(t) || r.pairs.some(p => p.endsWith('#' + t.slice(3)));
+    if (/^\d+([gt]b|吋)$/.test(t)) return r.set.has(t);
+    if (/[^\x00-\x7f]/.test(t)) { const h = r.cn + notes.replace(/粉紅/g, '粉').replace(/色/g, ''); return h.includes(t) || [...t].some((_, k) => k && h.includes(t.slice(0, k)) && h.includes(t.slice(k))); }
+    return r.tk.some(x => x.startsWith(t)) || (t.length >= 4 && !/^(ipad|iphone|macbook|imac|watch|airpods?|ultra|plus|mini|studio)$/.test(t) && (code.includes(t) || notes.includes(t)));
+  };
+  if (Q.ph) {
+    const m = Q.ph.m, series = /^(\d+|se)$/.test(m), one = m.length === 1 && m !== '1'; // 只打「15」：整個 15 系列都列；「15 Pro」只列 15 Pro
+    const same = r.ph.some(x => x === m || (series && x.startsWith(m) && !(one && /^\d/.test(x.slice(1)))));
+    if (!same && !(Q.ph.soft && word(Q.ph.soft, 0))) return false;
+  }
+  if (!Q.pairs.every(p => { const [f, n] = p.split('#'); return r.pairs.includes(p) || (r.set.has(f) && (r.set.has(n + '吋') || (f === 'pro' && r.set.has('gen' + n)) || (f === 'watch' && (r.set.has('s' + n) || r.set.has('se' + n))))); })) return false;
+  return (Q.ph || Q.pairs.length || Q.tk.length) ? Q.tk.every((t, i) => word(t, i || Q.ph || Q.pairs.length)) : false;
+}
+/** 清單搜尋：都沒找到時，才用很短的數字去對序號、編號 */
+function devSearch(list, q, get) {
+  if (!String(q || '').trim()) return list.slice();
+  const hit = list.filter(x => devHit(get(x), q));
+  return hit.length ? hit : list.filter(x => { const d = get(x); return qHit([d.name, d.more, d.code, d.notes].join(' '), q); });
+}
 /* Mac 規格：年份＋處理器、RAM、硬碟分開點選，存成一行「2023 M3 Pro / 18GB / 512GB」（單據、庫存都用這一行） */
 const MAC_CPUS = {
   'MacBook Neo 13吋': ['2026 A18 Pro'],

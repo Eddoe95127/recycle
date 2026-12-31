@@ -149,7 +149,7 @@ function pzBuyGroups() {
   const q = pz.q.trim().toLowerCase(), g = [], idx = {};
   pz.buy.forEach((r, i) => {
     if (pz.cat && r.category !== pz.cat) return;
-    if (q && !qHit(r.model + ' ' + r.capacity + ' ' + r.category, q)) return;
+    if (q && !qHit(r.model + ' ' + r.capacity + ' ' + r.category, q) && !devHit({ name: r.model, more: r.capacity + ' ' + r.category }, q)) return;
     const k = r._new ? 'new' + i : r.category + '|' + r.model;
     if (!(k in idx)) { idx[k] = g.length; g.push({ category: r.category, model: r.model, rows: [] }); }
     g[idx[k]].rows.push(i);
@@ -253,7 +253,7 @@ function pzRepairTab() {
 }
 function pzRepairList() {
   const q = pz.q.trim().toLowerCase(), g = [], idx = {};
-  const hit = new Set(q ? pz.repair.filter(r => qHit(r.model + ' ' + r.item, q)).map(r => r.category + '|' + r.model) : []);
+  const hit = new Set(q ? pz.repair.filter(r => qHit(r.model + ' ' + r.item, q) || devHit({ name: r.model, more: r.item }, q)).map(r => r.category + '|' + r.model) : []);
   pz.repair.forEach((r, i) => {
     if (pz.cat && r.category !== pz.cat) return;
     const k = r._new && !r.model ? 'new' + i : r.category + '|' + r.model;
@@ -418,7 +418,7 @@ function pzSaleList() {
   const q = pz.q.trim().toLowerCase(), g = [], idx = {};
   pz.sale.forEach((r, i) => {
     if (pz.cat && r.category !== pz.cat) return;
-    if (q && !qHit(r.model + ' ' + r.capacity, q) && !r._new) return;
+    if (q && !qHit(r.model + ' ' + r.capacity, q) && !devHit({ name: r.model, more: r.capacity }, q) && !r._new) return;
     if (pz.saleOnlyStock && !r.n && !r._new && !numv(r.cash)) return;
     const k = r._new && !r.model ? 'new' + i : r.category + '|' + r.model;
     if (!(k in idx)) { idx[k] = g.length; g.push({ category: r.category, model: r.model, rows: [], n: 0 }); }

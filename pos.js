@@ -74,7 +74,7 @@ function posFind(v) {
 function posSearch(q) {
   q = String(q || '').trim(); if (!q) return [];
   const parts = partSearch(posD.parts, q, p => ({ name: p.name, code: p.id + ' ' + (p.barcode || ''), more: p.category })).map(p => ({ kind: 'part', p }));
-  const devs = posD.devs.filter(d => qHit([d.sku, d.model, d.capacity, d.color, d.serial].join(' '), q)).map(d => ({ kind: 'dev', d }));
+  const devs = devSearch(posD.devs, q, d => ({ name: d.model, more: d.capacity + ' ' + d.color, code: d.sku + ' ' + devCode(d.sku) + ' ' + d.serial })).map(d => ({ kind: 'dev', d }));
   return parts.concat(devs);
 }
 function posAdd(hit) {
