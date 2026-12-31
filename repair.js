@@ -98,7 +98,7 @@ function drawRepairList() {
     ${list.slice(0, rpLimit).map(o => `<tr data-rid="${esc(o.id)}"><td><b class="num">${esc(o.id)}</b><div class="sub">${esc(o.createdAt.slice(0, 16))}</div></td>
       <td>${esc(o.customer)}<div class="sub num">${esc(o.phone)}</div></td>
       <td><b>${esc(rpDev(o))}</b>${o.serial ? `<div class="sub num">${esc(o.serial)}</div>` : ''}<div class="sub">${esc(rpItemText(o))}</div></td>
-      <td>${rpBadge(o)} ${paidBadge(o)}${wBadge(o) ? '<div style="margin-top:4px">' + wBadge(o) + '</div>' : ''}${o.promise && !['已取件', '已取消'].includes(o.status) ? `<div class="sub">預計：${esc(o.promise)}</div>` : ''}</td></tr>`).join('')}
+      <td>${rpBadge(o)} ${paidBadge(o)}${wBadge(o) ? '<div style="margin-top:4px">' + wBadge(o) + '</div>' : ''}${o.promise && !['已取件', '已取消'].includes(o.status) ? `<div class="sub">預計：${esc(o.promise)}</div>` : ''}${rpGpLine(o)}</td></tr>`).join('')}
     </tbody></table>${moreBtnHTML(rpLimit, list.length, 'rpMore')}` : `<div class="card empty">${q ? '查無維修紀錄' : '目前沒有維修單'}</div>`);
   if ($('#rpMore')) $('#rpMore').onclick = () => { rpLimit += LIST_STEP * 3; drawRepairList(); };
   const isPhone = /^0\d{3,9}$/.test(q.replace(/[\s-]/g, ''));
@@ -571,6 +571,21 @@ function rpPartsGate(o, items, parts, none, all, act, stock) {
 /** 維修單零件送後端：主檔零件帶 pid、數量（後端扣永和門市庫存） */
 // 維修單不顯示零件成本；庫存零件的成本仍在背景帶入，給報表算毛利
 const rpPartsOut = parts => parts.filter(p => p.pid || p.name.trim()).map(p => p.pid ? { pid: p.pid, name: p.name, qty: Math.max(1, numv(p.qty) || 1), cost: numv(p.cost) } : { name: p.name.trim(), cost: numv(p.cost) });
+/** 維修毛利：只有管理員在完整後台看得到（門市工作台、店長、店員都不顯示） */
+const rpSeeGp = () => showCost() && (isBoss() || P('manage_users'));
+/** 毛利＝實收 − 零件成本；還沒收款用報價估算。沒有金額可算（待報價、已取消）回傳 null */
+function rpGp(o, items = o.items, parts = o.parts, none = o.partsNone) {
+  if (o.status === '已取消') return null;
+  const real = o.fee != null && (o.status === '已取件' || !!o.posRef); if (!real && o.status === '無法維修' && !o.inspect) return null;
+  const quote = items.reduce((t, x) => t + numv(x.amount), 0);
+  const fee = real ? Number(o.fee) || 0 : o.inspect && (o.status === '無法維修' || !quote) ? Number(o.inspectFee) || 0 : quote;
+  if (!real && !fee && !items.some(x => x.name && String(x.amount).trim() !== '')) return null;
+  const costOne = p => p.uc != null ? Math.round(p.uc * (numv(p.qty) || 1)) : Number(p.cost) || 0;
+  const used = parts.filter(p => p.pid || String(p.name || '').trim()), cost = used.reduce((t, p) => t + costOne(p), 0);
+  return { real, fee, cost, gp: fee - cost, zero: used.filter(p => !costOne(p)).length, noPart: !used.length && !none && o.status !== '無法維修' && quote > 0 };
+}
+/** 維修單列表上的毛利 */
+const rpGpLine = o => { const g = rpSeeGp() ? rpGp(o) : null; return g ? `<div class="sub num" style="white-space:nowrap">${g.real ? '毛利' : '預估毛利'} <b${g.gp < 0 ? ' style="color:#e5484d"' : ''}>${nt(g.gp)}</b>${g.noPart ? '<br>未登記零件' : g.zero ? '<br>零件缺成本' : ''}</div>` : ''; };
 function repairDrawer(o) {
   if (!o) return;
   const can = P('repair'), d = $('#drawer');
@@ -623,6 +638,14 @@ function repairDrawer(o) {
     $$('[data-pqty]', box).forEach(el => el.oninput = () => { const p = ed.parts[+el.dataset.pqty]; p.qty = Math.max(1, numv(el.value) || 1); if (p.uc != null) { p.cost = Math.round(p.uc * p.qty); } });
     $$('[data-pdel]', box).forEach(b => b.onclick = () => { ed.parts.splice(+b.dataset.pdel, 1); drawParts(); });
     $('[data-padd]', box).onclick = () => { ed.parts.push({ name: '', cost: '' }); drawParts(); $$('[data-pname]', box).pop()?.focus({ preventScroll: true }); };
+    drawGp();
+  };
+  /** 毛利卡片：改金額、勾零件時跟著算 */
+  const drawGp = () => {
+    const box = $('[data-gp]', d); if (!box) return;
+    const g = rpGp(o, ed.items, ed.parts, ed.none);
+    box.innerHTML = `<h3>${g && g.real ? '毛利' : '預估毛利'} <small class="muted" style="font-weight:400">只有管理員看得到</small></h3>` + (g ? `<table class="rep-price"><tr><td>${g.real ? '實收金額' : '收費（還沒收款）'}</td><td>${nt(g.fee)}</td></tr><tr><td>零件成本</td><td>${nt(g.cost)}</td></tr><tr><td><b>${g.real ? '毛利' : '預估毛利'}</b></td><td><b${g.gp < 0 ? ' style="color:#e5484d"' : ''}>${nt(g.gp)}</b></td></tr></table>
+      ${g.zero ? `<p class="small" style="margin:8px 0 0;color:#8a5300">有 ${g.zero} 項零件沒有成本資料，實際毛利會比較低。</p>` : g.noPart ? '<p class="small" style="margin:8px 0 0;color:#8a5300">還沒有登記零件，如果有用到零件，實際毛利會比較低。</p>' : ''}` : `<p class="small muted" style="margin:0">${o.status === '已取消' ? '維修單已取消' : o.status === '無法維修' ? '無法維修，沒有收費' : '還沒有報價，填好維修金額後就會計算'}</p>`);
   };
   const draw = () => {
     const keep = $('.d-body', d)?.scrollTop || 0;
@@ -653,6 +676,7 @@ function repairDrawer(o) {
         ${can && o.status !== '已取件' ? '<div data-parts></div><div data-plist></div>'
           : (o.parts.length ? o.parts.map(p => `<div>${p.pid ? '📦 ' : ''}${esc(p.name)}${p.qty > 1 ? ' ×' + p.qty : ''}</div>`).join('') : '<p class="small muted">未登記</p>')}
 </div>
+      ${rpSeeGp() ? '<div class="card" data-gp></div>' : ''}
       <div class="card"><h3>內部備註</h3>${can ? `<textarea class="input" data-note placeholder="只有店內看得到">${esc(ed.note)}</textarea>` : `<p>${esc(o.note || '—')}</p>`}
         ${can && o.status !== '已取件' ? '<button class="btn btn-ghost btn-block" id="rpSave" style="margin-top:10px">💾 儲存項目／零件／備註</button>' : ''}</div>
       ${can && pickable ? `<div class="card rp-pick"><h3>取件與收款</h3>
@@ -674,6 +698,7 @@ function repairDrawer(o) {
     $('.d-body', d).scrollTop = keep;
     d.classList.add('show'); $('#scrim').classList.add('show');
     $('.d-close', d).onclick = closeDrawer;
+    drawGp(); $('.d-body', d).addEventListener('input', drawGp);
     loadPhotos(d);
     $$('[data-rpdf]', d).forEach(b => b.onclick = () => rpPreview(o, b.dataset.rpdf));
     if ($('[data-edit]', d)) $('[data-edit]', d).onclick = () => repairEdit(o);
