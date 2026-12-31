@@ -510,7 +510,7 @@ function rpKinds(name) {
 function rpSuggest(o, items, parts) {
   const dev = rpDevCodes(o); if (!dev || !parts) return [];
   const hit = (a, b) => a === b || (dev.t === 'pad' && /^PRO/.test(a) && !b.includes('#') && a.split('#')[0] === b); // iPad Pro 的零件沒寫第幾代：同尺寸都列出來
-  const mine = parts.filter(p => !p.disabled).map(p => ({ p, k: rpPartKey(p.name) })).filter(x => x.k && x.k.t === dev.t && x.k.codes.some(c => dev.codes.some(d => hit(d, c))));
+  const mine = parts.filter(p => !p.disabled && !/^(保護|行動電源|充電器|傳輸線|支架|耳機)/.test(p.category || '')).map(p => ({ p, k: rpPartKey(p.name) })).filter(x => x.k && x.k.t === dev.t && x.k.codes.some(c => dev.codes.some(d => hit(d, c))));
   const color = rpShortColor(o.color), out = [], seen = {};
   items.forEach(it => { let main = false; rpKinds(it.name).forEach(([re, byColor, aux]) => {
     if (aux && !main) return; // 主要零件都沒對到，就不單獨建議膠條
