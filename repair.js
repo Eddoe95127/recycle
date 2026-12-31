@@ -77,7 +77,7 @@ async function repairPage(refresh) {
     <div class="toolbar">
       <input class="input" id="rpQ" placeholder="搜尋 手機號碼／IMEI／序號／姓名／單號（保固查詢）" value="${esc(rpQuery)}">
       <div class="tabs">${[['open', '處理中'], ['待取件', '待取件'], ['已取件', '已取件'], ['all', '全部']].map(([k, l]) => `<button data-rs="${k}" class="${rpStatus === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    </div><div id="rpTbl"></div>`;
+    </div><div id="rpTbl"></div><div id="rpOld"></div>`;
   rpLimit = LIST_STEP;
   $('#rpQ').oninput = typeDelay(e => { rpQuery = e.target.value; rpLimit = LIST_STEP; drawRepairList(); });
   $$('[data-rs]').forEach(b => b.onclick = () => { rpStatus = b.dataset.rs; repairPage(); });
@@ -114,6 +114,66 @@ function drawRepairList() {
     };
   }
   $$('[data-rid]').forEach(tr => tr.onclick = () => repairDrawer(repairs.find(o => o.id === tr.dataset.rid)));
+  drawOldRep();
+}
+
+/* ---------- 舊系統（WEB ERP）維修保固：只能查看 ---------- */
+let oldRep = { key: '', rows: [], total: 0, busy: false, err: '' }, oldHist = { key: '', rows: [] };
+const oldQOk = q => { const k = String(q || '').replace(/[\s-]/g, ''); return k.length >= 4 || (k.length >= 2 && /[\u4e00-\u9fff]/.test(k)); };
+const oldW = o => o.warrantyEnd ? (localDay() <= o.warrantyEnd ? { on: true, text: `保固中（推算至 ${o.warrantyEnd}）` } : { on: false, text: `已過保（推算 ${o.warrantyEnd} 到期）` })
+  : o.kind === '保護貼' ? { on: false, text: '保護貼保固紀錄' } : { on: false, text: o.kind === '早期維修' ? '已過保' : '無保固資料' };
+const oldBadge = o => { const w = oldW(o); return `<span class="pill ${w.on ? 'ok' : 'off'}">${esc(w.text)}</span>`; };
+const oldText = o => o.work || o.issue || '沒有填寫內容';
+/** 維修單搜尋時，一起查舊系統 */
+const oldSearch = typeDelay(async q => {
+  if (oldRep.key !== q) return;
+  try { const r = await api('oldRepairs', { q }); if (oldRep.key !== q) return; Object.assign(oldRep, { rows: r.rows, total: r.total, busy: false, err: '' }); }
+  catch (e) { if (oldRep.key !== q) return; if (e.auth) return start(); Object.assign(oldRep, { rows: [], total: 0, busy: false, err: e.message }); }
+  drawOldRep();
+}, 500);
+function drawOldRep() {
+  const box = $('#rpOld'); if (!box) return;
+  const q = rpQuery.trim();
+  if (!oldQOk(q)) { oldRep.key = ''; box.innerHTML = ''; return; }
+  if (oldRep.key !== q) { oldRep = { key: q, rows: [], total: 0, busy: true, err: '' }; oldSearch(q); }
+  box.innerHTML = oldRep.busy ? '<p class="small muted" style="margin:14px 4px">正在查舊系統的維修紀錄…</p>'
+    : oldRep.err ? `<p class="small muted" style="margin:14px 4px">舊系統紀錄查詢失敗：${esc(oldRep.err)}</p>`
+      : !oldRep.total ? '<p class="small muted" style="margin:14px 4px">舊系統也沒有符合的紀錄</p>'
+        : `<h3 style="margin:20px 4px 4px">舊系統維修紀錄</h3><p class="small muted" style="margin:0 4px 8px">找到 ${oldRep.total} 筆${oldRep.total > oldRep.rows.length ? `，顯示最近 ${oldRep.rows.length} 筆，請輸入更完整的序號或電話` : ''}。只能查看，保固是用送修日期推算的。</p>
+        <table class="table"><thead><tr><th>舊單號</th><th>客戶</th><th>機型／處理方式</th><th>保固</th></tr></thead><tbody>
+        ${oldRep.rows.map((o, i) => `<tr data-old="${i}"><td><b class="num">${esc(o.id)}</b><div class="sub">${esc(o.date)}</div></td><td>${esc(o.customer || '—')}<div class="sub num">${esc(o.phone)}</div></td>
+          <td><b>${esc(o.model || '—')}</b>${o.serial ? `<div class="sub num">${esc(o.serial)}</div>` : ''}<div class="sub">${esc(oldText(o))}</div></td><td><span class="pill off">舊系統</span> ${oldBadge(o)}</td></tr>`).join('')}</tbody></table>`;
+  $$('[data-old]', box).forEach(tr => tr.onclick = () => oldDrawer(oldRep.rows[+tr.dataset.old]));
+}
+function oldDrawer(o) {
+  const d = $('#drawer');
+  d.innerHTML = `<div class="d-head"><b class="num">${esc(o.id)}</b><span class="pill off">舊系統</span><button class="d-close" aria-label="關閉">✕</button></div>
+    <div class="d-body"><div class="card" style="text-align:center">${oldBadge(o)}</div>
+      <div class="card"><h3>舊系統維修紀錄</h3><dl class="kv"><dt>送修日期</dt><dd>${esc(o.date)}</dd><dt>門市</dt><dd>${esc(o.store || '—')}</dd>
+        <dt>客戶</dt><dd>${esc(o.customer || '—')}</dd><dt>電話</dt><dd class="num">${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : '—'}</dd>
+        <dt>機型</dt><dd>${esc(o.model || '—')}</dd><dt>IMEI／序號</dt><dd class="num">${esc(o.serial || '—')}</dd>
+        <dt>故障</dt><dd>${esc(o.issue || '—')}</dd><dt>處理方式</dt><dd>${esc(o.work || '—')}</dd>
+        ${numv(o.amount) ? `<dt>金額</dt><dd class="num">NT$ ${money(o.amount)}</dd>` : ''}
+        ${o.warrantyEnd ? `<dt>保固</dt><dd>${esc(o.kind)}，${esc(o.days)} 天，推算到 ${esc(o.warrantyEnd)}</dd>` : ''}</dl>
+        <p class="small muted" style="margin:12px 0 0">從 WEB ERP 搬過來，只能查看。舊系統沒有記到期日，保固是從送修日期推算的，請以當時的單據為準。</p></div></div>`;
+  d.classList.add('show'); $('#scrim').classList.add('show');
+  $('.d-close', d).onclick = closeDrawer;
+}
+/** 新增維修單輸入序號／電話時，查舊系統有沒有紀錄 */
+const oldHistLoad = typeDelay(async key => {
+  if (oldHist.key !== key || !rp) return;
+  try { const r = await api('oldRepairs', { serial: rp.serial, phone: rp.phone }); if (oldHist.key !== key) return; oldHist.rows = r.rows; } catch (e) { return; } // 查不到不影響開單
+  if ($('#rpHist') && rp) { $('#rpHist').innerHTML = rpHistoryHTML(); bindRpHist(); }
+}, 700);
+function oldHistRows() {
+  const sn = normSn(rp.serial), ph = normPhone(rp.phone), key = (sn.length >= 6 ? sn : '') + '|' + (ph.length >= 8 ? ph : '');
+  if (key === '|') { oldHist = { key: '', rows: [] }; return []; }
+  if (oldHist.key !== key) { oldHist = { key, rows: [] }; oldHistLoad(key); }
+  return oldHist.rows;
+}
+function bindRpHist() {
+  $$('#rpHist [data-rid]').forEach(r => r.onclick = () => repairDrawer(repairs.find(o => o.id === r.dataset.rid)));
+  $$('#rpHist [data-oldh]').forEach(r => r.onclick = () => oldDrawer(oldHist.rows[+r.dataset.oldh]));
 }
 
 /* ---------- 新增維修單 ---------- */
@@ -136,11 +196,12 @@ function rpHistory() {
   return repairs.filter(o => (sn.length >= 6 && normSn(o.serial) === sn) || (ph.length >= 8 && normPhone(o.phone) === ph));
 }
 function rpHistoryHTML() {
-  const h = rpHistory();
-  if (!h.length) return '';
-  const inW = h.filter(o => (warrantyOf(o) || {}).on);
+  const h = rpHistory(), old = oldHistRows();
+  if (!h.length && !old.length) return '';
+  const inW = [...h.filter(o => (warrantyOf(o) || {}).on), ...old.filter(o => oldW(o).on)];
   return `<div class="card rp-hist ${inW.length ? 'warn' : ''}"><b>${inW.length ? '⚠️ 這台／這位客人有保固中的維修紀錄' : '📋 找到過去的維修紀錄'}</b>
     ${h.slice(0, 5).map(o => `<div class="rp-hrow" data-rid="${esc(o.id)}"><span class="num">${esc(o.id)}</span> ${esc(rpDev(o))}・${esc(rpItemText(o))} ${rpBadge(o)} ${wBadge(o)}</div>`).join('')}
+    ${old.slice(0, 5).map((o, i) => `<div class="rp-hrow" data-oldh="${i}"><span class="num">${esc(o.date)}</span> ${esc(o.model)}・${esc(oldText(o))} <span class="pill off">舊系統</span> ${oldBadge(o)}</div>`).join('')}
     ${inW.length ? '<p class="small" style="margin:6px 0 0">如果是同一個項目再故障，請確認是否屬於保固範圍。</p>' : ''}</div>`;
 }
 function rpTotal() { return rp.items.reduce((t, x) => t + numv(x.amount), 0); }
@@ -241,10 +302,9 @@ function bindRepairForm() {
   };
   $$('[data-r]').forEach(el => el.oninput = () => {
     rp[el.dataset.r] = el.value;
-    if (el.dataset.r === 'serial' || el.dataset.r === 'phone') { $('#rpHist').innerHTML = rpHistoryHTML(); bindHist(); }
+    if (el.dataset.r === 'serial' || el.dataset.r === 'phone') { $('#rpHist').innerHTML = rpHistoryHTML(); bindRpHist(); }
   });
-  const bindHist = () => $$('#rpHist [data-rid]').forEach(r => r.onclick = () => repairDrawer(repairs.find(o => o.id === r.dataset.rid)));
-  bindHist();
+  bindRpHist();
   $$('[data-rcat]').forEach(r => r.onchange = () => { rp.category = r.value; rp.model = ''; rp.capacity = ''; rp.color = ''; rp._m = {}; drawRepairForm(); });
   $$('select[data-pick][data-rf]').forEach(el => el.onchange = () => {
     const f = el.dataset.rf, other = el.value === IN_OTHER;

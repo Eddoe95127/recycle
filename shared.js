@@ -1388,6 +1388,15 @@ async function mockApiInner(action, d) {
       const pdf = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
       return { ok: true, name: `二手商品收購單_${d.id}_${d.kind === 'shop' ? '門市存聯' : '客戶聯'}.pdf`, data: btoa(pdf) };
     }
+    case 'oldRepairs': { need();
+      const k = v => String(v || '').toLowerCase().replace(/[\s\-－_　]/g, '').replace(/(iphone|ip|i)(?=\d|x|se)/g, ''), q = k(d.q), sn = k(d.serial), ph = String(d.phone || '').replace(/\D/g, '');
+      const day = n => { const t = new Date(Date.now() + n * 864e5); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+      const all = [
+        { id: 'OLD-DEMO-1', date: day(-40), store: '永和店', customer: '測試小姐', phone: '0900000001', model: 'i14pro max', serial: '350000000000001', issue: '75%', work: '更換電池', amount: '0', days: '180', warrantyEnd: day(140), kind: '一般維修' },
+        { id: 'OLD-DEMO-2', date: day(-400), store: '永和店', customer: '測試小姐', phone: '', model: 'i14pro max', serial: '350000000000001', issue: '螢幕破裂', work: '更換後壓螢幕', amount: '3500', days: '60', warrantyEnd: day(-340), kind: '副廠螢幕' },
+        { id: 'OLD-DEMO-3', date: day(-20), store: '永和店', customer: '', phone: '', model: '15pro', serial: '', issue: '', work: '保貼保固 第二次', amount: '0', days: '', warrantyEnd: '', kind: '保護貼' }];
+      const hit = all.filter(o => sn.length >= 6 || ph.length >= 8 ? (sn.length >= 6 && k(o.serial).includes(sn)) || (ph.length >= 8 && o.phone.includes(ph)) : [o.id, o.customer, o.phone, o.model, o.serial].some(x => k(x).includes(q)));
+      return { ok: true, rows: hit, total: hit.length }; }
     case 'repairList': { const s = need(); return { ok: true, repairs: mockRepairs.filter(o => !o.deletedAt).reverse().map(o => rpOut(o, s)) }; }
     case 'repairCreate': {
       const s = need('repair');
