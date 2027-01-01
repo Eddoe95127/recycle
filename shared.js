@@ -45,7 +45,7 @@ const CATEGORY_INFO = {
   '其他': { title: '其他', sub: 'Watch、配件、其他品牌', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg>' },
 };
 const NEW_USED = ['全新未拆封', '二手機(使用過)'];
-const IPHONE_MODELS = ['iPhone XS', 'iPhone XS Max', 'iPhone 11', 'iPhone 11 Pro', 'iPhone 11 Pro Max', 'iPhone 12 mini', 'iPhone 12', 'iPhone 12 Pro', 'iPhone 12 Pro Max',
+const IPHONE_MODELS = ['iPhone X', 'iPhone XS', 'iPhone XS Max', 'iPhone 11', 'iPhone 11 Pro', 'iPhone 11 Pro Max', 'iPhone 12 mini', 'iPhone 12', 'iPhone 12 Pro', 'iPhone 12 Pro Max',
   'iPhone 13 mini', 'iPhone 13', 'iPhone 13 Pro', 'iPhone 13 Pro Max', 'iPhone 14', 'iPhone 14 Plus', 'iPhone 14 Pro', 'iPhone 14 Pro Max',
   'iPhone 15', 'iPhone 15 Plus', 'iPhone 15 Pro', 'iPhone 15 Pro Max', 'iPhone 16e', 'iPhone 16', 'iPhone 16 Plus', 'iPhone 16 Pro', 'iPhone 16 Pro Max',
   'iPhone 17e', 'iPhone 17', 'iPhone Air', 'iPhone 17 Pro', 'iPhone 17 Pro Max', 'iPhone 18 Pro', 'iPhone 18 Pro Max', 'iPhone Duo'];
@@ -58,6 +58,7 @@ const IPAD_MODELS = [ // 與線上估價表的 iPad 型號名稱一致，估價�
 /* ---------- 顏色（依型號） ---------- */
 const RED = '(PRODUCT)RED 紅色';
 const IPHONE_COLORS = {
+  'iPhone X': ['太空灰色', '銀色'],
   'iPhone XS': ['太空灰色', '銀色', '金色'],
   'iPhone 11': ['黑色', '白色', '紫色', '綠色', '黃色', RED],
   'iPhone 11 Pro': ['夜幕綠色', '太空灰色', '銀色', '金色'],

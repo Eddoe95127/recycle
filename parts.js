@@ -5,7 +5,7 @@
  * 維修單選主檔零件時扣「永和門市」庫存（後端比對差額，不會重複扣） */
 let pData = null, pQuery = '', pCat = '', pWh = '', pShowOff = false, pDocType = '', pDocQuery = '', pMoveQ = { pid: '', wh: '', kind: '', from: '', to: '' }, pMoves = null;
 const PDOC_COLOR = { '訂購': '#AF52DE', '進貨': '#34C759', '出貨': '#FF2D55', '調撥': '#0A84FF', '調整': '#FF9500', '盤點': '#5E5CE6' };
-const PDOC_STATUS_COLOR = { '訂購中': '#FF9500', '已到貨': '#0A84FF', '已取消': '#AEAEB2', '已入庫': '#34C759', '已出貨': '#34C759', '在途': '#FF9500', '已驗收': '#34C759', '已完成': '#34C759', '已作廢': '#AEAEB2' };
+const PDOC_STATUS_COLOR = { '訂購中': '#FF9500', '已到貨': '#0A84FF', '已取消': '#AEAEB2', '已入庫': '#34C759', '已出貨': '#34C759', '在途': '#FF9500', '已驗收': '#34C759', '已完成': '#3A3A3C', '已作廢': '#AEAEB2' };
 const PMOVE_KINDS = ['進貨', '出貨', '調撥出', '調撥入', '調整', '盤點', '維修', 'POS銷售', 'POS退貨', 'POS作廢', '作廢'];
 const isPartsRoute = page => page === 'parts' || page === 'orders' || String(page).startsWith('parts/');
 const canPartsView = () => ['edit_parts', 'repair', 'view_cost'].some(P);
