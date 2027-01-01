@@ -45,7 +45,7 @@ const CATEGORY_INFO = {
   '其他': { title: '其他', sub: 'Watch、配件、其他品牌', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg>' },
 };
 const NEW_USED = ['全新未拆封', '二手機(使用過)'];
-const IPHONE_MODELS = ['iPhone X', 'iPhone XS', 'iPhone XS Max', 'iPhone 11', 'iPhone 11 Pro', 'iPhone 11 Pro Max', 'iPhone 12 mini', 'iPhone 12', 'iPhone 12 Pro', 'iPhone 12 Pro Max',
+const IPHONE_MODELS = ['iPhone X', 'iPhone XR', 'iPhone XS', 'iPhone XS Max', 'iPhone 11', 'iPhone 11 Pro', 'iPhone 11 Pro Max', 'iPhone 12 mini', 'iPhone 12', 'iPhone 12 Pro', 'iPhone 12 Pro Max',
   'iPhone 13 mini', 'iPhone 13', 'iPhone 13 Pro', 'iPhone 13 Pro Max', 'iPhone 14', 'iPhone 14 Plus', 'iPhone 14 Pro', 'iPhone 14 Pro Max',
   'iPhone 15', 'iPhone 15 Plus', 'iPhone 15 Pro', 'iPhone 15 Pro Max', 'iPhone 16e', 'iPhone 16', 'iPhone 16 Plus', 'iPhone 16 Pro', 'iPhone 16 Pro Max',
   'iPhone 17e', 'iPhone 17', 'iPhone Air', 'iPhone 17 Pro', 'iPhone 17 Pro Max', 'iPhone 18 Pro', 'iPhone 18 Pro Max', 'iPhone Duo'];
@@ -59,6 +59,7 @@ const IPAD_MODELS = [ // 與線上估價表的 iPad 型號名稱一致，估價�
 const RED = '(PRODUCT)RED 紅色';
 const IPHONE_COLORS = {
   'iPhone X': ['太空灰色', '銀色'],
+  'iPhone XR': ['黑色', '白色', '藍色', '黃色', '珊瑚色', RED],
   'iPhone XS': ['太空灰色', '銀色', '金色'],
   'iPhone 11': ['黑色', '白色', '紫色', '綠色', '黃色', RED],
   'iPhone 11 Pro': ['夜幕綠色', '太空灰色', '銀色', '金色'],
@@ -92,7 +93,7 @@ const OTHER_OPT = '__other';
 /** 顏色名稱 → [圓點顏色, 文字顏色]；淺色（白、銀、星光…）字用深色才看得清楚 */
 const COLOR_SWATCH = [
   [/白色鈦/, '#f2f1ed', '#1d1d1f'], [/黑色鈦/, '#3b3b3d', '#2c2c2e'], [/藍色鈦/, '#4b5868', '#3f4d60'], [/沙漠色?鈦|沙漠/, '#c8a98a', '#8a6a48'], [/原色|鈦/, '#a8a39a', '#6b665e'],
-  [/粉/, '#f2a7c3', '#c84d82'], [/紅|RED/i, '#d0021b', '#c4141f'], [/宇宙橙|橙/, '#f26a1b', '#d4560c'], [/淺金|金/, '#e3c48d', '#9a7420'], [/黃/, '#f7d84a', '#9a7d00'],
+  [/粉/, '#f2a7c3', '#c84d82'], [/珊瑚/, '#ff7f66', '#c4492f'], [/紅|RED/i, '#d0021b', '#c4141f'], [/宇宙橙|橙/, '#f26a1b', '#d4560c'], [/淺金|金/, '#e3c48d', '#9a7420'], [/黃/, '#f7d84a', '#9a7d00'],
   [/鼠尾草|松嶺青|夜幕綠|綠/, '#5a8f6b', '#2f7a46'], [/群青/, '#3a5bb8', '#2f4ea6'], [/深青|青/, '#2f7f86', '#1f6c73'], [/天峰藍|太平洋藍|群青|深藍/, '#2c4a7a', '#2c4a7a'],
   [/霧藍|天藍|藍/, '#5b8fd6', '#2f6fc4'], [/薰衣草|深紫|紫/, '#8f7ac4', '#6d55b0'],
   [/沙漠/, '#c8a98a', '#8a6a48'], [/原色|鈦/, '#a8a39a', '#6b665e'], [/石墨|太空灰|灰/, '#5c5c60', '#4a4a4e'],
