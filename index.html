@@ -130,7 +130,7 @@
 </footer>
 
 <script src="config.js?v=20261122a"></script>
-<script src="shared.js?v=20270101b"></script>
+<script src="shared.js?v=20270101c"></script>
 <script>
 const app = $('#app');
 
@@ -275,7 +275,7 @@ function drawEstimate(box = app, book = false) {
   const accLabels = accList.map(a => a.label);
   estSel.missing = estSel.missing.filter(l => accLabels.includes(l)); // 換型號時去掉不適用的項目
   estSel.issues = estSel.issues.filter(l => issuesFor(estSel.model, rules).some(x => x.label === l));
-  const res = !row ? null : !detail ? { fixed: isNew ? row.newPrice : row.price } : (estSel.appearance && estSel.battery ? estimatePrice(row.price, estSel, rules, req, accList, estSel.model) : null);
+  const res = !row ? null : !detail ? { fixed: isNew ? row.newPrice : row.price } : (estSel.appearance && (estSel.battery || noBattery(estSel.model)) ? estimatePrice(row.price, estSel, rules, req, accList, estSel.model) : null);
   const accHint = !accList.length ? '' : new Set(accList.map(a => a.amount)).size === 1 ? `📦 每少一項扣 NT$ ${money(accList[0].amount)}` : '📦 ' + accList.map(a => `${a.label.replace('沒有原廠', '缺')}扣 NT$ ${money(a.amount)}`).join('、');
   // okLabel：複選題的「都沒問題」選項，沒勾任何問題時預設勾它
   const chips = (key, list, multi, okLabel) => `<div class="chips">${(okLabel ? [okLabel, ...list] : list).map(l => `<label class="chip"><input type="${multi ? 'checkbox' : 'radio'}" name="es_${key}" value="${esc(l)}" ${multi ? ((l === okLabel ? !estSel[key].length : estSel[key].includes(l)) ? 'checked' : '') : (estSel[key] === l ? 'checked' : '')}><span>${esc(l)}</span></label>`).join('')}</div>`;
@@ -285,9 +285,9 @@ function drawEstimate(box = app, book = false) {
       <label class="field"><span>型號</span><select class="input" id="esModel"><option value="">請選擇型號</option>${models.map(m => `<option ${estSel.model === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
       ${estSel.model && caps.length > 1 ? `<div class="field"><span>${specLabel(estSel.category)}</span>${chips('capacity', caps.map(r => r.capacity))}</div>` : ''}
       ${row && detail ? `<div class="field"><span>外觀</span>${chips('appearance', rules.appearance.map(x => x.label))}</div>
-        <div class="field"><span>電池健康度 ${estSel.category === 'Mac' ? '' : '<small class="muted" style="font-weight:400">設定 → 電池 → 電池健康度</small>'}</span>
+        ${noBattery(estSel.model) ? '' : `<div class="field"><span>電池健康度 ${estSel.category === 'Mac' ? '' : '<small class="muted" style="font-weight:400">設定 → 電池 → 電池健康度</small>'}</span>
           <p class="small" style="margin:0 0 8px;color:${req ? '#8a5300' : 'var(--ink-2)'}">${req ? `🔋 ${esc(estSel.model)} 電池標準：<b>${req}% 以上</b>，未達${batteryOff(estSel.model) != null ? `扣 NT$ ${money(batteryOff(estSel.model))}` : '會依程度扣款'}` : `🔋 ${esc(estSel.model)} 不看電池健康度`}</p>
-          ${chips('battery', rules.battery.map(x => x.label))}</div>
+          ${chips('battery', rules.battery.map(x => x.label))}</div>`}
         ${accList.length ? `<div class="field"><span>盒子與配件</span>
           <p class="small muted" style="margin:0 0 8px">${accHint}</p>
           ${chips('missing', accLabels, true, EST_ACC_OK)}</div>` : ''}
@@ -306,7 +306,7 @@ function drawEstimate(box = app, book = false) {
       <p class="small muted" style="margin:10px 0 16px">${esc(rules.note)}</p>
       ${book && !(draft && draft.items.length) ? '<p class="small" style="margin:0;color:var(--accent);font-weight:600">✓ 按下方「下一步」就會帶入這項商品</p>' // 第一項商品：直接帶入，不用再按「加入這項商品」
         : `<button class="btn btn-dark btn-block" id="esBook">${book ? '＋ 加入這項商品' : '直接預約收購 →'}</button>`}
-    </div>` : `<p class="small muted" style="text-align:center">${row ? '選完外觀與電池健康度就會顯示預估價' : book ? (estSel.model ? '請選擇規格' : '先選擇型號，會顯示預估收購價') : '找不到您的型號？可以直接預約，我們會檢測後報價'}</p>`;
+    </div>` : `<p class="small muted" style="text-align:center">${row ? '選完外觀' + (noBattery(estSel.model) ? '' : '與電池健康度') + '就會顯示預估價' : book ? (estSel.model ? '請選擇規格' : '先選擇型號，會顯示預估收購價') : '找不到您的型號？可以直接預約，我們會檢測後報價'}</p>`;
   box.innerHTML = book ? `<div class="est-inline">${form}${result}</div>` : `<div class="a-est-head rise"><h1>你的裝置值多少？</h1><p>選擇型號與狀況，馬上知道預估收購價。</p></div>
     <div class="narrow" style="padding-top:8px">
     <div class="card rise">
@@ -338,7 +338,7 @@ function estItem(res, isNew, detail) {
   const cat = FIELDS[estSel.category] ? estSel.category : '其他';
   const it = newItem(cat);
   const priceText = res.fixed != null ? `NT$ ${money(res.fixed)}` : res.inspect ? '需檢測' : `NT$ ${money(res.high)}–${money(res.low)}`;
-  const note = (detail ? `電池健康度 ${estSel.battery}；${estSel.missing.length ? estSel.missing.join('、') + '；' : ''}` : '') + `線上估價${isNew ? '（全新）' : ''} ${priceText}`;
+  const note = (detail ? `${noBattery(estSel.model) ? '' : `電池健康度 ${estSel.battery}；`}${estSel.missing.length ? estSel.missing.join('、') + '；' : ''}` : '') + `線上估價${isNew ? '（全新）' : ''} ${priceText}`;
   if (cat === '其他') {
     it.name = `${estSel.category}：${estSel.model} ${estSel.capacity}${isNew ? '（全新未拆封）' : ''}${detail ? `，外觀：${estSel.appearance}` : ''}；${note}`;
   } else {

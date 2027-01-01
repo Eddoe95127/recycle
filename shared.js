@@ -704,6 +704,8 @@ function progressPct(status) {
 /* ---------- 線上估價 ---------- */
 /** 型號的電池要求：價格表的「電池要求」，空白用預設（0＝不限） */
 const batteryReq = (row, rules) => row && row.battery !== '' && row.battery != null ? Number(row.battery) : Number(rules.batteryDefault ?? 90);
+/** 這些型號估價時不問電池健康度：iPhone X、XR、XS、XS Max */
+const noBattery = model => /^iPhone X/.test(String(model || ''));
 /** 電池未達型號標準：iPhone 依系列固定扣一筆（不管健康度多低都一樣）；其他類別照扣款規則的 % */
 const BATTERY_OFF = [[/^iPhone 1[1-3]\b/, 500], [/^iPhone 1[45]\b/, 1000], [/^iPhone (1[6-9]|Air|Duo)/, 1500]];
 /** 個別型號的故障選項（蓋過扣款規則的同名項目，不改規則資料）：iPhone Duo 摺疊螢幕、轉軸都要檢測後報價 */

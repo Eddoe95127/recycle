@@ -1098,7 +1098,7 @@ async function estPick(it) {
     const accList = row && detail ? accItemsFor(row, rules) : [];
     sel.missing = sel.missing.filter(l => accList.some(a => a.label === l));
     if (detail && !sel.appearance && rules.appearance[0]) sel.appearance = rules.appearance[0].label;
-    if (detail && !sel.battery && rules.battery[0]) sel.battery = rules.battery[0].label;
+    if (noBattery(sel.model)) sel.battery = ''; else if (detail && !sel.battery && rules.battery[0]) sel.battery = rules.battery[0].label;
     sel.issues = sel.issues.filter(l => issuesFor(sel.model, rules).some(x => x.label === l)); // 換型號時去掉不適用的項目
     const plan = row ? estPlan(row, sel, rules, req, accList, isNew, detail) : null;
     const chips = (key, list, multi, okLabel) => `<div class="chips">${(okLabel ? [okLabel, ...list] : list).map(l => `<label class="chip"><input type="${multi ? 'checkbox' : 'radio'}" name="ie_${key}" value="${esc(l)}" ${multi ? ((l === okLabel ? !sel[key].length : sel[key].includes(l)) ? 'checked' : '') : (sel[key] === l ? 'checked' : '')}><span>${esc(l)}</span></label>`).join('')}</div>`;
@@ -1108,7 +1108,7 @@ async function estPick(it) {
       <label class="field"><span>型號</span><select class="input" id="ieModel"><option value="">請選擇型號</option>${models.map(m => `<option ${sel.model === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
       ${sel.model && caps.length > 1 ? `<div class="field"><span>${sel.category === 'Mac' ? '年份／晶片' : sel.category === 'iPad' ? '容量／網路' : '容量／規格'}</span>${chips('capacity', caps.map(r => r.capacity))}</div>` : ''}
       ${row && detail ? `<div class="field"><span>外觀</span>${chips('appearance', rules.appearance.map(x => x.label))}</div>
-        <div class="field"><span>電池健康度 <small class="muted" style="font-weight:400">${req ? `標準 ${req}% 以上` : '此型號不看電池'}</small></span>${chips('battery', rules.battery.map(x => x.label))}</div>
+        ${noBattery(sel.model) ? '' : `<div class="field"><span>電池健康度 <small class="muted" style="font-weight:400">${req ? `標準 ${req}% 以上` : '此型號不看電池'}</small></span>${chips('battery', rules.battery.map(x => x.label))}</div>`}
         ${accList.length ? `<div class="field"><span>盒子與配件</span>${chips('missing', accList.map(a => a.label), true, '盒子配件都有')}</div>` : ''}
         <div class="field"><span>功能狀況（可複選）</span>${chips('issues', issuesFor(sel.model, rules).map(x => x.label), true, '功能都正常')}</div>` : ''}
       <div class="est-foot">${plan ? `<table class="rep-price">
