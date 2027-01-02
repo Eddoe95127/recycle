@@ -7,7 +7,7 @@ const IN_CATS = {
   '手機': [...IPHONE_MODELS].reverse().concat(['iPhone SE（第 3 代）', 'iPhone SE（第 2 代）']),
   '平板': IPAD_MODELS.filter(m => m !== '其他 iPad'),
   '筆電': MAC_MODELS,
-  '其他 3C': ['Apple Watch S6', 'Apple Watch S7／SE2', 'Apple Watch S8', 'Apple Watch S9／SE3', 'Apple Watch S10', 'Apple Watch S11', 'Apple Watch S12', 'Apple Watch Ultra', 'Apple Watch Ultra 2', 'Apple Watch Ultra 3',
+  '其他 3C': ['Apple Watch S6', 'Apple Watch S7', 'Apple Watch S8', 'Apple Watch S9', 'Apple Watch S10', 'Apple Watch S11', 'Apple Watch S12', 'Apple Watch SE2', 'Apple Watch SE3', 'Apple Watch Ultra', 'Apple Watch Ultra 2', 'Apple Watch Ultra 3',
     'AirPods 3', 'AirPods 4', 'AirPods 5', 'AirPods Pro', 'AirPods Pro 2', 'AirPods Pro 3', 'AirPods Max', 'AirPods Max（1 代）', 'AirPods Max（2 代）', 'Apple Pencil', '巧控鍵盤', 'HomePod mini', 'HomePod',
     'Apple TV 4K（1 代）', 'Apple TV 4K（2 代）', 'Apple TV 4K（3 代）Wi-Fi', 'Apple TV 4K（3 代）Wi-Fi + 乙太網路'],
   '其他商品': [],
