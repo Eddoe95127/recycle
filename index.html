@@ -235,6 +235,8 @@ function renderHome() {
 
 /* ============================== 線上估價 ============================== */
 let est = null; // { rows, rules }
+/** 估價範圍文字：扣到剩 0 元時不顯示「-」 */
+const estRange = res => res.low > 0 ? `NT$ ${money(res.high)}–${money(res.low)}` : `NT$ ${money(res.high)} 以下`;
 const estSel = { category: '', cond: '', model: '', capacity: '', appearance: '', battery: '', issues: [], missing: [] };
 const EST_FUNC_OK = '功能都正常', EST_ACC_OK = '盒子配件都有'; // 預設選項
 const EST_DETAIL = ['iPhone', 'iPad', 'Mac']; // 這些類別二手要問外觀、電池、故障；其他類別直接顯示官網價
@@ -298,8 +300,10 @@ function drawEstimate(box = app, book = false) {
           <p class="est-warn">${isNew ? '⚠ 需全新未拆封、未開通。拆封、外封膜破損或國外版本會另行扣款或改以電話報價，請以門市實際確認為準。' : '⚠ 以上為 A 級良品價格，有損傷、瑕疵或缺少配件會依實際檢測扣款。'}</p>`
       : res.inspect ? `<div class="est-label">預估收購價</div><div class="est-price small-price">需實際檢測後報價</div>
           <p class="est-warn">⚠ 您選的「${esc(res.issues.filter(i => i.inspect).map(i => i.label).join('、'))}」需要我們收到後實際檢測，才能報價。</p>`
+      : !res.high ? `<div class="est-label">${esc(estSel.model)} ${esc(estSel.capacity)}　預估收購價</div><div class="est-price small-price">需實際檢測後報價</div>
+          <p class="est-warn">⚠ 依您選的狀況與缺少的配件，需要我們收到後實際檢測，才能報價。</p>`
         : `<div class="est-label">${esc(estSel.model)} ${esc(estSel.capacity)}　預估收購價</div>
-          <div class="est-price">NT$ ${money(res.high)} <span>–</span> ${money(res.low)}</div>
+          <div class="est-price">NT$ ${money(res.high)} ${res.low > 0 ? `<span>–</span> ${money(res.low)}` : '<span>以下</span>'}</div>
           ${res.accOff ? `<p class="small muted" style="margin:6px 0 0">已扣缺少盒子／配件 NT$ ${money(res.accOff)}</p>` : ''}
           ${res.range ? `<p class="est-warn">⚠ 「${esc(res.range.label)}」依程度扣 ${res.range.off[0]}～${res.range.off[1]}%，實際金額由門市檢測後決定。</p>` : ''}
           ${res.deducted ? `<p class="est-warn">⚠ 已依「${esc(res.issues.map(i => i.label).join('、'))}」預估扣款，故障程度不同價格會有差異，請以實際檢測為準。</p>` : ''}`}
@@ -337,7 +341,7 @@ function drawEstimate(box = app, book = false) {
 function estItem(res, isNew, detail) {
   const cat = FIELDS[estSel.category] ? estSel.category : '其他';
   const it = newItem(cat);
-  const priceText = res.fixed != null ? `NT$ ${money(res.fixed)}` : res.inspect ? '需檢測' : `NT$ ${money(res.high)}–${money(res.low)}`;
+  const priceText = res.fixed != null ? `NT$ ${money(res.fixed)}` : res.inspect || !res.high ? '需檢測' : estRange(res);
   const note = (detail ? `${noBattery(estSel.model) ? '' : `電池健康度 ${estSel.battery}；`}${estSel.missing.length ? estSel.missing.join('、') + '；' : ''}` : '') + `線上估價${isNew ? '（全新）' : ''} ${priceText}`;
   if (cat === '其他') {
     it.name = `${estSel.category}：${estSel.model} ${estSel.capacity}${isNew ? '（全新未拆封）' : ''}${detail ? `，外觀：${estSel.appearance}` : ''}；${note}`;
