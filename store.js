@@ -2237,7 +2237,8 @@ function drawRpt() {
       ${showProfit() ? `<div class="stat" style="--c:#FF9F0A"><div class="n num">${nt(sum(sales, r => (r.salePrice || 0) - costOf(r)))}</div><div class="l">銷售毛利</div></div>` : ''}
       <div class="stat" style="--c:#64D2FF"><div class="n num">${nt(sum(fixes, o => o.fee))}</div><div class="l">維修收入（${fixes.length} 件）</div></div>
       ${showProfit() ? `<div class="stat" style="--c:#FF375F"><div class="n num">${nt(sum(fixes, fixProfit))}</div><div class="l">維修毛利</div></div>` : ''}
-    </div><p class="small muted" style="margin:-6px 4px 10px">期間：${esc(range)}・收購以入庫時間計（宅配為客戶同意報價日），銷售以銷售日期計</p>`;
+      ${showProfit() ? `<div class="stat" id="rpGross" style="--c:#2f7a46"><div class="n num" style="color:#2f7a46">${nt(sum(sales, r => (r.salePrice || 0) - costOf(r)) + sum(fixes, fixProfit))}</div><div class="l"><b>總毛利</b></div></div>` : ''}
+    </div><p class="small muted" style="margin:-6px 4px 10px">期間：${esc(range)}・收購以入庫時間計（宅配為客戶同意報價日），銷售以銷售日期計${showProfit() ? '・總毛利＝銷售毛利＋維修毛利' : ''}</p>`;
   let html = '', csv = null;
   if (rpView === 'daily') {
     const days = [];
