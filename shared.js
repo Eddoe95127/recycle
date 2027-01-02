@@ -230,7 +230,7 @@ function devSearch(list, q, get) {
 /* Mac 規格：年份＋處理器、RAM、硬碟分開點選，存成一行「2023 M3 Pro / 18GB / 512GB」（單據、庫存都用這一行） */
 const MAC_CPUS = {
   'MacBook Neo 13吋': ['2026 A18 Pro'],
-  'MacBook Air 13吋': ['2018 Intel i5', '2019 Intel i5', '2020 Intel i3', '2020 Intel i5', '2020 Intel i7', '2020 M1', '2022 M2', '2024 M3', '2025 M4', '2026 M5'],
+  'MacBook Air 13吋': ['2017 Intel i5', '2017 Intel i7', '2018 Intel i5', '2019 Intel i5', '2020 Intel i3', '2020 Intel i5', '2020 Intel i7', '2020 M1', '2022 M2', '2024 M3', '2025 M4', '2026 M5'],
   'MacBook Air 15吋': ['2023 M2', '2024 M3', '2025 M4', '2026 M5'],
   'MacBook Pro 13吋': ['2016 Intel i5', '2016 Intel i7', '2017 Intel i5', '2017 Intel i7', '2018 Intel i5', '2018 Intel i7', '2019 Intel i5', '2019 Intel i7', '2020 Intel i5', '2020 Intel i7', '2020 M1', '2022 M2'],
   'MacBook Pro 14吋': ['2021 M1 Pro', '2021 M1 Max', '2023 M2 Pro', '2023 M2 Max', '2023 M3', '2023 M3 Pro', '2023 M3 Max', '2024 M4', '2024 M4 Pro', '2024 M4 Max', '2025 M5', '2026 M5 Pro', '2026 M5 Max'],
